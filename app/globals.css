@@ -202,6 +202,19 @@ body{margin:0;background:var(--color-bg);padding:24px}
 .pt-ph-phase .pt-ph-meta{font-weight:400;color:var(--color-fg-muted);font-size:var(--cds-font-size-caption)}
 .pt-ph-list{font-size:var(--cds-font-size-caption);font-weight:var(--cds-font-weight-medium);margin:var(--cds-gap-sm) 0 2px}
 .pt-ph-note{font-size:var(--cds-font-size-caption);color:var(--color-fg-muted);margin:0 0 var(--cds-gap-xs)}
+/* proforma Sources & Uses tables: one fixed layout shared by every section, so the
+   columns line up; amounts right-aligned with tabular numerals. */
+.pt-pf-table{width:100%;table-layout:fixed;border-collapse:collapse;font-size:var(--cds-font-size-caption)}
+.pt-pf-table th,.pt-pf-table td{padding:6px 8px;border-bottom:1px solid var(--color-border-line);text-align:left;vertical-align:top;white-space:normal;overflow-wrap:break-word}
+.pt-pf-table th{font-weight:var(--cds-font-weight-medium);color:var(--color-fg-muted)}
+.pt-pf-table th.pt-num,.pt-pf-table td.pt-num{text-align:right;font-variant-numeric:tabular-nums}
+.pt-pf-table th:nth-child(1),.pt-pf-table td:nth-child(1){width:38%}
+.pt-pf-table th:nth-child(2),.pt-pf-table td:nth-child(2){width:10%}
+.pt-pf-table th:nth-child(3),.pt-pf-table td:nth-child(3){width:12%}
+.pt-pf-table th:nth-child(4),.pt-pf-table td:nth-child(4){width:16%}
+.pt-pf-table th:nth-child(5),.pt-pf-table td:nth-child(5){width:24%}
+.pt-pf-total td{font-weight:700;border-top:1px solid var(--color-fg)}
+
 /* phase agenda task tables: one fixed layout shared by every phase, so the columns
    line up across sections; long task names wrap instead of stretching the column. */
 .pt-ph-table{width:100%;table-layout:fixed;border-collapse:collapse;font-size:var(--cds-font-size-caption)}
