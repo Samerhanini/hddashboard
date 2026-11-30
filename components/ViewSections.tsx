@@ -8,7 +8,6 @@ import MeetingsView from './views/MeetingsView';
 import OverviewView from './views/OverviewView';
 import ResourcesView from './views/ResourcesView';
 import ScheduleView from './views/ScheduleView';
-import TasksView from './views/TasksView';
 
 interface SectionDef {
   id: string;
@@ -29,7 +28,6 @@ const SECTIONS: SectionDef[] = [
   { id: 'project-phases', view: 'schedule', Component: ScheduleView },
   { id: 'project-meetings', view: 'meetings', Component: MeetingsView },
   { id: 'project-agenda', view: 'agenda', Component: AgendaView },
-  { id: 'project-tasks', view: 'tasks', Component: TasksView },
 ];
 
 /** ptApplyView: show only the sections of the current view, respecting the per-department limits. */
