@@ -170,8 +170,13 @@ body{margin:0;background:var(--color-bg);padding:24px}
   body *{visibility:hidden}
   #project-overview,#project-overview *{visibility:visible}
   #project-overview{position:absolute;top:0;left:0;width:100%;border:none;padding:0}
+  /* Schedule print: hide the app chrome and let the section flow at the top of page 1.
+     (The old absolute positioning left page 1 blank: in print the page is narrow enough
+     that the layout stacks the sidebar above the schedule, and Chrome placed the section
+     after that invisible sidebar.) */
+  .pt-sidebar,.pt-views,.pt-notice{display:none !important}
   #project-phases,#project-phases *{visibility:visible}
-  #project-phases{position:absolute;top:0;left:0;width:100%;border:none;padding:0}
+  #project-phases{border:none;padding:0}
   #project-phases svg{max-width:100%;height:auto}
   .pt-print-btn,.pt-pick-dot,.pt-add-line,.pt-x-cell{display:none !important}
   .pt-area-sum,.pt-tier2{background:none !important}
