@@ -72,18 +72,6 @@ function allTaskPages(projectId: string): Promise<{ pages: unknown[]; truncated:
   });
 }
 
-/** All tasks of one project, open and completed, soonest due first — for the Schedule view. */
-export async function loadProjectAllTasks(projectId: string): Promise<ApiRows<TaskRow>> {
-  if (!zohoReady()) {
-    const set = sampleProjectData(projectId);
-    const rows = set ? set.tasks.slice().sort(byDue) : [];
-    return { rows, truncated: false, source: 'sample' };
-  }
-  const { pages, truncated } = await allTaskPages(projectId);
-  const rows = pages.flatMap((p) => parseTasks(p)).sort(byDue);
-  return { rows, truncated, source: 'live' as const };
-}
-
 /**
  * Diagnostic for the hours card: how many tasks Zoho returned per page, which statuses and depths they
  * have, and the raw logged-hours fields of a few tasks. Contains project data only, never credentials.
