@@ -158,14 +158,34 @@ export function phaseIdsOf(answer: Any, into: Map<string, string>) {
 export function parsePhase(answer: Any, fallbackName: string, projectId: string): PhaseRow | null {
   const m = answer && (answer.data || answer);
   if (!m || !m.id) return null;
+  // Zoho's phase responses carry the state in more than one shape: the
+  // project-style nested status object ({ name, color_hexcode,
+  // is_closed_type }) and/or top-level fields (status_type: "open" /
+  // "closed", is_closed: boolean). The nested object is absent on phase
+  // details, so reading only it left every phase with a blank status and
+  // closed=false even when Zoho shows the milestone Completed (HD24COMM
+  // Acquisition, Nov 29 2026). Read every shape; treat the string "false"
+  // as false, not truthy.
+  const isClosedValue = (v: unknown) => v === true || v === 'true' || v === 'True' || v === 1 || v === '1';
+  const statusObj = m.status && typeof m.status === 'object' ? m.status : null;
+  const statusType = String(m.status_type || m.statusType || '');
+  const closed = isClosedValue(statusObj && (statusObj.is_closed_type ?? statusObj.is_closed))
+    || isClosedValue(m.is_closed)
+    || statusType === 'closed'
+    || statusType === 'completed';
+  const status = closed
+    ? 'Completed'
+    : (statusObj && statusObj.name)
+      || (statusType ? statusType.charAt(0).toUpperCase() + statusType.slice(1) : '')
+      || '';
   return {
     id: String(m.id),
     project_id: String((m.project && m.project.id) || projectId || ''),
     phase: decode(m.name || fallbackName),
     owner: m.owner ? [m.owner.first_name, m.owner.last_name].filter(Boolean).join(' ') || m.owner.name || '' : '',
-    status: (m.status && m.status.name) || '',
-    status_color: (m.status && (m.status.color_hexcode || m.status.color)) || '',
-    closed: !!(m.status && (m.status.is_closed_type || m.status.is_closed)),
+    status,
+    status_color: (statusObj && (statusObj.color_hexcode || statusObj.color)) || '',
+    closed,
     start_date: m.start_date || null,
     end_date: m.end_date || null,
   };
