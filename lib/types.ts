@@ -27,8 +27,11 @@ export const DEPT_COLORS: Record<Dept, string> = {
 /** Project Roles Matrix sheet (holds the roster and the Project tab with per-project overrides). */
 export const ROLES_MATRIX_URL = 'https://docs.google.com/spreadsheets/d/1UYTc4oaOUQYIeLAADJpOSRqazCxQoCpqcCXIHG9rFsY/';
 
-export type View = 'overview' | 'agenda' | 'schedule' | 'finance' | 'resources' | 'meetings';
-export const VIEWS: View[] = ['overview', 'agenda', 'schedule', 'finance', 'resources', 'meetings'];
+/** HDFM master model (holds the Sources & Uses on its Active tab, one project at a time). */
+export const HDFM_URL = 'https://docs.google.com/spreadsheets/d/1EwP49TOyXo1Ic5OfBhBWCVbSycX00ZP_Dg1lkd2lB5Y/';
+
+export type View = 'overview' | 'agenda' | 'schedule' | 'finance' | 'proforma' | 'resources' | 'meetings';
+export const VIEWS: View[] = ['overview', 'agenda', 'schedule', 'finance', 'proforma', 'resources', 'meetings'];
 
 export interface ProjectRow {
   id: string;
@@ -231,4 +234,26 @@ export interface ApiRows<T> {
    * Project Roles Matrix sheet. Absent when the sheet couldn't be read.
    */
   tiers?: string[];
+  /**
+   * Proforma only: which project the HDFM master model is currently set to
+   * (project name, model code, scenario summary) and whether its workbook
+   * feed is live. Absent for other datasets.
+   */
+  proforma?: { project: string; code: string; scenario: string; feedLive: boolean };
+}
+
+/** One line of the HDFM Sources & Uses (display strings, as shown in the sheet). */
+export interface ProformaLine {
+  label: string;
+  pct: string;
+  perGsf: string;
+  perUnit: string;
+  amount: string;
+  isTotal?: boolean;
+}
+
+/** One Sources & Uses section (Uses, Construction Sources, Perm Sources). */
+export interface ProformaSection {
+  title: string;
+  lines: ProformaLine[];
 }

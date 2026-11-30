@@ -2,7 +2,7 @@
 
 import type {
   AgendaNoteRow, AppfolioLoanRow, AppfolioSpendRow, CrmContactRow, HoursRow, MeetingRow,
-  PhaseRow, ProjectRateRow, QbArRow, QbSalesRow, RosterRow, TaskRow,
+  PhaseRow, ProformaSection, ProjectRateRow, QbArRow, QbSalesRow, RosterRow, TaskRow,
 } from './types';
 import { useDataset } from './useDataset';
 import { RULES } from './validate';
@@ -37,6 +37,7 @@ export const useMeetings = (bldg: string | null) =>
 
 export const useAgendaNotes = (on = true) => useDataset<AgendaNoteRow>(on ? '/api/agenda' : null);
 export const useRoster = (on = true) => useDataset<RosterRow>(on ? '/api/roster' : null);
+export const useProforma = (on = true) => useDataset<ProformaSection>(on ? '/api/proforma' : null);
 
 /** crmContacts: Zoho CRM contact search for the Overview contact picker. */
 export const useCrmContacts = (q: string | null) =>

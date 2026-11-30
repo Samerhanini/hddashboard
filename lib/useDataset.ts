@@ -17,6 +17,8 @@ export interface DatasetState<T> {
   available?: boolean;
   /** Roster only: Tier 1 section order from the Project Roles Matrix sheet. */
   tiers?: string[];
+  /** Proforma only: which project the HDFM model is currently set to. */
+  proforma?: ApiRows<T>['proforma'];
   refresh: () => void;
 }
 
@@ -42,5 +44,5 @@ export function useDataset<T>(url: string | null): DatasetState<T> {
   if (!url) return { status: 'idle', data: [], refresh };
   if (error) return { status: 'error', data: [], message: error instanceof Error ? error.message : String(error), refresh };
   if (!data) return { status: 'loading', data: [], refresh };
-  return { status: 'ok', data: data.rows, truncated: data.truncated, source: data.source, asOf: data.asOf, exact: data.exact, available: data.available, tiers: data.tiers, refresh };
+  return { status: 'ok', data: data.rows, truncated: data.truncated, source: data.source, asOf: data.asOf, exact: data.exact, available: data.available, tiers: data.tiers, proforma: data.proforma, refresh };
 }
