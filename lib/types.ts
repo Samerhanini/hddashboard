@@ -27,8 +27,8 @@ export const DEPT_COLORS: Record<Dept, string> = {
 /** Project Roles Matrix sheet (holds the roster and the Project tab with per-project overrides). */
 export const ROLES_MATRIX_URL = 'https://docs.google.com/spreadsheets/d/1UYTc4oaOUQYIeLAADJpOSRqazCxQoCpqcCXIHG9rFsY/';
 
-export type View = 'overview' | 'agenda' | 'schedule' | 'finance' | 'resources' | 'tasks' | 'meetings';
-export const VIEWS: View[] = ['overview', 'agenda', 'schedule', 'finance', 'resources', 'tasks', 'meetings'];
+export type View = 'overview' | 'agenda' | 'schedule' | 'finance' | 'resources' | 'meetings';
+export const VIEWS: View[] = ['overview', 'agenda', 'schedule', 'finance', 'resources', 'meetings'];
 
 export interface ProjectRow {
   id: string;
