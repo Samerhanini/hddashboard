@@ -10,9 +10,9 @@ import { RULES } from './validate';
 // One hook per dataset in reference/datasets.json. Passing null/false skips the request.
 // SWR shares a request between every component that uses the same hook and argument.
 
-/** projectTasks: open tasks of the selected project (Tasks view); pass all=true for open + completed (Schedule view). */
-export const useProjectTasks = (projectId: string | null, all = false) =>
-  useDataset<TaskRow>(projectId ? `/api/projects/${projectId}/tasks${all ? '?all=1' : ''}` : null);
+/** projectTasks: open tasks of the selected project (Tasks and Schedule views). */
+export const useProjectTasks = (projectId: string | null) =>
+  useDataset<TaskRow>(projectId ? `/api/projects/${projectId}/tasks` : null);
 
 /** projectPhases: phases (milestones) of the selected project. */
 export const useProjectPhases = (projectId: string | null) =>
