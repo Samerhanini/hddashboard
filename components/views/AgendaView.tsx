@@ -229,9 +229,7 @@ function PhaseAgenda({ projectId, projectName }: { projectId: string; projectNam
                     {p.s ? fmtUtc(p.s) : '—'} – {p.e ? fmtUtc(p.e) : '—'} · {phaseLabel(p.closed, p.s, p.e)} · {list.length} {list.length === 1 ? 'task' : 'tasks'}
                   </span>
                 </h3>
-                {p.closed && !list.length ? (
-                  <p className="pt-ph-note">Completed in Zoho — no open tasks.</p>
-                ) : !list.length ? (
+                {p.closed && !list.length ? null : !list.length ? (
                   <p className="pt-ph-note">No open tasks in this phase.</p>
                 ) : (
                   groupByList(list).map((g) => (
