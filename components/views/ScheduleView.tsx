@@ -10,6 +10,8 @@ import { useDashboard } from '../DashboardContext';
 type Phase = PhaseRow & { s: Date | null; e: Date | null };
 
 const parseUtc = d3.utcParse('%Y-%m-%d');
+/** A task counts as completed when Zoho's status says so (Completed / Closed). */
+const isDone = (t: TaskRow) => /completed|closed/i.test(t.status || '');
 /** ptStatusColor: Zoho's status colour when it's a #rrggbb value, otherwise a series colour. */
 const statusColor = (r: PhaseRow, i: number) => (/^#[0-9a-fA-F]{6}$/.test(r.status_color || '') ? r.status_color : COLORS[i % COLORS.length]);
 
@@ -17,7 +19,7 @@ const statusColor = (r: PhaseRow, i: number) => (/^#[0-9a-fA-F]{6}$/.test(r.stat
 export default function ScheduleView() {
   const { project, projectId } = useDashboard();
   const ph = useProjectPhases(projectId);
-  const ts = useProjectTasks(projectId);
+  const ts = useProjectTasks(projectId, true);
   const [expanded, setExpanded] = useState<Set<string>>(() => new Set());
 
   // ptPhaseRows
@@ -51,9 +53,21 @@ export default function ScheduleView() {
 
   const toggle = (id: string) => setExpanded((prev) => { const n = new Set(prev); if (n.has(id)) n.delete(id); else n.add(id); return n; });
 
+  /** Print the schedule: expand every phase, print, then put the expansion back. */
+  const printSchedule = () => {
+    const prev = expanded;
+    setExpanded(new Set((rows || []).map((r) => r.id)));
+    const restore = () => { setExpanded(prev); window.removeEventListener('afterprint', restore); };
+    window.addEventListener('afterprint', restore);
+    setTimeout(() => window.print(), 150);
+  };
+
   return (
     <section className="pt-card" id="project-phases">
-      <h2 className="pt-h2">{project ? project.name + ' — phases' : 'Phases'}</h2>
+      <div className="pt-overview-head">
+        <h2 className="pt-h2">{project ? project.name + ' — phases' : 'Phases'}</h2>
+        <button type="button" className="pt-print-btn" onClick={printSchedule}>Print schedule</button>
+      </div>
       <div className="pt-legend">
         {rows && rows.length > 0 && (
           <>
@@ -73,11 +87,11 @@ function tipLines(lines: [string, boolean?][]) {
 }
 
 type Entry =
-  | { kind: 'phase'; r: Phase; n: number; h: number; y: number }
+  | { kind: 'phase'; r: Phase; n: number; done: number; h: number; y: number }
   | { kind: 'empty'; r: Phase; h: number; y: number }
   | { kind: 'task'; r: Phase; t: TaskRow; s: Date | null; e: Date | null; h: number; y: number };
 
-/** phaseGantt: drawn imperatively with d3, as in the original. Click a phase to show its open tasks. */
+/** phaseGantt: drawn imperatively with d3, as in the original. Click a phase to show its tasks, open and completed. */
 function Gantt({ loading, rows, tasks, expanded, onToggle }: {
   loading: boolean; rows: Phase[] | null; tasks: TaskRow[]; expanded: Set<string>; onToggle: (id: string) => void;
 }) {
@@ -112,7 +126,8 @@ function Gantt({ loading, rows, tasks, expanded, onToggle }: {
     const entries: Entry[] = [];
     dated.forEach((r) => {
       const list = (byPhase.get(r.id) || []).slice().sort((a, b) => (Date.parse(a.due || '') || Infinity) - (Date.parse(b.due || '') || Infinity));
-      entries.push({ kind: 'phase', r, n: list.length, h: rowH, y: 0 });
+      const done = list.filter(isDone).length;
+      entries.push({ kind: 'phase', r, n: list.length, done, h: rowH, y: 0 });
       if (expanded.has(r.id)) {
         if (!list.length) entries.push({ kind: 'empty', r, h: taskH, y: 0 });
         list.forEach((t) => entries.push({ kind: 'task', r, t, s: parseD(t.start), e: parseD(t.due), h: taskH, y: 0 }));
@@ -160,21 +175,25 @@ function Gantt({ loading, rows, tasks, expanded, onToggle }: {
         g.append('rect').attr('x', x(r.s!)).attr('y', (en.h - barH) / 2).attr('height', barH).attr('rx', 3)
           .attr('width', Math.max(3, x(r.e!) - x(r.s!))).attr('fill', colorBy.get(r.status)!).attr('opacity', r.closed ? 0.45 : 1)
           .style('cursor', 'pointer')
-          .on('mousemove', (ev: MouseEvent) => showTip(ev, [[r.phase], [fmt(r.s!) + ' – ' + fmt(r.e!), true], [r.status + (r.owner ? ' · ' + r.owner : ''), true], [en.n + ' open task' + (en.n === 1 ? '' : 's') + ' · click to ' + (open ? 'collapse' : 'expand'), true]]))
+          .on('mousemove', (ev: MouseEvent) => showTip(ev, [[r.phase], [fmt(r.s!) + ' – ' + fmt(r.e!), true], [r.status + (r.owner ? ' · ' + r.owner : ''), true], [en.n + ' task' + (en.n === 1 ? '' : 's') + (en.done ? ' · ' + en.done + ' completed' : '') + ' · click to ' + (open ? 'collapse' : 'expand'), true]]))
           .on('mouseleave', () => { tip.hidden = true; })
           .on('click', () => { tip.hidden = true; onToggle(r.id); });
       } else if (en.kind === 'empty') {
-        g.append('text').attr('x', 18).attr('y', en.h / 2 + 4).text('No open tasks in this phase');
+        g.append('text').attr('x', 18).attr('y', en.h / 2 + 4).text('No tasks in this phase');
       } else {
         const t = en.t, nowMs = Date.now();
-        const late = !!en.e && en.e.getTime() < nowMs;
-        g.append('text').attr('x', 18).attr('y', en.h / 2 + 4).text(clip(t.task, narrow ? 20 : 34)).append('title').text(t.task);
+        const done = isDone(t);
+        const late = !done && !!en.e && en.e.getTime() < nowMs;
         const color = colorBy.get(en.r.status)!;
+        const bar = done ? '#9aa0a6' : late ? 'var(--color-bad)' : color;
+        g.append('text').attr('x', 18).attr('y', en.h / 2 + 4).text(clip(t.task, narrow ? 20 : 34))
+          .style('opacity', done ? 0.55 : 1).style('text-decoration', done ? 'line-through' : 'none')
+          .append('title').text(t.task);
         if (en.s && en.e && en.e > en.s) {
           g.append('rect').attr('x', x(en.s)).attr('y', (en.h - 8) / 2).attr('height', 8).attr('rx', 2)
-            .attr('width', Math.max(3, x(en.e) - x(en.s))).attr('fill', late ? 'var(--color-bad)' : color).attr('opacity', 0.7);
+            .attr('width', Math.max(3, x(en.e) - x(en.s))).attr('fill', bar).attr('opacity', 0.7);
         }
-        if (en.e) g.append('circle').attr('cx', x(en.e)).attr('cy', en.h / 2).attr('r', 4).attr('fill', late ? 'var(--color-bad)' : color);
+        if (en.e) g.append('circle').attr('cx', x(en.e)).attr('cy', en.h / 2).attr('r', 4).attr('fill', bar);
         else g.append('text').attr('x', left).attr('y', en.h / 2 + 4).text('no dates');
         g.append('rect').attr('x', left).attr('y', 0).attr('width', W - left).attr('height', en.h).attr('fill', 'transparent')
           .on('mousemove', (ev: MouseEvent) => showTip(ev, [[t.task], [(en.s ? fmtL(en.s) + ' – ' : '') + (en.e ? 'due ' + fmtL(en.e) : 'no due date'), true], [t.status + ' · ' + t.owners, true]]))
