@@ -160,9 +160,11 @@ export function parsePhase(answer: Any, fallbackName: string, projectId: string)
   if (!m || !m.id) return null;
   // Zoho's phase responses carry the state in more than one shape: the
   // project-style nested status object ({ name, color_hexcode,
-  // is_closed_type }) and/or top-level fields (status_type: "open" /
-  // "closed", is_closed: boolean). The nested object is absent on phase
-  // details, so reading only it left every phase with a blank status and
+  // is_closed_type }), top-level fields on list responses (status_type:
+  // "open" / "closed", is_closed), and — on the per-phase DETAILS response
+  // this loader actually reads — a top-level is_completed boolean plus
+  // completion_percent (see the Get Phase Details sample response). Reading
+  // only the nested object left every phase with a blank status and
   // closed=false even when Zoho shows the milestone Completed (HD24COMM
   // Acquisition, Nov 29 2026). Read every shape; treat the string "false"
   // as false, not truthy.
@@ -171,6 +173,7 @@ export function parsePhase(answer: Any, fallbackName: string, projectId: string)
   const statusType = String(m.status_type || m.statusType || '');
   const closed = isClosedValue(statusObj && (statusObj.is_closed_type ?? statusObj.is_closed))
     || isClosedValue(m.is_closed)
+    || isClosedValue(m.is_completed)
     || statusType === 'closed'
     || statusType === 'completed';
   const status = closed
