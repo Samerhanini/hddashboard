@@ -170,6 +170,9 @@ body{margin:0;background:var(--color-bg);padding:24px}
   body *{visibility:hidden}
   #project-overview,#project-overview *{visibility:visible}
   #project-overview{position:absolute;top:0;left:0;width:100%;border:none;padding:0}
+  #project-phases,#project-phases *{visibility:visible}
+  #project-phases{position:absolute;top:0;left:0;width:100%;border:none;padding:0}
+  #project-phases svg{max-width:100%;height:auto}
   .pt-print-btn,.pt-pick-dot,.pt-add-line,.pt-x-cell{display:none !important}
   .pt-area-sum,.pt-tier2{background:none !important}
   .pt-tier1{break-inside:avoid}
@@ -189,6 +192,11 @@ body{margin:0;background:var(--color-bg);padding:24px}
 .pt-ag-num{color:var(--color-fg-muted);margin-right:4px}
 .pt-ag-sec + .pt-ag-sec .pt-ag-band th{border-top:6px solid var(--color-panel)}
 .pt-ag-cell{white-space:normal;line-height:1.4;color:var(--color-fg)}
+/* phase-driven agenda (24 Commerce; Nov 29, 2026) */
+.pt-ph-phase{font-size:var(--cds-font-size-body);font-weight:var(--cds-font-weight-medium);margin:var(--cds-gap-md) 0 var(--cds-gap-xs);padding-bottom:4px;border-bottom:2px solid var(--color-fg)}
+.pt-ph-phase .pt-ph-meta{font-weight:400;color:var(--color-fg-muted);font-size:var(--cds-font-size-caption)}
+.pt-ph-list{font-size:var(--cds-font-size-caption);font-weight:var(--cds-font-weight-medium);margin:var(--cds-gap-sm) 0 2px}
+.pt-ph-note{font-size:var(--cds-font-size-caption);color:var(--color-fg-muted);margin:0 0 var(--cds-gap-xs)}
 
 /* ---- website additions ---- */
 .pt-notice{margin:0;font-size:var(--cds-font-size-caption);color:var(--color-warn);background:color-mix(in srgb, var(--color-warn) 10%, var(--color-panel));border:1px solid color-mix(in srgb, var(--color-warn) 35%, var(--color-border-line));border-radius:var(--cds-radius);padding:6px 10px}
