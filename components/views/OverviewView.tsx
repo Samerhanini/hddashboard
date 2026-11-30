@@ -4,6 +4,7 @@ import { useEffect, useRef, useState } from 'react';
 import { COLORS } from '@/lib/rules';
 import { useCrmContacts, useRoster } from '@/lib/hooks';
 import type { CrmContactRow, RosterRow } from '@/lib/types';
+import { ROLES_MATRIX_URL } from '@/lib/types';
 import { RULES } from '@/lib/validate';
 import { useDashboard } from '../DashboardContext';
 
@@ -146,7 +147,10 @@ export default function OverviewView() {
           <h2 className="pt-h2">{project ? project.name + ' — team roles and responsibilities' : 'Team roles and responsibilities'}</h2>
           <p className="pt-sub">Team roster from the Project Team Roster Google Sheet{rs.source === 'sample' ? ' · sample data' : rs.source === 'live' ? ' · live' : ''}</p>
         </div>
-        <button type="button" className="pt-print-btn" onClick={printList}>Print contact list</button>
+        <div style={{ display: 'flex', gap: 8, flex: 'none' }}>
+          <a className="pt-print-btn" href={ROLES_MATRIX_URL} target="_blank" rel="noreferrer">Project Roles Matrix</a>
+          <button type="button" className="pt-print-btn" onClick={printList}>Print contact list</button>
+        </div>
       </div>
       <div className={rs.status === 'loading' ? 'dash-skeleton' : undefined} style={rs.status === 'loading' ? { minHeight: 160 } : undefined}>{body}</div>
       {edit && <EditPanel key={edit.row.id + edit.field} edit={edit} allRows={rs.data} onClose={() => setEdit(null)} onSaved={rs.refresh} />}

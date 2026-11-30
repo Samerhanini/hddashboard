@@ -3,7 +3,7 @@
 import { useMemo, useRef, useState } from 'react';
 import { timeFormat, utcFormat, utcParse } from 'd3';
 import template from '@/lib/agenda-template.json';
-import { COLORS, isoWeek, weekKey } from '@/lib/rules';
+import { COLORS, isoWeek, rowInDept, weekKey } from '@/lib/rules';
 import { useAgendaNotes, useProjectPhases, useProjectTasks } from '@/lib/hooks';
 import type { AgendaNoteRow, PhaseRow, TaskRow } from '@/lib/types';
 import { useDashboard } from '../DashboardContext';
@@ -12,14 +12,17 @@ interface Section { id: string; title: string; items: string[] }
 const SECTIONS = (template as { sections: Section[] }).sections;
 
 /** Phase-driven agenda for every HD project — HD - Active and HD - Opportunities (Samer, Nov 29, 2026).
-    Any other department keeps the sheet-based template view. */
+    Gated on rowInDept, the same effective-department test the department tabs use
+    (sheet override, else DEPT_OVERRIDES, else name prefix) — NOT project.dept, which is
+    only the sheet override and is empty for ordinary HD projects. Any other department
+    keeps the sheet-based template view. */
 const fmtDay = timeFormat('%b %-d, %Y');
 const fmtUtc = utcFormat('%b %-d, %Y');
 const parseUtc = utcParse('%Y-%m-%d');
 
 export default function AgendaView() {
   const { project, projectId } = useDashboard();
-  if (projectId && (project?.dept === 'HD' || project?.dept === 'HDO')) {
+  if (projectId && project && (rowInDept(project, 'HD') || rowInDept(project, 'HDO'))) {
     return <PhaseAgenda projectId={projectId} projectName={project?.name ?? null} />;
   }
   return <TemplateAgenda />;
