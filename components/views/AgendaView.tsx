@@ -1,14 +1,30 @@
 'use client';
 
-import { useRef, useState } from 'react';
+import { useMemo, useRef, useState } from 'react';
+import { timeFormat, utcFormat, utcParse } from 'd3';
 import template from '@/lib/agenda-template.json';
 import { COLORS, isoWeek, weekKey } from '@/lib/rules';
-import { useAgendaNotes } from '@/lib/hooks';
-import type { AgendaNoteRow } from '@/lib/types';
+import { useAgendaNotes, useProjectPhases, useProjectTasks } from '@/lib/hooks';
+import type { AgendaNoteRow, PhaseRow, TaskRow } from '@/lib/types';
 import { useDashboard } from '../DashboardContext';
 
 interface Section { id: string; title: string; items: string[] }
 const SECTIONS = (template as { sections: Section[] }).sections;
+
+/** Phase-driven agenda rollout: 24 Commerce only (Samer, Nov 29, 2026). Add a project's Zoho id here only when he says so. */
+const PHASE_AGENDA_IDS = new Set(['2317912000005346164']); // HD24COMM-Main
+
+const fmtDay = timeFormat('%b %-d, %Y');
+const fmtUtc = utcFormat('%b %-d, %Y');
+const parseUtc = utcParse('%Y-%m-%d');
+
+export default function AgendaView() {
+  const { project, projectId } = useDashboard();
+  if (projectId && PHASE_AGENDA_IDS.has(projectId)) {
+    return <PhaseAgenda projectId={projectId} projectName={project?.name ?? null} />;
+  }
+  return <TemplateAgenda />;
+}
 
 // Case-insensitive, curly quotes normalised (agCell in the original).
 const norm = (x: string) => String(x || '').replace(/[’‘]/g, "'").replace(/\s+/g, ' ').trim().toLowerCase();
@@ -25,7 +41,8 @@ function cellsFor(rows: AgendaNoteRow[], project: string, sec: string, item: str
   return { last, this: cur ? cur.this_week : '', up: cur ? cur.upcoming : '', title };
 }
 
-export default function AgendaView() {
+/** The sheet-based agenda (fixed template + Agenda tab rows) — every project except the phase-driven ones. */
+function TemplateAgenda() {
   const { project } = useDashboard();
   const s = useAgendaNotes();
   const tableRef = useRef<HTMLTableElement>(null);
@@ -79,6 +96,170 @@ export default function AgendaView() {
           ))}
         </table>
       </div>
+    </section>
+  );
+}
+
+/** Phase label: Completed beats the dates; otherwise by start/end vs today. */
+function phaseLabel(closed: boolean, s: Date | null, e: Date | null) {
+  if (closed) return 'Completed';
+  const now = Date.now();
+  if (e && e.getTime() < now) return 'Ended';
+  if (s && s.getTime() > now) return 'Future';
+  return 'Current';
+}
+
+/** Group a phase's tasks under their Zoho task lists, first-appearance order. */
+function groupByList(list: TaskRow[]) {
+  const groups: { name: string; tasks: TaskRow[] }[] = [];
+  const at = new Map<string, number>();
+  list.forEach((t) => {
+    const name = t.tasklist || 'General';
+    let i = at.get(name);
+    if (i === undefined) { groups.push({ name, tasks: [] }); i = groups.length - 1; at.set(name, i); }
+    groups[i].tasks.push(t);
+  });
+  return groups;
+}
+
+type Phase = PhaseRow & { s: Date | null; e: Date | null };
+
+/** Phase-driven agenda: one section per Zoho phase, tasks grouped under their task lists. */
+function PhaseAgenda({ projectId, projectName }: { projectId: string; projectName: string | null }) {
+  const ph = useProjectPhases(projectId);
+  const ts = useProjectTasks(projectId);
+  const [copyLabel, setCopyLabel] = useState('Copy agenda');
+
+  const phases: Phase[] | null = useMemo(() => {
+    if (ph.status !== 'ok') return null;
+    return ph.data
+      .filter((r) => !r.project_id || r.project_id === projectId)
+      .map((r) => ({
+        ...r,
+        s: r.start_date ? parseUtc(String(r.start_date).slice(0, 10)) : null,
+        e: r.end_date ? parseUtc(String(r.end_date).slice(0, 10)) : null,
+      }))
+      .sort((a, b) => (a.s ? +a.s : Infinity) - (b.s ? +b.s : Infinity) || (a.e ? +a.e : Infinity) - (b.e ? +b.e : Infinity));
+  }, [ph.status, ph.data, projectId]);
+
+  const tasks = useMemo(
+    () => (ts.status === 'ok' ? ts.data.filter((t) => !t.project_id || t.project_id === projectId) : []),
+    [ts.status, ts.data, projectId],
+  );
+
+  const byPhase = useMemo(() => {
+    const m = new Map<string, TaskRow[]>();
+    tasks.forEach((t) => {
+      const k = t.milestone_id || '';
+      const arr = m.get(k);
+      if (arr) arr.push(t); else m.set(k, [t]);
+    });
+    return m;
+  }, [tasks]);
+
+  const phaseIds = new Set((phases || []).map((p) => p.id));
+  const unphased = tasks.filter((t) => !t.milestone_id || !phaseIds.has(t.milestone_id));
+  const overdue = tasks.filter((t) => t.due && new Date(t.due).getTime() < Date.now()).length;
+  const donePhases = (phases || []).filter((p) => p.closed).length;
+  const failed = ph.status === 'error' || ts.status === 'error';
+
+  const copy = () => {
+    const lines = [(projectName ? projectName + ' — ' : '') + 'Weekly project meeting agenda (Week ' + isoWeek(new Date()) + ')', ''];
+    (phases || []).forEach((p, i) => {
+      const list = byPhase.get(p.id) || [];
+      lines.push((i + 1) + '. ' + p.phase + ' — ' + phaseLabel(p.closed, p.s, p.e) + ' · ' + list.length + ' open task' + (list.length === 1 ? '' : 's'));
+      groupByList(list).forEach((g) => {
+        lines.push('   ' + g.name + ':');
+        g.tasks.forEach((t) => lines.push('     - ' + t.task + (t.due ? ' (due ' + fmtDay(new Date(t.due)) + ')' : ' (no date)') + (t.owners && t.owners !== 'Unassigned' ? ' — ' + t.owners : '') + ' · ' + t.status));
+      });
+      lines.push('');
+    });
+    if (unphased.length) {
+      lines.push('No phase assigned:');
+      unphased.forEach((t) => lines.push('  - ' + t.task + (t.due ? ' (due ' + fmtDay(new Date(t.due)) + ')' : ' (no date)')));
+      lines.push('');
+    }
+    const done = () => { setCopyLabel('Copied'); setTimeout(() => setCopyLabel('Copy agenda'), 1500); };
+    try { navigator.clipboard.writeText(lines.join('\n')).then(done, () => setCopyLabel('Copy failed')); } catch { setCopyLabel('Copy failed'); }
+  };
+
+  const taskTable = (list: TaskRow[]) => (
+    <div className="pt-table-wrap">
+      <table className="pt-table">
+        <thead><tr><th>Task</th><th>Due</th><th>Owner</th><th>Status</th></tr></thead>
+        <tbody>
+          {list.map((t) => {
+            const d = t.due ? new Date(t.due) : null;
+            return (
+              <tr key={t.id}>
+                <td>{t.task}</td>
+                <td className={'pt-nowrap' + (d && d.getTime() < Date.now() ? ' pt-bad' : '')}>{d ? fmtDay(d) : 'No date'}</td>
+                <td>{t.owners}</td>
+                <td><span className="pt-pill">{t.status}</span></td>
+              </tr>
+            );
+          })}
+        </tbody>
+      </table>
+    </div>
+  );
+
+  return (
+    <section className="pt-card" id="project-agenda">
+      <div className="pt-proj-head">
+        <h2 className="pt-h2">Week {isoWeek(new Date())} Agenda{projectName ? <>: <b>{projectName}</b></> : null}</h2>
+        <button type="button" className="pt-hidden-btn" onClick={copy}>{copyLabel}</button>
+      </div>
+      {failed && <div className="pt-empty">Failed to load the agenda.</div>}
+      {!failed && !phases && <div className="pt-empty">Loading agenda…</div>}
+      {phases && phases.length === 0 && <div className="pt-empty">This project has no phases in Zoho.</div>}
+      {phases && phases.length > 0 && (
+        <>
+          <p className="pt-sub">
+            One section per phase, in schedule (start-date) order, exactly as the phases and their tasks sit in Zoho Projects. {phases.length} phases · {tasks.length} open tasks · {donePhases} completed · {overdue} overdue
+          </p>
+          {ts.truncated && <p className="pt-sub">Showing the first 200 open tasks; this project has more.</p>}
+          {phases.map((p, i) => {
+            const list = byPhase.get(p.id) || [];
+            return (
+              <div key={p.id}>
+                <h3 className="pt-ph-phase">
+                  {i + 1} · {p.phase}{' '}
+                  <span className="pt-ph-meta">
+                    {p.s ? fmtUtc(p.s) : '—'} – {p.e ? fmtUtc(p.e) : '—'} · {phaseLabel(p.closed, p.s, p.e)} · {list.length} {list.length === 1 ? 'task' : 'tasks'}
+                  </span>
+                </h3>
+                {p.closed && !list.length ? (
+                  <p className="pt-ph-note">Completed in Zoho — no open tasks.</p>
+                ) : !list.length ? (
+                  <p className="pt-ph-note">No open tasks in this phase.</p>
+                ) : (
+                  groupByList(list).map((g) => (
+                    <div key={g.name}>
+                      <h4 className="pt-ph-list">{g.name} · {g.tasks.length} {g.tasks.length === 1 ? 'task' : 'tasks'}</h4>
+                      {taskTable(g.tasks)}
+                    </div>
+                  ))
+                )}
+              </div>
+            );
+          })}
+          {unphased.length > 0 && (
+            <div>
+              <h3 className="pt-ph-phase">
+                No phase assigned <span className="pt-ph-meta">{unphased.length} {unphased.length === 1 ? 'task' : 'tasks'}</span>
+              </h3>
+              <p className="pt-ph-note">These tasks lost their phase when Cost Tracking was removed from Zoho — assign a phase in the meeting.</p>
+              {groupByList(unphased).map((g) => (
+                <div key={g.name}>
+                  <h4 className="pt-ph-list">{g.name} · {g.tasks.length} {g.tasks.length === 1 ? 'task' : 'tasks'}</h4>
+                  {taskTable(g.tasks)}
+                </div>
+              ))}
+            </div>
+          )}
+        </>
+      )}
     </section>
   );
 }
