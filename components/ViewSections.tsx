@@ -6,6 +6,7 @@ import AgendaView from './views/AgendaView';
 import { AppFolioCard, QuickBooksCard } from './views/FinanceView';
 import MeetingsView from './views/MeetingsView';
 import OverviewView from './views/OverviewView';
+import ProformaView from './views/ProformaView';
 import ResourcesView from './views/ResourcesView';
 import ScheduleView from './views/ScheduleView';
 
@@ -28,6 +29,7 @@ const SECTIONS: SectionDef[] = [
   { id: 'project-phases', view: 'schedule', Component: ScheduleView },
   { id: 'project-meetings', view: 'meetings', Component: MeetingsView },
   { id: 'project-agenda', view: 'agenda', Component: AgendaView },
+  { id: 'project-proforma', view: 'proforma', Component: ProformaView },
 ];
 
 /** ptApplyView: show only the sections of the current view, respecting the per-department limits. */
