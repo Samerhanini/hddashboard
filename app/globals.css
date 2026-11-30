@@ -202,6 +202,16 @@ body{margin:0;background:var(--color-bg);padding:24px}
 .pt-ph-phase .pt-ph-meta{font-weight:400;color:var(--color-fg-muted);font-size:var(--cds-font-size-caption)}
 .pt-ph-list{font-size:var(--cds-font-size-caption);font-weight:var(--cds-font-weight-medium);margin:var(--cds-gap-sm) 0 2px}
 .pt-ph-note{font-size:var(--cds-font-size-caption);color:var(--color-fg-muted);margin:0 0 var(--cds-gap-xs)}
+/* phase agenda task tables: one fixed layout shared by every phase, so the columns
+   line up across sections; long task names wrap instead of stretching the column. */
+.pt-ph-table{width:100%;table-layout:fixed;border-collapse:collapse;font-size:var(--cds-font-size-caption)}
+.pt-ph-table th,.pt-ph-table td{padding:6px 8px;border-bottom:1px solid var(--color-border-line);text-align:left;vertical-align:top;white-space:normal;overflow-wrap:break-word}
+.pt-ph-table th{font-weight:var(--cds-font-weight-medium);color:var(--color-fg-muted)}
+.pt-ph-table td.pt-nowrap{white-space:nowrap}
+.pt-ph-table th:nth-child(1),.pt-ph-table td:nth-child(1){width:52%}
+.pt-ph-table th:nth-child(2),.pt-ph-table td:nth-child(2){width:16%}
+.pt-ph-table th:nth-child(3),.pt-ph-table td:nth-child(3){width:16%}
+.pt-ph-table th:nth-child(4),.pt-ph-table td:nth-child(4){width:16%}
 
 /* ---- website additions ---- */
 .pt-notice{margin:0;font-size:var(--cds-font-size-caption);color:var(--color-warn);background:color-mix(in srgb, var(--color-warn) 10%, var(--color-panel));border:1px solid color-mix(in srgb, var(--color-warn) 35%, var(--color-border-line));border-radius:var(--cds-radius);padding:6px 10px}
