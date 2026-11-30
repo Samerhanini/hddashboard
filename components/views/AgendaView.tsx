@@ -185,7 +185,7 @@ function PhaseAgenda({ projectId, projectName }: { projectId: string; projectNam
 
   const taskTable = (list: TaskRow[]) => (
     <div className="pt-table-wrap">
-      <table className="pt-table">
+      <table className="pt-ph-table">
         <thead><tr><th>Task</th><th>Due</th><th>Owner</th><th>Status</th></tr></thead>
         <tbody>
           {list.map((t) => {
