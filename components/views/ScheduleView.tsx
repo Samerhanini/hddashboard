@@ -51,14 +51,8 @@ export default function ScheduleView() {
 
   const toggle = (id: string) => setExpanded((prev) => { const n = new Set(prev); if (n.has(id)) n.delete(id); else n.add(id); return n; });
 
-  /** Print the schedule: expand every phase, print, then put the expansion back. */
-  const printSchedule = () => {
-    const prev = expanded;
-    setExpanded(new Set((rows || []).map((r) => r.id)));
-    const restore = () => { setExpanded(prev); window.removeEventListener('afterprint', restore); };
-    window.addEventListener('afterprint', restore);
-    setTimeout(() => window.print(), 150);
-  };
+  /** Print the schedule exactly as shown: no expanding, just print the current view. */
+  const printSchedule = () => { window.print(); };
 
   return (
     <section className="pt-card" id="project-phases">
