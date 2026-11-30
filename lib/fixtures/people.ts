@@ -1,7 +1,7 @@
 // Made-up sample roster, CRM contacts, meeting notes and agenda notes, shaped like the
 // projectRoster, crmContacts, meetings and agendaNotes loaders in reference/data-loaders.js.
 
-import type { AgendaNoteRow, CrmContactRow, MeetingRow, RosterRow } from '../types';
+import type { AgendaNoteRow, CrmContactRow, MeetingRow, ProformaLine, ProformaSection, RosterRow } from '../types';
 import { weekKey } from '../rules';
 
 // Column layout of the sample Roster tab (the live one is read from the sheet's header row).
@@ -71,4 +71,60 @@ export function sampleAgendaNotes(): AgendaNoteRow[] {
     { project: P153, week: wk, section: 'Construction, when active', item: 'Change orders and RFIs needing decisions', last_week: 'RFI 12 closed', this_week: 'RFIs 14 and 15 open', upcoming: 'CO 3 pricing', source: 'UC 153 Halsey OAC' },
   ];
   return rows.map((r, i) => ({ id: String(i + 2), ...r }));
+}
+
+/** Sample Sources & Uses (744 Broad, from the HDFM master model) for local dev without credentials. */
+export function sampleProforma(): { sections: ProformaSection[]; meta: { project: string; code: string; scenario: string; feedLive: boolean } } {
+  const line = (label: string, pct: string, perGsf: string, perUnit: string, amount: string, isTotal = false): ProformaLine =>
+    ({ label, pct, perGsf, perUnit, amount, ...(isTotal ? { isTotal: true } : {}) });
+  const sections: ProformaSection[] = [
+    {
+      title: 'Uses',
+      lines: [
+        line('Acquisition Costs', '22.37%', '$77', '$106,652', '$48,420,000'),
+        line('Financing & Legal Fees', '3.47%', '$12', '$16,532', '$7,505,653'),
+        line('Hard Costs', '52.64%', '$181', '$250,992', '$113,950,150'),
+        line('Soft Costs', '5.31%', '$18', '$25,302', '$11,486,936'),
+        line('Developer Fee', '8.69%', '$30', '$41,444', '$18,815,563'),
+        line('Reserves & Escrows', '1.45%', '$5', '$6,895', '$3,130,426'),
+        line('Capitalized Interest', '6.08%', '$21', '$28,983', '$13,158,246'),
+        line('Total Uses', '', '$344', '$476,800', '$216,466,975', true),
+      ],
+    },
+    {
+      title: 'Construction Sources',
+      lines: [
+        line('Ground lease', '0.0%', '$0', '–', '–'),
+        line('C-pace', '0.0%', '$0', '–', '–'),
+        line('Bank Construction', '67.4%', '$232', '$321,590', '$146,001,978'),
+        line('LIHTC Bridge', '75.2%', '$27', '$37,125', '$16,854,681'),
+        line('FHTC Bridge', '86.3%', '$38', '$52,912', '$24,022,116'),
+        line('SHTC Bridge', '86.3%', '$0', '–', '–'),
+        line('ASPIRE Bridge', '86.3%', '$0', '–', '–'),
+        line('Pref Equity', '95.6%', '$32', '$44,053', '$20,000,000'),
+        line('Deferred Developer Fee', '95.6%', '$0', '–', '–'),
+        line('LP Equity', '95.6%', '$0', '–', '–'),
+        line('GP Equity', '100.0%', '$15', '$21,119', '$9,588,200'),
+        line('Total Sources', '', '$344', '$476,800', '$216,466,975', true),
+      ],
+    },
+    {
+      title: 'Perm Sources',
+      lines: [
+        line('Ground lease', '0.0%', '$0', '–', '–'),
+        line('C-pace', '0.0%', '$0', '–', '–'),
+        line('Freddie Loan', '67.4%', '$232', '$321,590', '$146,001,978'),
+        line('LIHTC Proceeds', '75.6%', '$28', '$39,079', '$17,741,770'),
+        line('FHTC Proceeds', '87.3%', '$40', '$55,697', '$25,286,438'),
+        line('SHTC Proceeds', '87.3%', '$0', '–', '–'),
+        line('ASPIRE', '87.3%', '$0', '–', '–'),
+        line('Pref Equity', '87.3%', '$0', '–', '–'),
+        line('Deferred Developer Fee', '87.3%', '$0', '–', '–'),
+        line('LP Equity', '95.6%', '$28', '$39,314', '$17,848,590'),
+        line('GP Equity', '100.0%', '$15', '$21,119', '$9,588,200'),
+        line('Total Perm Sources', '', '$344', '$476,800', '$216,466,975', true),
+      ],
+    },
+  ];
+  return { sections, meta: { project: '744 Broad', code: '744BRO', scenario: 'Internal · Freddie → Freddie · $130 · 4% LIHTC+FHTC', feedLive: true } };
 }
