@@ -1,6 +1,7 @@
-import type { AgendaNoteRow, ApiRows, MeetingRow } from '../types';
+import type { AgendaNoteRow, ApiRows, MeetingRow, ProformaSection } from '../types';
 import { loadAgendaNotes as loadAgendaNotesLive } from './agendaNotes';
 import { loadLiveMeetings } from './googleDrive';
+import { loadProforma as loadProformaLive } from './proforma';
 
 // Google Drive (meetings) and the Google Sheets Agenda tab (agendaNotes).
 // Meetings are live from Drive (stage 5) and agenda notes are live from
@@ -15,4 +16,9 @@ export async function loadMeetings(bldg: string): Promise<ApiRows<MeetingRow>> {
 
 export async function loadAgendaNotes(): Promise<ApiRows<AgendaNoteRow>> {
   return loadAgendaNotesLive();
+}
+
+/** Sources & Uses from the HDFM master model (active project only). */
+export async function loadProforma(): Promise<ApiRows<ProformaSection>> {
+  return loadProformaLive();
 }
