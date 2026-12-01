@@ -59,7 +59,7 @@ export default function OverviewView() {
     if (!project) return;
     setNote('Adding a line under ' + t1 + ' › ' + t2 + '…');
     const err = await rosterCall('POST', { project: project.name, tier1: t1, tier2: t2 });
-    setNote(err ? err.message : 'Added a “New role” line under ' + t1 + ' › ' + t2 + '. Use its circles to set the role, level and contact.');
+    setNote(err ? err.message : 'Added a “New role” line under ' + t1 + ' › ' + t2 + '. Click a role, level or name to set it.');
     rs.refresh();
   };
 
@@ -175,13 +175,18 @@ function RosterTable({ rows, onEdit, onPick, onRemove }: {
               {COLS.map(([f]) => {
                 const v = String(r[f] || '');
                 const editable = f === 'role' || f === 'level' || f === 'contact';
-                // The small circle before Role / Level / Name opens an editor (Name opens the Zoho CRM contact picker).
-                const dotTitle = 'Change ' + f + ' for ' + (r.role || 'this row');
+                // Clicking a Role / Level / Name value opens an editor (Name opens the Zoho CRM contact picker).
+                const editTitle = 'Change ' + f + ' for ' + (r.role || 'this row');
                 return (
-                  <td key={f} title={v} className={editable ? 'pt-dot-cell' : undefined}>
-                    {editable && <button type="button" className="pt-pick-dot" title={dotTitle} aria-label={dotTitle}
-                      onClick={() => (f === 'contact' ? onPick(r) : onEdit(r, f as 'role' | 'level'))} />}
-                    <span className={v ? undefined : 'pt-muted'}>{v || '—'}</span>
+                  <td key={f} title={v}>
+                    {editable ? (
+                      <button type="button" className="pt-cell-btn" title={editTitle} aria-label={editTitle}
+                        onClick={() => (f === 'contact' ? onPick(r) : onEdit(r, f as 'role' | 'level'))}>
+                        <span className={v ? undefined : 'pt-muted'}>{v || '—'}</span>
+                      </button>
+                    ) : (
+                      <span className={v ? undefined : 'pt-muted'}>{v || '—'}</span>
+                    )}
                   </td>
                 );
               })}
