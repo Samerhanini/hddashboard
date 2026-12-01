@@ -146,9 +146,8 @@ body{margin:0;background:var(--color-bg);padding:24px}
 .pt-roster-table{table-layout:fixed;width:1080px;min-width:0}
 .pt-roster-table thead{position:absolute;width:1px;height:1px;overflow:hidden;clip:rect(0 0 0 0);clip-path:inset(50%);white-space:nowrap}
 .pt-roster-table td,.pt-roster-table th{overflow:hidden;text-overflow:ellipsis;white-space:nowrap;padding:7px 8px !important;line-height:1.4}
-.pt-dot-cell .pt-pick-dot{margin-right:6px}
-.pt-pick-dot{flex:none;width:12px;height:12px;padding:0;border:1.5px solid var(--color-fg-muted);border-radius:50%;background:transparent;cursor:pointer;vertical-align:middle}
-.pt-pick-dot:hover{border-color:var(--color-fg);background:var(--color-border-line)}
+.pt-cell-btn{padding:0;border:0;background:transparent;font:inherit;color:inherit;text-align:left;cursor:pointer}
+.pt-cell-btn:hover{text-decoration:underline}
 .pt-tier1{overflow:hidden;margin-bottom:14px}
 .pt-tier1 .pt-area-sum{padding:10px var(--cds-pad-md)}
 .pt-tier1[open] > .pt-area-sum{border-bottom:1px solid var(--color-border-line);margin-bottom:var(--cds-gap-md)}
@@ -178,7 +177,7 @@ body{margin:0;background:var(--color-bg);padding:24px}
   #project-phases,#project-phases *{visibility:visible}
   #project-phases{border:none;padding:0}
   #project-phases svg{max-width:100%;height:auto}
-  .pt-print-btn,.pt-pick-dot,.pt-add-line,.pt-x-cell{display:none !important}
+  .pt-print-btn,.pt-add-line,.pt-x-cell{display:none !important}
   .pt-area-sum,.pt-tier2{background:none !important}
   .pt-tier1{break-inside:avoid}
   .pt-tier1 .pt-area-body{padding:0 0 8px}
