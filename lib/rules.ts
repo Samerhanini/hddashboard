@@ -104,14 +104,14 @@ export function homeDeptOf(name: string): Dept | null {
   return null;
 }
 
-/** Distinct clients present in the rows (non-empty, A–Z). From the Project sheet's Client column. */
-export function distinctClients(projects: ProjectRow[]): string[] {
-  return [...new Set(projects.map((p) => (p.client || '').trim()).filter(Boolean))].sort((a, b) => a.localeCompare(b));
+/** Distinct portfolios present in the rows (non-empty, A–Z). From the Project sheet's Portfolio column. */
+export function distinctPortfolios(projects: ProjectRow[]): string[] {
+  return [...new Set(projects.map((p) => (p.portfolio || '').trim()).filter(Boolean))].sort((a, b) => a.localeCompare(b));
 }
 
-/** True when the row belongs to the selected client (null = all clients). */
-export function clientMatches(p: ProjectRow, client: string | null): boolean {
-  return !client || (p.client || '').trim() === client;
+/** True when the row belongs to the selected portfolio (null = all portfolios). */
+export function portfolioMatches(p: ProjectRow, portfolio: string | null): boolean {
+  return !portfolio || (p.portfolio || '').trim() === portfolio;
 }
 
 /** ptInDept for a project row (honours the sheet override). */
