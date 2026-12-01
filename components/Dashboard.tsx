@@ -2,7 +2,7 @@
 
 import { useCallback, useEffect, useMemo, useState, type ReactNode } from 'react';
 import { DEPTS, VIEWS, type Dept, type ProjectRow, type View } from '@/lib/types';
-import { bldgOf, clientMatches, deptProjects, firstProject } from '@/lib/rules';
+import { bldgOf, portfolioMatches, deptProjects, firstProject } from '@/lib/rules';
 import { useDataset } from '@/lib/useDataset';
 import { DashboardContext, type DashboardState } from './DashboardContext';
 import DeptTabs from './DeptTabs';
@@ -33,7 +33,7 @@ export default function Dashboard({ userbar }: { userbar?: ReactNode }) {
   const [projectId, setProjectId] = useState<string | null>(null);
   const [hidden, setHiddenSet] = useState<Set<string>>(() => new Set());
   const [showHidden, setShowHidden] = useState(false);
-  const [client, setClient] = useState<string | null>(null);
+  const [portfolio, setPortfolio] = useState<string | null>(null);
 
   // Browser-only state is read after mount so the server render and first client render agree.
   useEffect(() => {
@@ -50,16 +50,16 @@ export default function Dashboard({ userbar }: { userbar?: ReactNode }) {
 
   const rows = projects.data;
 
-  // ptKeepProjectInDept: keep the selected project inside the current department (and client filter).
+  // ptKeepProjectInDept: keep the selected project inside the current department (and portfolio filter).
   useEffect(() => {
     if (projects.status !== 'ok') return;
-    const list = deptProjects(rows, dept, hidden, 'all').filter((p) => clientMatches(p, client));
+    const list = deptProjects(rows, dept, hidden, 'all').filter((p) => portfolioMatches(p, portfolio));
     if (!list.length) { if (projectId !== null) setProjectId(null); return; }
     if (!projectId || !list.some((p) => p.id === projectId)) {
       const first = list.find((p) => !hidden.has(p.id)) || list[0];
       setProjectId(first.id);
     }
-  }, [projects.status, rows, dept, hidden, projectId, client]);
+  }, [projects.status, rows, dept, hidden, projectId, portfolio]);
 
   const project = useMemo(() => rows.find((p) => p.id === projectId) || null, [rows, projectId]);
 
@@ -87,15 +87,15 @@ export default function Dashboard({ userbar }: { userbar?: ReactNode }) {
     setHiddenSet(nextHidden);
     try { localStorage.setItem(HIDDEN_KEY, JSON.stringify([...nextHidden])); } catch { /* storage blocked */ }
     if (hide && id === projectId) {
-      const vis = deptProjects(rows, dept, nextHidden, 'visible').filter((p) => clientMatches(p, client));
+      const vis = deptProjects(rows, dept, nextHidden, 'visible').filter((p) => portfolioMatches(p, portfolio));
       if (vis.length) setProjectId(vis[0].id);
     }
-  }, [rows, dept, projectId, hidden, client]);
+  }, [rows, dept, projectId, hidden, portfolio]);
 
   const state: DashboardState = {
-    dept, view, projectId, project, projects, hidden, showHidden, client,
+    dept, view, projectId, project, projects, hidden, showHidden, portfolio,
     bldg: project ? bldgOf(project.name) : null,
-    selectDept, selectProject, selectView, setHidden, setClient,
+    selectDept, selectProject, selectView, setHidden, setPortfolio,
     toggleShowHidden: () => { setShowHidden((s) => !s); },
   };
 
