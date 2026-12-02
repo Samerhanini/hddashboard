@@ -1,10 +1,10 @@
 'use client';
 
-import { useMemo, useRef, useState } from 'react';
+import { useEffect, useMemo, useRef, useState } from 'react';
 import { timeFormat, utcFormat, utcParse } from 'd3';
 import template from '@/lib/agenda-template.json';
 import { COLORS, bldgOf, isoWeek, rowInDept, weekKey } from '@/lib/rules';
-import { useAgendaNotes, useMeetings, useProjectPhases, useProjectTasks } from '@/lib/hooks';
+import { useAgendaNotes, useMeetings, useProjectPhases, useProjectTasks, useTaskNotes } from '@/lib/hooks';
 import type { AgendaNoteRow, MeetingRow, PhaseRow, TaskRow } from '@/lib/types';
 import { useDashboard } from '../DashboardContext';
 
@@ -121,7 +121,13 @@ function dotColor(status: string) {
 }
 
 /** One meeting-note line matched to a task, with the meeting it came from. */
-interface TaskNote { text: string; meeting: string; date: string | null }
+interface TaskNote { text: string; meeting: string; date: string | null; manual?: boolean }
+
+/** "[Samer Hanini] ..." -> "[Samer] ..." (first name only in attributions). */
+const firstNameOnly = (s: string) => s.replace(/\[([A-Za-z]+)\s+[A-Za-z][^\]]*\]/g, '[$1]');
+
+/** Identity of a note line for dedup: one line belongs to one task only. */
+const noteKey = (s: string) => s.trim().toLowerCase();
 
 /** Words too generic to match a task on (domain stopwords). */
 const NOTE_STOP = new Set(['general', 'management', 'staff', 'meetings', 'meeting', 'project', 'projects', 'application', 'review', 'update', 'updates', 'report', 'packet', 'task', 'tasks', 'status', 'weekly', 'call', 'discussion', 'item', 'items', 'work', 'phase', 'phases', 'prep', 'preparation', 'email', 'follow']);
@@ -140,22 +146,28 @@ function taskTokens(s: string): string[] {
 
 /** The closest line from the latest meeting notes for one task, or null when nothing matches.
     Scores a line +2 per matched task-name word, +1 per matched task-list word; a line needs
-    at least 2 points, so a single generic word is never enough. Newest meetings win ties. */
-function matchNote(task: TaskRow, meetings: MeetingRow[]): TaskNote | null {
+    at least 2 points, so a single generic word is never enough. Newest meetings win ties.
+    Lines already claimed by another task (used) are skipped — a note appears once. */
+function matchNote(task: TaskRow, meetings: MeetingRow[], used: Set<string>): TaskNote | null {
   const nameTokens = taskTokens(task.task);
   const listTokens = taskTokens(task.tasklist);
   if (!nameTokens.length && !listTokens.length) return null;
   let best: { score: number; text: string; meeting: string; date: string | null } | null = null;
   const consider = (line: string, meeting: string, date: string | null) => {
-    const low = line.toLowerCase();
+    const text = line.trim();
+    if (!text) return;
+    // Dedup on the displayed (first-name) text, which is what gets stored.
+    const display = firstNameOnly(text);
+    if (used.has(noteKey(display))) return;
+    const low = text.toLowerCase();
     let score = 0;
     for (const w of nameTokens) if (low.includes(w)) score += 2;
     for (const w of listTokens) if (low.includes(w)) score += 1;
-    if (score >= 2 && (!best || score > best.score)) best = { score, text: line, meeting, date };
+    if (score >= 2 && (!best || score > best.score)) best = { score, text: display, meeting, date };
   };
   for (const m of meetings.slice(0, 5)) {
-    for (const line of (m.next_steps || '').split('\n')) if (line.trim()) consider(line.trim(), m.meeting, m.date);
-    for (const line of (m.topics || '').split('\n')) if (line.trim()) consider(line.trim(), m.meeting, m.date);
+    for (const line of (m.next_steps || '').split('\n')) if (line.trim()) consider(line, m.meeting, m.date);
+    for (const line of (m.topics || '').split('\n')) if (line.trim()) consider(line, m.meeting, m.date);
     if (m.summary) consider(m.summary, m.meeting, m.date);
   }
   return best;
@@ -184,7 +196,13 @@ function PhaseAgenda({ projectId, projectName }: { projectId: string; projectNam
   const ph = useProjectPhases(projectId);
   const ts = useProjectTasks(projectId);
   const mtg = useMeetings(projectName ? bldgOf(projectName) : null);
+  const tn = useTaskNotes();
   const [copyLabel, setCopyLabel] = useState('Copy agenda');
+  const [editNote, setEditNote] = useState<{ id: string; text: string } | null>(null);
+  const [noteSaving, setNoteSaving] = useState(false);
+  const [noteErr, setNoteErr] = useState('');
+
+  useEffect(() => { setEditNote(null); setNoteErr(''); }, [projectId]);
 
   const phases: Phase[] | null = useMemo(() => {
     if (ph.status !== 'ok') return null;
@@ -203,17 +221,6 @@ function PhaseAgenda({ projectId, projectName }: { projectId: string; projectNam
     [ts.status, ts.data, projectId],
   );
 
-  /** Closest meeting-note line per task (auto-match on task name + task list). */
-  const notes = useMemo(() => {
-    const m = new Map<string, TaskNote>();
-    if (mtg.status !== 'ok') return m;
-    for (const t of tasks) {
-      const n = matchNote(t, mtg.data);
-      if (n) m.set(t.id, n);
-    }
-    return m;
-  }, [mtg.status, mtg.data, tasks]);
-
   const byPhase = useMemo(() => {
     const m = new Map<string, TaskRow[]>();
     tasks.forEach((t) => {
@@ -229,6 +236,44 @@ function PhaseAgenda({ projectId, projectName }: { projectId: string; projectNam
   const overdue = tasks.filter((t) => t.due && new Date(t.due).getTime() < Date.now()).length;
   const donePhases = (phases || []).filter((p) => p.closed).length;
   const failed = ph.status === 'error' || ts.status === 'error';
+
+  /** Notes per task: manual notes (Task Notes sheet tab) win; the rest auto-match
+      the closest meeting-note line, each line used by one task only — the first
+      task on the page that matches a line claims it. */
+  const notes = useMemo(() => {
+    const m = new Map<string, TaskNote>();
+    if (tn.status === 'ok') {
+      for (const r of tn.data) {
+        if (r.project_id !== projectId || !r.note) continue;
+        m.set(r.task_id, { text: r.note, meeting: '', date: null, manual: true });
+      }
+    }
+    if (mtg.status !== 'ok') return m;
+    const used = new Set<string>();
+    const ordered: TaskRow[] = [];
+    (phases || []).forEach((p) => { for (const t of byPhase.get(p.id) || []) ordered.push(t); });
+    for (const t of unphased) ordered.push(t);
+    for (const t of ordered) {
+      if (m.has(t.id)) continue;
+      const n = matchNote(t, mtg.data, used);
+      if (n) { m.set(t.id, n); used.add(noteKey(n.text)); }
+    }
+    return m;
+  }, [tn.status, tn.data, mtg.status, mtg.data, phases, byPhase, unphased, projectId]);
+
+  /** Save the note being edited (empty text clears the manual note, falling back to the auto-match). */
+  const saveNote = async (t: TaskRow) => {
+    if (!editNote) return;
+    const text = editNote.text.trim();
+    setNoteSaving(true); setNoteErr('');
+    try {
+      const res = await fetch('/api/task-notes', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ project_id: projectId, task_id: t.id, task: t.task, note: text }) });
+      if (!res.ok) { const b = await res.json().catch(() => ({})); throw new Error((b as { message?: string }).message || 'Couldn’t save the note.'); }
+      tn.refresh();
+      setEditNote(null);
+    } catch (e) { setNoteErr(e instanceof Error ? e.message : 'Couldn’t save the note.'); }
+    finally { setNoteSaving(false); }
+  };
 
   const copy = () => {
     const lines = [(projectName ? projectName + ' — ' : '') + 'Weekly project meeting agenda (Week ' + isoWeek(new Date()) + ')', ''];
@@ -269,7 +314,21 @@ function PhaseAgenda({ projectId, projectName }: { projectId: string; projectNam
                 <td className={'pt-nowrap' + (d && d.getTime() < Date.now() ? ' pt-bad' : '')}>{d ? fmtDay(d) : 'No date'}</td>
                 <td><span className="pt-task-dot" style={{ background: dotColor(t.status) }} title={t.status} />{t.task}</td>
                 <td>{t.owners}</td>
-                <td className="pt-task-note" title={n ? n.meeting : undefined}>{n ? <>{n.text}{n.date ? <span className="pt-task-note-src"> · {fmtShort(new Date(n.date))}</span> : null}</> : '—'}</td>
+                <td className="pt-task-note" title={n && !n.manual ? n.meeting : undefined}>
+                  {editNote && editNote.id === t.id ? (
+                    <span className="pt-note-edit">
+                      <textarea value={editNote.text} onChange={(e) => setEditNote({ id: t.id, text: e.target.value })} rows={2} placeholder="Add a note for this task…" />
+                      <span className="pt-note-edit-btns">
+                        <button type="button" disabled={noteSaving} onClick={() => saveNote(t)}>{noteSaving ? 'Saving…' : 'Save'}</button>
+                        <button type="button" onClick={() => { setEditNote(null); setNoteErr(''); }}>Cancel</button>
+                      </span>
+                      {noteErr ? <span className="pt-note-err">{noteErr}</span> : null}
+                    </span>
+                  ) : (
+                    <>{n ? <>{n.text}{n.date ? <span className="pt-task-note-src"> · {fmtShort(new Date(n.date))}</span> : null}</> : '—'}
+                    <button type="button" className="pt-note-add" title="Add or edit a note for this task" onClick={() => { setEditNote({ id: t.id, text: n ? n.text : '' }); setNoteErr(''); }}>+</button></>
+                  )}
+                </td>
               </tr>
             );
           })}
