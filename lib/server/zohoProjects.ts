@@ -3,7 +3,7 @@ import { sampleProjects } from '../fixtures/projects';
 import { sampleHours, sampleProjectData } from '../fixtures/tasks';
 import { cached } from './cache';
 import { hasNextPage, parseHours, parsePhase, parseProjects, parseProjectUsers, parseTasks, parseTimelogs, phaseIdsOf } from './parse/zoho';
-import { mapLimit, portalId, projectsBase, projectsRestBase, zohoGet, zohoReady } from './zoho';
+import { mapLimit, portalId, projectsBase, projectsRestBase, zohoGet, zohoPostForm, zohoReady } from './zoho';
 
 // Zoho Projects loaders (datasets.json -> projects, projectTasks, projectHours, projectPhases).
 // Sample rows while the Zoho credentials aren't set; live Zoho Projects V3 calls once they are.
@@ -55,6 +55,12 @@ export async function loadProjectTasks(projectId: string): Promise<ApiRows<TaskR
     const ans = await zohoGet(`${projectsBase()}/projects/${projectId}/tasks`, { filter: OPEN_FILTER, per_page: PER_PAGE, sort_by: 'ASC(end_date)' });
     return { rows: parseTasks(ans), truncated: hasNextPage(ans), source: 'live' as const };
   });
+}
+
+/** Post a comment on a Zoho Projects task (the dashboard's manual Agenda notes write back here). Needs the ZohoProjects.tasks.CREATE scope. */
+export async function addTaskComment(projectId: string, taskId: string, content: string): Promise<void> {
+  if (!zohoReady()) throw new Error('Zoho credentials are not set.');
+  await zohoPostForm(`${projectsRestBase()}/projects/${projectId}/tasks/${taskId}/comments/`, { content });
 }
 
 /** Every task of a project (all statuses, every page up to 2,000), shared by the hours and phases loaders. */

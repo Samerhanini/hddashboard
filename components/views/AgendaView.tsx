@@ -269,7 +269,10 @@ function PhaseAgenda({ projectId, projectName }: { projectId: string; projectNam
     try {
       const res = await fetch('/api/task-notes', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ project_id: projectId, task_id: t.id, task: t.task, note: text }) });
       if (!res.ok) { const b = await res.json().catch(() => ({})); throw new Error((b as { message?: string }).message || 'Couldn’t save the note.'); }
+      const b = await res.json().catch(() => ({})) as { zoho?: string; zohoMessage?: string };
       tn.refresh();
+      // The sheet save won; if the Zoho comment failed, leave the editor open so it can be retried.
+      if (b.zoho === 'failed') { setNoteErr(b.zohoMessage || 'Note saved to the sheet, but the comment didn’t reach Zoho Projects. Try saving again.'); return; }
       setEditNote(null);
     } catch (e) { setNoteErr(e instanceof Error ? e.message : 'Couldn’t save the note.'); }
     finally { setNoteSaving(false); }
