@@ -105,6 +105,26 @@ export async function zohoPost<T = unknown>(url: string, body: unknown): Promise
   throw new Error(`Zoho refused the request for ${new URL(url).pathname} after renewing the token.`);
 }
 
+/** POST a form-encoded body to a Zoho API URL, renewing the access token once if Zoho says it expired. */
+export async function zohoPostForm<T = unknown>(url: string, params: Params = {}): Promise<T> {
+  for (let attempt = 0; attempt < 2; attempt++) {
+    const t = await getToken(attempt > 0);
+    const body = new URLSearchParams();
+    for (const [k, v] of Object.entries(params)) if (v !== undefined) body.set(k, String(v));
+    const res = await fetch(url, {
+      method: 'POST',
+      headers: { Authorization: `Zoho-oauthtoken ${t.value}`, Accept: 'application/json', 'Content-Type': 'application/x-www-form-urlencoded' },
+      body,
+      cache: 'no-store',
+    });
+    if (res.status === 401 && attempt === 0) continue;
+    const text = await res.text();
+    if (!res.ok) throw new Error(`Zoho ${res.status} for ${new URL(url).pathname}: ${text.slice(0, 300)}`);
+    return (text ? JSON.parse(text) : {}) as T;
+  }
+  throw new Error(`Zoho refused the request for ${new URL(url).pathname} after renewing the token.`);
+}
+
 /** Run async jobs with at most `limit` in flight (keeps us under Zoho's per-minute limits). */
 export async function mapLimit<I, O>(items: I[], limit: number, fn: (item: I) => Promise<O>): Promise<O[]> {
   const out: O[] = new Array(items.length);
