@@ -3,9 +3,9 @@
 import { useMemo, useRef, useState } from 'react';
 import { timeFormat, utcFormat, utcParse } from 'd3';
 import template from '@/lib/agenda-template.json';
-import { COLORS, isoWeek, rowInDept, weekKey } from '@/lib/rules';
-import { useAgendaNotes, useProjectPhases, useProjectTasks } from '@/lib/hooks';
-import type { AgendaNoteRow, PhaseRow, TaskRow } from '@/lib/types';
+import { COLORS, bldgOf, isoWeek, rowInDept, weekKey } from '@/lib/rules';
+import { useAgendaNotes, useMeetings, useProjectPhases, useProjectTasks } from '@/lib/hooks';
+import type { AgendaNoteRow, MeetingRow, PhaseRow, TaskRow } from '@/lib/types';
 import { useDashboard } from '../DashboardContext';
 
 interface Section { id: string; title: string; items: string[] }
@@ -111,13 +111,58 @@ function phaseLabel(closed: boolean, s: Date | null, e: Date | null) {
   return 'Current';
 }
 
-/** Status dot before a task: green = Open, yellow = In Progress, grey = any other open status. */
+/** Status dot before a task: green = Open, yellow = In Progress, red = In Review, grey = any other open status. */
 function dotColor(status: string) {
   const k = (status || '').trim().toLowerCase();
   if (k === 'open') return '#1e9e50';
   if (k === 'in progress') return '#eab308';
+  if (k === 'in review') return '#d93025';
   return '#9aa0a6';
 }
+
+/** One meeting-note line matched to a task, with the meeting it came from. */
+interface TaskNote { text: string; meeting: string; date: string | null }
+
+/** Words too generic to match a task on (domain stopwords). */
+const NOTE_STOP = new Set(['general', 'management', 'staff', 'meetings', 'meeting', 'project', 'projects', 'application', 'review', 'update', 'updates', 'report', 'packet', 'task', 'tasks', 'status', 'weekly', 'call', 'discussion', 'item', 'items', 'work', 'phase', 'phases', 'prep', 'preparation', 'email', 'follow']);
+
+/** Meaningful words in a name: 4+ letters, or a 3-letter all-caps acronym (CBA, MEP, GMP). */
+function taskTokens(s: string): string[] {
+  const out: string[] = [];
+  for (const w of String(s || '').split(/[^A-Za-z0-9]+/)) {
+    if (!w) continue;
+    const low = w.toLowerCase();
+    if (NOTE_STOP.has(low)) continue;
+    if (w.length >= 4 || (w.length === 3 && w === w.toUpperCase())) out.push(low);
+  }
+  return [...new Set(out)];
+}
+
+/** The closest line from the latest meeting notes for one task, or null when nothing matches.
+    Scores a line +2 per matched task-name word, +1 per matched task-list word; a line needs
+    at least 2 points, so a single generic word is never enough. Newest meetings win ties. */
+function matchNote(task: TaskRow, meetings: MeetingRow[]): TaskNote | null {
+  const nameTokens = taskTokens(task.task);
+  const listTokens = taskTokens(task.tasklist);
+  if (!nameTokens.length && !listTokens.length) return null;
+  let best: { score: number; text: string; meeting: string; date: string | null } | null = null;
+  const consider = (line: string, meeting: string, date: string | null) => {
+    const low = line.toLowerCase();
+    let score = 0;
+    for (const w of nameTokens) if (low.includes(w)) score += 2;
+    for (const w of listTokens) if (low.includes(w)) score += 1;
+    if (score >= 2 && (!best || score > best.score)) best = { score, text: line, meeting, date };
+  };
+  for (const m of meetings.slice(0, 5)) {
+    for (const line of (m.next_steps || '').split('\n')) if (line.trim()) consider(line.trim(), m.meeting, m.date);
+    for (const line of (m.topics || '').split('\n')) if (line.trim()) consider(line.trim(), m.meeting, m.date);
+    if (m.summary) consider(m.summary, m.meeting, m.date);
+  }
+  return best;
+}
+
+/** Short meeting date for the Notes cell ("Nov 23"). */
+const fmtShort = timeFormat('%b %-d');
 
 /** Group a phase's tasks under their Zoho task lists, first-appearance order. */
 function groupByList(list: TaskRow[]) {
@@ -138,6 +183,7 @@ type Phase = PhaseRow & { s: Date | null; e: Date | null };
 function PhaseAgenda({ projectId, projectName }: { projectId: string; projectName: string | null }) {
   const ph = useProjectPhases(projectId);
   const ts = useProjectTasks(projectId);
+  const mtg = useMeetings(projectName ? bldgOf(projectName) : null);
   const [copyLabel, setCopyLabel] = useState('Copy agenda');
 
   const phases: Phase[] | null = useMemo(() => {
@@ -156,6 +202,17 @@ function PhaseAgenda({ projectId, projectName }: { projectId: string; projectNam
     () => (ts.status === 'ok' ? ts.data.filter((t) => !t.project_id || t.project_id === projectId) : []),
     [ts.status, ts.data, projectId],
   );
+
+  /** Closest meeting-note line per task (auto-match on task name + task list). */
+  const notes = useMemo(() => {
+    const m = new Map<string, TaskNote>();
+    if (mtg.status !== 'ok') return m;
+    for (const t of tasks) {
+      const n = matchNote(t, mtg.data);
+      if (n) m.set(t.id, n);
+    }
+    return m;
+  }, [mtg.status, mtg.data, tasks]);
 
   const byPhase = useMemo(() => {
     const m = new Map<string, TaskRow[]>();
@@ -180,13 +237,19 @@ function PhaseAgenda({ projectId, projectName }: { projectId: string; projectNam
       lines.push((i + 1) + '. ' + p.phase + ' — ' + phaseLabel(p.closed, p.s, p.e) + ' · ' + list.length + ' open task' + (list.length === 1 ? '' : 's'));
       groupByList(list).forEach((g) => {
         lines.push('   ' + g.name + ':');
-        g.tasks.forEach((t) => lines.push('     - ' + t.task + (t.due ? ' (due ' + fmtDay(new Date(t.due)) + ')' : ' (no date)') + (t.owners && t.owners !== 'Unassigned' ? ' — ' + t.owners : '') + ' · ' + t.status));
+        g.tasks.forEach((t) => {
+          const n = notes.get(t.id);
+          lines.push('     - ' + t.task + (t.due ? ' (due ' + fmtDay(new Date(t.due)) + ')' : ' (no date)') + (t.owners && t.owners !== 'Unassigned' ? ' — ' + t.owners : '') + ' · ' + t.status + (n ? ' — Note: ' + n.text : ''));
+        });
       });
       lines.push('');
     });
     if (unphased.length) {
       lines.push('No phase assigned:');
-      unphased.forEach((t) => lines.push('  - ' + t.task + (t.due ? ' (due ' + fmtDay(new Date(t.due)) + ')' : ' (no date)')));
+      unphased.forEach((t) => {
+        const n = notes.get(t.id);
+        lines.push('  - ' + t.task + (t.due ? ' (due ' + fmtDay(new Date(t.due)) + ')' : ' (no date)') + (n ? ' — Note: ' + n.text : ''));
+      });
       lines.push('');
     }
     const done = () => { setCopyLabel('Copied'); setTimeout(() => setCopyLabel('Copy agenda'), 1500); };
@@ -196,16 +259,18 @@ function PhaseAgenda({ projectId, projectName }: { projectId: string; projectNam
   const taskTable = (list: TaskRow[]) => (
     <div className="pt-table-wrap">
       <table className="pt-ph-table">
-        <thead><tr><th>Task</th><th>Due</th><th>Owner</th><th>Status</th></tr></thead>
+        <thead><tr><th>Task</th><th>Due</th><th>Owner</th><th>Status</th><th>Notes</th></tr></thead>
         <tbody>
           {list.map((t) => {
             const d = t.due ? new Date(t.due) : null;
+            const n = notes.get(t.id);
             return (
               <tr key={t.id}>
                 <td><span className="pt-task-dot" style={{ background: dotColor(t.status) }} title={t.status} />{t.task}</td>
                 <td className={'pt-nowrap' + (d && d.getTime() < Date.now() ? ' pt-bad' : '')}>{d ? fmtDay(d) : 'No date'}</td>
                 <td>{t.owners}</td>
                 <td><span className="pt-pill">{t.status}</span></td>
+                <td className="pt-task-note" title={n ? n.meeting : undefined}>{n ? <>{n.text}{n.date ? <span className="pt-task-note-src"> · {fmtShort(new Date(n.date))}</span> : null}</> : '—'}</td>
               </tr>
             );
           })}

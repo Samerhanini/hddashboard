@@ -143,6 +143,8 @@ export interface MeetingRow {
   date: string | null;
   summary: string;
   next_steps: string;
+  /** Topic-section lines from the note ("Topic: sentence"), for matching notes to tasks. */
+  topics?: string;
   url: string;
   owner: string;
 }
