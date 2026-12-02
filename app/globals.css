@@ -222,9 +222,9 @@ body{margin:0;background:var(--color-bg);padding:24px}
 .pt-ph-table th{font-weight:var(--cds-font-weight-medium);color:var(--color-fg-muted);border-bottom:1px solid var(--color-border-line)}
 .pt-ph-table td.pt-nowrap{white-space:nowrap}
 .pt-ph-table th:nth-child(1),.pt-ph-table td:nth-child(1){width:9%}
-.pt-ph-table th:nth-child(2),.pt-ph-table td:nth-child(2){width:38%}
+.pt-ph-table th:nth-child(2),.pt-ph-table td:nth-child(2){width:34%}
 .pt-ph-table th:nth-child(3),.pt-ph-table td:nth-child(3){width:12%}
-.pt-ph-table th:nth-child(4),.pt-ph-table td:nth-child(4){width:41%}
+.pt-ph-table th:nth-child(4),.pt-ph-table td:nth-child(4){width:45%}
 .pt-task-note-src{white-space:nowrap;color:var(--color-fg-muted)}
 .pt-note-add{flex:none;display:inline-flex;align-items:center;justify-content:center;width:18px;height:18px;margin-left:6px;border:1px solid var(--color-border-line);border-radius:4px;background:var(--color-panel);color:var(--color-fg-muted);font-size:13px;line-height:1;cursor:pointer;vertical-align:middle}
 .pt-note-add:hover{border-color:var(--color-fg);color:var(--color-fg)}
