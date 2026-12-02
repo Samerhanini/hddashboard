@@ -149,6 +149,22 @@ export async function sheetsValuesAppend(range: string, values: unknown[][]): Pr
   });
 }
 
+/** Write values in the Project Roles Matrix sheet (same service account). */
+export async function matrixValuesUpdate(range: string, values: unknown[][]): Promise<void> {
+  await sheetsFetchFor(matrixSpreadsheetId(), `/values/${encodeURIComponent(range)}?valueInputOption=USER_ENTERED`, {
+    method: 'PUT',
+    body: JSON.stringify({ range, majorDimension: 'ROWS', values }),
+  });
+}
+
+/** Append rows in the Project Roles Matrix sheet (same service account). */
+export async function matrixValuesAppend(range: string, values: unknown[][]): Promise<void> {
+  await sheetsFetchFor(matrixSpreadsheetId(), `/values/${encodeURIComponent(range)}:append?valueInputOption=USER_ENTERED&insertDataOption=INSERT_ROWS`, {
+    method: 'POST',
+    body: JSON.stringify({ range, majorDimension: 'ROWS', values }),
+  });
+}
+
 /** Delete one sheet row (1-based, header is row 1) via deleteDimension. */
 export async function sheetsDeleteRow(sheetRow: number): Promise<void> {
   await sheetsFetch(':batchUpdate', {
