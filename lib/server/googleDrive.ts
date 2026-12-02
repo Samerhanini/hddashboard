@@ -62,19 +62,21 @@ function parseTitle(name: string, modifiedTime?: string): { meeting: string; dat
   return { meeting, date: modifiedTime || null };
 }
 
-/** Summary + next steps from a Gemini notes doc body. */
-function parseDoc(paragraphs: DocParagraph[]): { summary: string; nextSteps: string } {
+/** Summary + next steps + topic lines from a Gemini notes doc body. */
+function parseDoc(paragraphs: DocParagraph[]): { summary: string; nextSteps: string; topics: string } {
   let summary = '';
   let nextSteps: string[] = [];
+  let topics: string[] = [];
   let afterTitle = false;
   let inNextSteps = false;
   let person = '';
+  let topic = '';
   for (const p of paragraphs) {
     const text = paraText(p);
     if (!text || SKIP_TEXT.some((re) => re.test(text))) continue;
     const style = paraStyle(p);
     if (style === 'HEADING_1' || style === 'HEADING_2') { afterTitle = true; continue; }
-    if (style === 'SUBTITLE' && /^next steps$/i.test(text)) { inNextSteps = true; person = ''; continue; }
+    if (style === 'SUBTITLE' && /^next steps$/i.test(text)) { inNextSteps = true; person = ''; topic = ''; continue; }
     if (inNextSteps) {
       if (style === 'SUBTITLE') { person = text; continue; }
       if (isBullet(p)) {
@@ -82,9 +84,11 @@ function parseDoc(paragraphs: DocParagraph[]): { summary: string; nextSteps: str
       }
       continue;
     }
+    if (style === 'SUBTITLE') { topic = text; continue; }
     if (afterTitle && !summary && style === 'NORMAL_TEXT') summary = text;
+    else if (topic && style === 'NORMAL_TEXT') topics.push(topic + ': ' + text);
   }
-  return { summary, nextSteps: nextSteps.join('\n') };
+  return { summary, nextSteps: nextSteps.join('\n'), topics: topics.join('\n') };
 }
 
 async function driveGet(path: string): Promise<Record<string, unknown>> {
@@ -158,7 +162,7 @@ export async function loadLiveMeetings(bldg: string): Promise<ApiRows<MeetingRow
         continue;
       }
       const { meeting, date } = parseTitle(f.name, f.modifiedTime);
-      const { summary, nextSteps } = parseDoc(paragraphs);
+      const { summary, nextSteps, topics } = parseDoc(paragraphs);
       const owner = f.owners?.[0]?.displayName || f.owners?.[0]?.emailAddress || '';
       rows.push({
         id: f.id,
@@ -166,6 +170,7 @@ export async function loadLiveMeetings(bldg: string): Promise<ApiRows<MeetingRow
         date,
         summary,
         next_steps: nextSteps,
+        topics,
         url: f.webViewLink && f.mimeType !== 'application/vnd.google-apps.shortcut'
           ? f.webViewLink
           : `https://docs.google.com/document/d/${f.id}/edit`,
