@@ -1,7 +1,7 @@
 'use client';
 
 import { format } from 'd3';
-import { afMatch, portfolioMatches, COLORS, deptProjects, homeDeptOf, projectBadge, qbMatch, tileTitle } from '@/lib/rules';
+import { afMatch, deptBadgeInverted, portfolioMatches, deptProjects, homeDeptOf, projectBadge, qbMatch, rowDept, tileTitle } from '@/lib/rules';
 import { DEPT_COLORS, ROLES_MATRIX_URL } from '@/lib/types';
 import { useAfLoans, useAfSpend, useQbAr, useQbSales } from '@/lib/hooks';
 import type { ProjectRow } from '@/lib/types';
@@ -21,19 +21,22 @@ export default function ProjectBrowser() {
     if (!list.length) {
       body = <div className="pt-empty">{showHidden ? `No hidden projects in ${dept}.` : `No projects to show in ${dept}.`}</div>;
     } else {
-      body = list.map((p, i) => {
+      body = list.map((p) => {
         const on = p.id === projectId;
         const fin = hasFinance(p);
         const cls = 'pt-icon' + (on ? ' pt-icon-on' : '') + (p.status === 'Active' || fin ? '' : ' pt-icon-dim') + (fin ? ' pt-icon-fin' : '');
-        // In OP, the badge shows the department the project came from (grey when it had none).
+        // The badge is the project's own department color (in OP, the department it came from; grey when it has none).
+        // Opportunities departments render inverted (wireframe).
         const home = dept === 'OP' ? homeDeptOf(p.name) : null;
-        const badgeBg = dept === 'OP' ? (home ? DEPT_COLORS[home] : '#5b7083') : COLORS[i % COLORS.length];
+        const badgeDept = dept === 'OP' ? home : (rowDept(p) ?? dept);
+        const badgeColor = badgeDept ? DEPT_COLORS[badgeDept] : '#5b7083';
+        const badgeInv = badgeDept ? deptBadgeInverted(badgeDept) : false;
         return (
           <div className="pt-icon-wrap" key={p.id}>
             <button type="button" className={cls} aria-pressed={on}
               title={p.name + ' (' + p.status + ')' + (fin ? ' · has QuickBooks or AppFolio activity' : '')}
               onClick={() => selectProject(p.id)}>
-              <span className="pt-icon-badge" style={{ background: badgeBg }}>{projectBadge(p.name, dept)}</span>
+              <span className={'pt-icon-badge' + (badgeInv ? ' pt-badge-inv' : '')} style={badgeInv ? { color: badgeColor } : { background: badgeColor }}>{projectBadge(p.name, dept)}</span>
               <span className="pt-icon-text">
                 <span className="pt-icon-name">{tileTitle(p.name, dept)}</span>
                 <span className="pt-icon-meta"><span>{fmtNum(p.open_tasks)}</span>{' open' + (p.status === 'Active' ? '' : ' · ' + p.status)}</span>

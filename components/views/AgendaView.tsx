@@ -259,7 +259,7 @@ function PhaseAgenda({ projectId, projectName }: { projectId: string; projectNam
   const taskTable = (list: TaskRow[]) => (
     <div className="pt-table-wrap">
       <table className="pt-ph-table">
-        <thead><tr><th>Task</th><th>Due</th><th>Owner</th><th>Status</th><th>Notes</th></tr></thead>
+        <thead><tr><th>Task</th><th>Due</th><th>Owner</th><th>Notes</th></tr></thead>
         <tbody>
           {list.map((t) => {
             const d = t.due ? new Date(t.due) : null;
@@ -269,7 +269,6 @@ function PhaseAgenda({ projectId, projectName }: { projectId: string; projectNam
                 <td><span className="pt-task-dot" style={{ background: dotColor(t.status) }} title={t.status} />{t.task}</td>
                 <td className={'pt-nowrap' + (d && d.getTime() < Date.now() ? ' pt-bad' : '')}>{d ? fmtDay(d) : 'No date'}</td>
                 <td>{t.owners}</td>
-                <td><span className="pt-pill">{t.status}</span></td>
                 <td className="pt-task-note" title={n ? n.meeting : undefined}>{n ? <>{n.text}{n.date ? <span className="pt-task-note-src"> · {fmtShort(new Date(n.date))}</span> : null}</> : '—'}</td>
               </tr>
             );

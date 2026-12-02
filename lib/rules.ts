@@ -32,6 +32,18 @@ export function shortName(name: string, max = 14): string {
 }
 
 /** ptBadge: up to three letters/digits after the department prefix, for the tile badge. */
+/** Badge letters for a department: opportunities read HO / BO. */
+export function deptBadgeLabel(d: Dept): string {
+  if (d === 'HDO') return 'HO';
+  if (d === 'BSO') return 'BO';
+  return d;
+}
+
+/** Opportunities departments render their badges inverted (wireframe). */
+export function deptBadgeInverted(d: Dept): boolean {
+  return d === 'HDO' || d === 'BSO';
+}
+
 export function projectBadge(name: string, dept: string): string {
   // OP tiles show the department letters (SM, HD, UC, ...) instead of "J26".
   if (dept === 'OP') {
