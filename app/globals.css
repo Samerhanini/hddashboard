@@ -224,6 +224,7 @@ body{margin:0;background:var(--color-bg);padding:24px}
 .pt-ph-table th:nth-child(2),.pt-ph-table td:nth-child(2){width:16%}
 .pt-ph-table th:nth-child(3),.pt-ph-table td:nth-child(3){width:16%}
 .pt-ph-table th:nth-child(4),.pt-ph-table td:nth-child(4){width:16%}
+.pt-task-dot{display:inline-block;width:9px;height:9px;border-radius:50%;margin-right:7px;vertical-align:1px}
 
 /* ---- website additions ---- */
 .pt-notice{margin:0;font-size:var(--cds-font-size-caption);color:var(--color-warn);background:color-mix(in srgb, var(--color-warn) 10%, var(--color-panel));border:1px solid color-mix(in srgb, var(--color-warn) 35%, var(--color-border-line));border-radius:var(--cds-radius);padding:6px 10px}
