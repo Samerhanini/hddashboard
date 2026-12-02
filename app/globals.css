@@ -222,6 +222,7 @@ body{margin:0;background:var(--color-bg);padding:24px}
 .pt-ph-table th{font-weight:var(--cds-font-weight-medium);color:var(--color-fg-muted);border-bottom:1px solid var(--color-border-line)}
 .pt-ph-table td.pt-nowrap{white-space:nowrap}
 .pt-ph-table th:nth-child(1),.pt-ph-table td:nth-child(1){width:9%}
+.pt-ph-table td:nth-child(1){padding-left:16px}
 .pt-ph-table th:nth-child(2),.pt-ph-table td:nth-child(2){width:34%}
 .pt-ph-table th:nth-child(3),.pt-ph-table td:nth-child(3){width:12%}
 .pt-ph-table th:nth-child(4),.pt-ph-table td:nth-child(4){width:45%}
