@@ -16,8 +16,8 @@ const SECTIONS = (template as { sections: Section[] }).sections;
     (sheet override, else DEPT_OVERRIDES, else name prefix) — NOT project.dept, which is
     only the sheet override and is empty for ordinary HD projects. Any other department
     keeps the sheet-based template view. */
-const fmtDay = timeFormat('%b %-d, %Y');
-const fmtUtc = utcFormat('%b %-d, %Y');
+const fmtDay = timeFormat('%b-%d-%y');
+const fmtUtc = utcFormat('%b-%d-%y');
 const parseUtc = utcParse('%Y-%m-%d');
 
 export default function AgendaView() {
@@ -162,7 +162,7 @@ function matchNote(task: TaskRow, meetings: MeetingRow[]): TaskNote | null {
 }
 
 /** Short meeting date for the Notes cell ("Nov 23"). */
-const fmtShort = timeFormat('%b %-d');
+const fmtShort = timeFormat('%b-%d-%y');
 
 /** Group a phase's tasks under their Zoho task lists, first-appearance order. */
 function groupByList(list: TaskRow[]) {
@@ -259,15 +259,15 @@ function PhaseAgenda({ projectId, projectName }: { projectId: string; projectNam
   const taskTable = (list: TaskRow[]) => (
     <div className="pt-table-wrap">
       <table className="pt-ph-table">
-        <thead><tr><th>Task</th><th>Due</th><th>Owner</th><th>Notes</th></tr></thead>
+        <thead><tr><th>Due</th><th>Task</th><th>Owner</th><th>Notes</th></tr></thead>
         <tbody>
           {list.map((t) => {
             const d = t.due ? new Date(t.due) : null;
             const n = notes.get(t.id);
             return (
               <tr key={t.id}>
-                <td><span className="pt-task-dot" style={{ background: dotColor(t.status) }} title={t.status} />{t.task}</td>
                 <td className={'pt-nowrap' + (d && d.getTime() < Date.now() ? ' pt-bad' : '')}>{d ? fmtDay(d) : 'No date'}</td>
+                <td><span className="pt-task-dot" style={{ background: dotColor(t.status) }} title={t.status} />{t.task}</td>
                 <td>{t.owners}</td>
                 <td className="pt-task-note" title={n ? n.meeting : undefined}>{n ? <>{n.text}{n.date ? <span className="pt-task-note-src"> · {fmtShort(new Date(n.date))}</span> : null}</> : '—'}</td>
               </tr>
