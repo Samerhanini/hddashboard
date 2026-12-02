@@ -174,7 +174,7 @@ body{margin:0;background:var(--color-bg);padding:24px}
      (The old absolute positioning left page 1 blank: in print the page is narrow enough
      that the layout stacks the sidebar above the schedule, and Chrome placed the section
      after that invisible sidebar.) */
-  .pt-sidebar,.pt-views,.pt-notice{display:none !important}
+  .pt-sidebar,.pt-views,.pt-notice,.pt-nav-toggle{display:none !important}
   #project-phases,#project-phases *{visibility:visible}
   #project-phases{border:none;padding:0}
   #project-phases svg{max-width:100%;height:auto}
@@ -255,6 +255,12 @@ body{margin:0;background:var(--color-bg);padding:24px}
 .pt-wrap{flex-direction:row;align-items:flex-start}
 .pt-sidebar{position:sticky;top:0;max-height:100vh;overflow-y:auto;width:224px;flex:none;display:flex;flex-direction:column;gap:var(--cds-gap-lg)}
 .pt-main{flex:1;min-width:0;display:flex;flex-direction:column;gap:var(--cds-gap-lg)}
+/* ---- hamburger button (Dec 2, 2026): toggles the left menu; lives in the main area so it stays reachable when the menu is hidden ---- */
+.pt-topbar{display:flex;align-items:stretch;gap:var(--cds-gap-sm)}
+.pt-topbar .pt-views{flex:1;min-width:0}
+.pt-nav-toggle{flex:none;width:48px;display:flex;align-items:center;justify-content:center;color:var(--color-fg-muted);background:var(--color-panel);border:1px solid var(--color-border-line);border-radius:var(--cds-radius);cursor:pointer}
+.pt-nav-toggle svg{width:22px;height:22px}
+.pt-nav-toggle:hover{color:var(--color-fg);border-color:var(--color-fg-muted)}
 .pt-side-label{display:none;font-size:11px;font-weight:var(--cds-font-weight-medium);letter-spacing:.08em;text-transform:uppercase;color:var(--color-fg-muted);margin:0 0 var(--cds-gap-xs)}
 .pt-sidebar .pt-side-label{display:block}
 .pt-sidebar .pt-tabs{flex-direction:column;align-items:stretch;flex-wrap:nowrap;border-bottom:none;margin-top:0}
