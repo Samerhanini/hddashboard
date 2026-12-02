@@ -200,7 +200,7 @@ body{margin:0;background:var(--color-bg);padding:24px}
 /* phase-driven agenda (24 Commerce; Nov 29, 2026) */
 .pt-ph-phase{font-size:var(--cds-font-size-body);font-weight:var(--cds-font-weight-medium);margin:var(--cds-gap-md) 0 var(--cds-gap-xs);padding-bottom:4px;border-bottom:2px solid var(--color-fg)}
 .pt-ph-phase .pt-ph-meta{font-weight:400;color:var(--color-fg-muted);font-size:var(--cds-font-size-caption)}
-.pt-ph-list{font-size:var(--cds-font-size-caption);font-weight:var(--cds-font-weight-medium);margin:var(--cds-gap-sm) 0 2px}
+.pt-ph-list{font-size:var(--cds-font-size-caption);font-weight:var(--cds-font-weight-medium);margin:var(--cds-gap-sm) 0 2px;padding-left:8px}
 .pt-ph-note{font-size:var(--cds-font-size-caption);color:var(--color-fg-muted);margin:0 0 var(--cds-gap-xs)}
 /* proforma Sources & Uses tables: one fixed layout shared by every section, so the
    columns line up; amounts right-aligned with tabular numerals. */
@@ -217,9 +217,9 @@ body{margin:0;background:var(--color-bg);padding:24px}
 
 /* phase agenda task tables: one fixed layout shared by every phase, so the columns
    line up across sections; long task names wrap instead of stretching the column. */
-.pt-ph-table{width:100%;table-layout:fixed;border-collapse:collapse;font-size:var(--cds-font-size-caption)}
-.pt-ph-table th,.pt-ph-table td{padding:6px 8px;border-bottom:1px solid var(--color-border-line);text-align:left;vertical-align:top;white-space:normal;overflow-wrap:break-word}
-.pt-ph-table th{font-weight:var(--cds-font-weight-medium);color:var(--color-fg-muted)}
+.pt-ph-table{width:100%;table-layout:fixed;border-collapse:collapse;font-size:var(--cds-font-size-caption);border-bottom:1px solid var(--color-border-line)}
+.pt-ph-table th,.pt-ph-table td{padding:6px 8px;text-align:left;vertical-align:top;white-space:normal;overflow-wrap:break-word}
+.pt-ph-table th{font-weight:var(--cds-font-weight-medium);color:var(--color-fg-muted);border-bottom:1px solid var(--color-border-line)}
 .pt-ph-table td.pt-nowrap{white-space:nowrap}
 .pt-ph-table th:nth-child(1),.pt-ph-table td:nth-child(1){width:9%}
 .pt-ph-table th:nth-child(2),.pt-ph-table td:nth-child(2){width:38%}
