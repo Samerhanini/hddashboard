@@ -1,0 +1,30 @@
+import { NextResponse, type NextRequest } from 'next/server';
+import { loadTaskNotes, saveTaskNote } from '@/lib/server/taskNotes';
+import { badInput, rowsResponse } from '@/lib/server/respond';
+import { requireSession } from '@/lib/server/session';
+
+// GET reads the manual task notes from the "Task Notes" tab of the Project
+// Roles Matrix sheet. POST saves (or clears, when note is '') one task's note.
+// The notes are never cached, so a save shows on the next load.
+
+export async function GET() {
+  return rowsResponse('manual task notes from Google Sheets', loadTaskNotes, 'no-store');
+}
+
+const str = (v: unknown, max: number): v is string => typeof v === 'string' && v.length <= max;
+
+export async function POST(req: NextRequest) {
+  const denied = await requireSession();
+  if (denied) return denied;
+  let b: Record<string, unknown> | null = null;
+  try { const j = await req.json(); b = j && typeof j === 'object' ? j : null; } catch { b = null; }
+  if (!b || !str(b.project_id, 40) || !b.project_id.trim() || !str(b.task_id, 40) || !b.task_id.trim()
+    || !str(b.task, 300) || !str(b.note, 1000)) return badInput('Invalid task note.');
+  try {
+    await saveTaskNote((b.project_id as string).trim(), (b.task_id as string).trim(), (b.task as string).trim(), (b.note as string).trim());
+    return NextResponse.json({ ok: true });
+  } catch (err) {
+    console.error('task-notes save failed', err);
+    return NextResponse.json({ error: 'failed', message: 'Google Sheets didn’t answer. The note may or may not have been saved; check the sheet before trying again.' }, { status: 502 });
+  }
+}
