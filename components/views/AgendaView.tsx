@@ -301,10 +301,9 @@ function PhaseAgenda({ projectId, projectName }: { projectId: string; projectNam
     try { navigator.clipboard.writeText(lines.join('\n')).then(done, () => setCopyLabel('Copy failed')); } catch { setCopyLabel('Copy failed'); }
   };
 
-  const taskTable = (list: TaskRow[], showHeader: boolean) => (
+  const taskTable = (list: TaskRow[]) => (
     <div className="pt-table-wrap">
       <table className="pt-ph-table">
-        {showHeader && <thead><tr><th>Due</th><th>Task</th><th>Owner</th><th>Notes</th></tr></thead>}
         <tbody>
           {list.map((t) => {
             const d = t.due ? new Date(t.due) : null;
@@ -365,10 +364,10 @@ function PhaseAgenda({ projectId, projectName }: { projectId: string; projectNam
                 {p.closed && !list.length ? null : !list.length ? (
                   <p className="pt-ph-note">No open tasks in this phase.</p>
                 ) : (
-                  groupByList(list).map((g, gi) => (
+                  groupByList(list).map((g) => (
                     <div key={g.name}>
                       <h4 className="pt-ph-list">{g.name} · {g.tasks.length} {g.tasks.length === 1 ? 'task' : 'tasks'}</h4>
-                      {taskTable(g.tasks, gi === 0)}
+                      {taskTable(g.tasks)}
                     </div>
                   ))
                 )}
@@ -381,10 +380,10 @@ function PhaseAgenda({ projectId, projectName }: { projectId: string; projectNam
                 No phase assigned <span className="pt-ph-meta">{unphased.length} {unphased.length === 1 ? 'task' : 'tasks'}</span>
               </h3>
               <p className="pt-ph-note">These tasks lost their phase when Cost Tracking was removed from Zoho — assign a phase in the meeting.</p>
-              {groupByList(unphased).map((g, gi) => (
+              {groupByList(unphased).map((g) => (
                 <div key={g.name}>
                   <h4 className="pt-ph-list">{g.name} · {g.tasks.length} {g.tasks.length === 1 ? 'task' : 'tasks'}</h4>
-                  {taskTable(g.tasks, gi === 0)}
+                  {taskTable(g.tasks)}
                 </div>
               ))}
             </div>
