@@ -111,6 +111,14 @@ function phaseLabel(closed: boolean, s: Date | null, e: Date | null) {
   return 'Current';
 }
 
+/** Status dot before a task: green = Open, yellow = In Progress, grey = any other open status. */
+function dotColor(status: string) {
+  const k = (status || '').trim().toLowerCase();
+  if (k === 'open') return '#1e9e50';
+  if (k === 'in progress') return '#eab308';
+  return '#9aa0a6';
+}
+
 /** Group a phase's tasks under their Zoho task lists, first-appearance order. */
 function groupByList(list: TaskRow[]) {
   const groups: { name: string; tasks: TaskRow[] }[] = [];
@@ -194,7 +202,7 @@ function PhaseAgenda({ projectId, projectName }: { projectId: string; projectNam
             const d = t.due ? new Date(t.due) : null;
             return (
               <tr key={t.id}>
-                <td>{t.task}</td>
+                <td><span className="pt-task-dot" style={{ background: dotColor(t.status) }} title={t.status} />{t.task}</td>
                 <td className={'pt-nowrap' + (d && d.getTime() < Date.now() ? ' pt-bad' : '')}>{d ? fmtDay(d) : 'No date'}</td>
                 <td>{t.owners}</td>
                 <td><span className="pt-pill">{t.status}</span></td>
