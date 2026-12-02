@@ -1,7 +1,7 @@
 'use client';
 
 import type {
-  AgendaNoteRow, AppfolioLoanRow, AppfolioSpendRow, CrmContactRow, HoursRow, MeetingRow,
+  AgendaNoteRow, AppfolioLoanRow, AppfolioSpendRow, CrmContactRow, HoursRow, ManualTaskNote, MeetingRow,
   PhaseRow, ProformaSection, ProjectRateRow, QbArRow, QbSalesRow, RosterRow, TaskRow,
 } from './types';
 import { useDataset } from './useDataset';
@@ -37,6 +37,9 @@ export const useMeetings = (bldg: string | null) =>
 
 export const useAgendaNotes = (on = true) => useDataset<AgendaNoteRow>(on ? '/api/agenda' : null);
 export const useRoster = (on = true) => useDataset<RosterRow>(on ? '/api/roster' : null);
+
+/** Manual task notes (the "Task Notes" tab of the Project Roles Matrix sheet). */
+export const useTaskNotes = (on = true) => useDataset<ManualTaskNote>(on ? '/api/task-notes' : null);
 export const useProforma = (on = true) => useDataset<ProformaSection>(on ? '/api/proforma' : null);
 
 /** crmContacts: Zoho CRM contact search for the Overview contact picker. */

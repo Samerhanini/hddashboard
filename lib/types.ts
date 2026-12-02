@@ -187,6 +187,16 @@ export interface AgendaNoteRow {
   source: string;
 }
 
+/** One manual task note (the "Task Notes" tab of the Project Roles Matrix sheet). */
+export interface ManualTaskNote {
+  id: string;
+  project_id: string;
+  task_id: string;
+  task: string;
+  note: string;
+  updated: string;
+}
+
 export interface AppfolioSpendRow {
   property_id: string;
   property: string;
