@@ -1,7 +1,7 @@
 'use client';
 
 import { DEPTS, DEPT_COLORS, DEPT_NAMES } from '@/lib/types';
-import { portfolioMatches, distinctPortfolios, rowInDept } from '@/lib/rules';
+import { deptBadgeInverted, deptBadgeLabel, portfolioMatches, distinctPortfolios, rowInDept } from '@/lib/rules';
 import { useDashboard } from './DashboardContext';
 
 /** Department tabs (deptBadge + deptCount in the original), with the portfolio filter row above them. */
@@ -50,7 +50,7 @@ export default function DeptTabs() {
             <button key={d} type="button" role="tab" aria-selected={on}
               className={'pt-tab pt-dept' + (on ? ' pt-tab-on' : '')}
               onClick={() => selectDept(d)}>
-              <span className="pt-icon-badge pt-dept-badge" style={{ background: DEPT_COLORS[d] }}>{d}</span>
+              <span className={'pt-icon-badge pt-dept-badge' + (deptBadgeInverted(d) ? ' pt-badge-inv' : '')} style={deptBadgeInverted(d) ? { color: DEPT_COLORS[d] } : { background: DEPT_COLORS[d] }}>{deptBadgeLabel(d)}</span>
               <span className={'pt-icon-text' + (d === 'OP' ? ' pt-op-text' : '')}>
                 <span className="pt-icon-name">{DEPT_NAMES[d]}</span>
                 <span className="pt-icon-meta">{countText(d)}</span>
