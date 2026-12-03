@@ -352,8 +352,8 @@ body{margin:0;background:var(--color-bg);padding:24px}
 
 /* ---- quick-link squares + sub-pages: Settings (access) and Forms (Dec 3, 2026) ---- */
 .pt-quick-links{display:flex;gap:var(--cds-gap-sm)}
-.pt-square{flex:1;aspect-ratio:1;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:6px;font:inherit;font-size:var(--cds-font-size-body);font-weight:var(--cds-font-weight-medium);color:var(--color-fg-muted);background:var(--color-panel);border:1px solid var(--color-border-line);border-radius:var(--cds-radius);cursor:pointer;padding:8px}
-.pt-square svg{width:28px;height:28px;flex:none}
+.pt-square{flex:none;width:36px;height:36px;display:flex;align-items:center;justify-content:center;color:var(--color-fg-muted);background:var(--color-panel);border:1px solid var(--color-border-line);border-radius:8px;cursor:pointer;padding:0}
+.pt-square svg{width:20px;height:20px;flex:none}
 .pt-square:hover{color:var(--color-fg);border-color:var(--color-fg-muted)}
 .pt-square-on{color:var(--color-fg);border-color:var(--color-fg);box-shadow:inset 0 0 0 1px var(--color-fg)}
 .pt-subpage{display:flex;flex-direction:column;gap:var(--cds-gap-md)}
