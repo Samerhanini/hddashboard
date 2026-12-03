@@ -197,6 +197,20 @@ export interface ManualTaskNote {
   updated: string;
 }
 
+/** The dashboard owner: always sees everything, and is the only one who can edit access rules. */
+export const ADMIN_EMAIL = 'samer@hanini.com';
+
+/** One access rule (the "Access" tab of the Project Roles Matrix sheet). */
+export interface AccessRule {
+  id: string;
+  email: string;
+  name: string;
+  /** Comma-separated department codes, e.g. "HD, UC". "All" means every department. */
+  departments: string;
+  /** Comma-separated project names (as on the tiles), e.g. "HD24COMM-Main". "All" means every project. */
+  projects: string;
+}
+
 export interface AppfolioSpendRow {
   property_id: string;
   property: string;
