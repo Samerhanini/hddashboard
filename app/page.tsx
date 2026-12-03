@@ -8,7 +8,7 @@ export default async function Page() {
   if (!session?.user?.email) redirect('/signin');
 
   return (
-    <Dashboard userbar={(
+    <Dashboard userEmail={session.user.email} userbar={(
       <div className="pt-userbar">
         <span>{session.user.email}</span>
         <form action={async () => { 'use server'; await signOut({ redirectTo: '/signin' }); }}>
