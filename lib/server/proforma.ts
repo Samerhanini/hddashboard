@@ -2,6 +2,7 @@ import type { ApiRows, ProformaFact, ProformaMilestone, ProformaScenario, Profor
 import { sampleProforma } from '../fixtures/people';
 import { cached } from './cache';
 import { hdfmValuesGet, sheetsReady } from './googleSheets';
+import { readSnapshots, saveSnapshot } from './proformaSnapshots';
 
 // Sources & Uses from the "Active" tab of the HDFM master model
 // (HDFM-Master Model-261112): the SOURCES & USES block in columns Q:U,
@@ -130,10 +131,11 @@ export async function loadProforma(): Promise<ApiRows<ProformaSection>> {
     return { rows: s.sections, source: 'sample', asOf: new Date().toISOString(), proforma: s.meta };
   }
   return cached(CACHE_KEY, async () => {
-    const [active, workbooks, inputs] = await Promise.all([
+    const [active, workbooks, inputs, stored] = await Promise.all([
       hdfmValuesGet('Active!A1:U36'),
       hdfmValuesGet('Workbooks!A15:B20'),
       hdfmValuesGet('Client Input!A1:BJ40'),
+      readSnapshots(),
     ]);
     const project = active.length > 1 ? cell(active[1], 2) : '';
     let code = '';
@@ -146,17 +148,25 @@ export async function loadProforma(): Promise<ApiRows<ProformaSection>> {
     }
     // Client Input!G3 is the active column's "Summary (auto)".
     const scenarioText = inputs.length > 2 ? cell(inputs[2], 6) : '';
+    const asOf = new Date().toISOString();
+    const sections = parseSections(active);
+    const metrics = parseMetrics(active);
+    const building = parseBuilding(active);
+    const timeline = parseTimeline(active);
+    // Save the active project's results so they stay visible after the model moves on.
+    if (code && sections.length) {
+      await saveSnapshot({ code, project, scenario: scenarioText, savedAt: asOf, sections, metrics, building, timeline }, stored);
+    }
     return {
-      rows: parseSections(active),
+      rows: sections,
       source: 'live' as const,
-      asOf: new Date().toISOString(),
+      asOf,
       proforma: {
         project, code, scenario: scenarioText, feedLive,
-        metrics: parseMetrics(active),
-        building: parseBuilding(active),
-        timeline: parseTimeline(active),
+        metrics, building, timeline,
         scenarios: parseScenarios(inputs),
         inputLabels: INPUT_LABELS,
+        snapshots: (stored.rows ?? []).filter((s) => s.code !== code),
       },
     };
   }, TTL_MS);

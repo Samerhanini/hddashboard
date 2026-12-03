@@ -2,7 +2,7 @@
 
 import { useState } from 'react';
 import { HDFM_URL } from '@/lib/types';
-import type { ProformaFact, ProformaLine, ProformaMeta, ProformaMilestone, ProformaScenario, ProformaSection } from '@/lib/types';
+import type { ProformaFact, ProformaLine, ProformaMeta, ProformaMilestone, ProformaScenario, ProformaSection, ProformaSnapshot } from '@/lib/types';
 import { useProforma } from '@/lib/hooks';
 import { useDashboard } from '../DashboardContext';
 
@@ -24,6 +24,11 @@ function num(s: string | undefined): number {
 }
 
 const pct = (x: number) => (x >= 0.995 ? '100%' : x >= 0.1 ? `${Math.round(x * 100)}%` : `${(x * 100).toFixed(1)}%`);
+const when = (iso?: string) => {
+  if (!iso) return '';
+  const d = new Date(iso);
+  return isNaN(+d) ? '' : d.toLocaleString([], { month: 'short', day: 'numeric', hour: 'numeric', minute: '2-digit' });
+};
 const time = (iso?: string) => {
   if (!iso) return '';
   const d = new Date(iso);
@@ -40,8 +45,9 @@ const OTHER = 'Other';
 /** Sources & Uses from the HDFM master model, laid out as a dashboard: headline
     metrics, timeline, a segmented bar per section and the full table. The model
     computes results for its active project only, so for any other project the tab
-    leads with that project's scenarios and keeps the active project's results
-    behind a clearly labelled toggle. */
+    shows the results saved the last time that project was active (or, if none were
+    saved yet, its scenarios), and keeps the active project's live results behind a
+    clearly labelled toggle. */
 export default function ProformaView() {
   const { project } = useDashboard();
   const pf = useProforma();
@@ -52,6 +58,7 @@ export default function ProformaView() {
   const inModel = modelCodes.includes(code);
   const isActive = !!meta && !!meta.code && meta.code === code;
   const scenarios = (meta?.scenarios ?? []).filter((s) => s.code === code);
+  const snap: ProformaSnapshot | undefined = isActive ? undefined : meta?.snapshots?.find((s) => s.code === code);
 
   // Refresh skips the server's 60-second cache, then lets SWR pick up the fresh answer.
   const refresh = async () => {
@@ -77,7 +84,24 @@ export default function ProformaView() {
     body = (
       <>
         <Results meta={meta} sections={pf.data} />
-        {scenarios.length > 0 && <Scenarios list={scenarios} meta={meta} isActive />}
+        {scenarios.length > 0 && <Scenarios list={scenarios} meta={meta} current={meta.scenario} currentLabel="In model now" />}
+      </>
+    );
+  } else if (snap) {
+    // Saved results from the last time this project was the model's active one.
+    body = (
+      <>
+        <div className="pt-pf-banner pt-pf-banner-info" role="status">
+          <b>Saved numbers from {when(snap.savedAt)}</b>, the last time the model was set to {snap.project || project?.name}
+          {snap.scenario ? ` (${snap.scenario})` : ''}. The model is on {meta.project || meta.code || 'another project'} right
+          now, so these won&rsquo;t change until someone switches it back.
+        </div>
+        <Results meta={{ ...meta, metrics: snap.metrics, building: snap.building, timeline: snap.timeline }} sections={snap.sections} />
+        {scenarios.length > 0 && <Scenarios list={scenarios} meta={meta} current={snap.scenario} currentLabel="Saved numbers" />}
+        <details className="pt-pf-other">
+          <summary>Show {meta.project || 'the active project'}&rsquo;s live results (the model&rsquo;s active project)</summary>
+          <Results meta={meta} sections={pf.data} />
+        </details>
       </>
     );
   } else {
@@ -86,10 +110,10 @@ export default function ProformaView() {
         <div className="pt-pf-banner" role="status">
           <b>The model is set to {meta.project || meta.code || 'another project'} right now.</b>{' '}
           It only calculates results for its active project, so {project?.name ?? 'this project'}&rsquo;s IRR and
-          Sources &amp; Uses aren&rsquo;t available until someone switches the active project in the HDFM.
-          Its scenario inputs are below.
+          Sources &amp; Uses aren&rsquo;t available yet. They&rsquo;ll be saved and shown here the next time
+          someone switches the HDFM to this project. Its scenario inputs are below.
         </div>
-        {scenarios.length > 0 && <Scenarios list={scenarios} meta={meta} isActive={false} />}
+        {scenarios.length > 0 && <Scenarios list={scenarios} meta={meta} />}
         <details className="pt-pf-other">
           <summary>Show {meta.project || 'the active project'}&rsquo;s results (the model&rsquo;s active project)</summary>
           <Results meta={meta} sections={pf.data} />
@@ -276,10 +300,11 @@ function SectionBlock({ section, showZero }: { section: ProformaSection; showZer
   );
 }
 
-/** The project's scenario columns from Client Input, side by side. */
-function Scenarios({ list, meta, isActive }: { list: ProformaScenario[]; meta: ProformaMeta; isActive: boolean }) {
+/** The project's scenario columns from Client Input, side by side. `current` is the summary of
+    the scenario whose numbers are shown above (marked with `currentLabel`). */
+function Scenarios({ list, meta, current, currentLabel }: { list: ProformaScenario[]; meta: ProformaMeta; current?: string; currentLabel?: string }) {
   const labels = (meta.inputLabels ?? Object.keys(list[0]?.inputs ?? {})).filter((l) => list.some((s) => s.inputs[l]));
-  const inModelNow = (s: ProformaScenario) => isActive && s.summary === meta.scenario;
+  const inModelNow = (s: ProformaScenario) => !!current && s.summary === current;
   return (
     <div className="pt-pf-scenarios">
       <h3 className="pt-ph-phase">Scenarios <span className="pt-ph-meta">· {list.length} in the model&rsquo;s Client Input tab</span></h3>
@@ -291,7 +316,7 @@ function Scenarios({ list, meta, isActive }: { list: ProformaScenario[]; meta: P
               {list.map((s, i) => (
                 <th key={`${s.name}-${i}`} className={inModelNow(s) ? 'pt-pf-sc-now' : undefined}>
                   {s.name}
-                  {inModelNow(s) && <span className="pt-pill pt-pf-pill">In model now</span>}
+                  {inModelNow(s) && <span className="pt-pill pt-pf-pill">{currentLabel}</span>}
                   {!inModelNow(s) && s.selected && <span className="pt-pill pt-pf-pill pt-pf-pill-muted">Selected</span>}
                 </th>
               ))}

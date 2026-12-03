@@ -169,6 +169,34 @@ export function sampleProforma(): { sections: ProformaSection[]; meta: ProformaM
       { label: 'Disposition', month: 'Month 118', date: 'Apr-2037' },
     ],
     scenarios,
+    snapshots: [{
+      code: '24COMM', project: '24 Commerce', scenario: 'Sample Lender · Freddie → Freddie · $120 · 4% LIHTC+FHTC',
+      savedAt: new Date(Date.now() - 26 * 3600 * 1000).toISOString(),
+      sections: [
+        { title: 'Uses', lines: [
+          line('Acquisition Costs', '20.0%', '$60', '$80,000', '$20,000,000'),
+          line('Hard Costs', '55.0%', '$165', '$220,000', '$55,000,000'),
+          line('Soft Costs', '10.0%', '$30', '$40,000', '$10,000,000'),
+          line('Developer Fee', '10.0%', '$30', '$40,000', '$10,000,000'),
+          line('Capitalized Interest', '5.0%', '$15', '$20,000', '$5,000,000'),
+          line('Total Uses', '', '$300', '$400,000', '$100,000,000', true),
+        ] },
+        { title: 'Construction Sources', lines: [
+          line('Bank Construction', '65.0%', '$195', '$260,000', '$65,000,000'),
+          line('LIHTC Bridge', '80.0%', '$45', '$60,000', '$15,000,000'),
+          line('Pref Equity', '90.0%', '$30', '$40,000', '$10,000,000'),
+          line('GP Equity', '100.0%', '$30', '$40,000', '$10,000,000'),
+          line('Total Sources', '', '$300', '$400,000', '$100,000,000', true),
+        ] },
+      ],
+      metrics: [{ label: 'IRR', value: '14.0%' }, { label: 'MOIC', value: '2.5x' }, { label: 'Profit', value: '$30,000,000' }, { label: 'Exit Value', value: '$130,000,000' }],
+      building: [{ label: 'Units', value: '250' }],
+      timeline: [
+        { label: 'Acquisition Closing (Month 0)', month: 'Month 0', date: 'May-2026' },
+        { label: 'Construction Start', month: 'Month 1', date: 'Dec-2027' },
+        { label: 'Stabilization', month: 'Month 34', date: 'Sep-2030' },
+      ],
+    }],
     inputLabels: ['Source', 'Lender', 'Construction Loan', 'Takeout Loan', 'Incentives', 'Closing Date', 'Construction Period (Mo)', 'Pref Equity', 'Deferred dev fee', 'Exit Cap Rate'],
   };
   return { sections, meta };

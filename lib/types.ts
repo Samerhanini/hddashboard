@@ -307,6 +307,22 @@ export interface ProformaMeta {
   scenarios?: ProformaScenario[];
   /** Row order of ProformaScenario.inputs. */
   inputLabels?: string[];
+  /** Last saved results of the other projects in the model (not the active one). */
+  snapshots?: ProformaSnapshot[];
+}
+
+/** A project's results saved while it was the model's active project, so the
+    tab can show them after the model moves on to another project. */
+export interface ProformaSnapshot {
+  code: string;
+  project: string;
+  scenario: string;
+  /** ISO time the numbers were last read from the model. */
+  savedAt: string;
+  sections: ProformaSection[];
+  metrics?: ProformaFact[];
+  building?: ProformaFact[];
+  timeline?: ProformaMilestone[];
 }
 
 /** One Sources & Uses section (Uses, Construction Sources, Perm Sources). */

@@ -216,6 +216,7 @@ body{margin:0;background:var(--color-bg);padding:24px}
 .pt-pf-body{transition:opacity .2s ease}
 .pt-pf-busy{opacity:.7}
 .pt-pf-banner{border:1px solid var(--color-warn);background:#fdf6e9;border-radius:var(--cds-radius);padding:var(--cds-pad-md);font-size:var(--cds-font-size-caption);line-height:1.5;margin-bottom:var(--cds-gap-md)}
+.pt-pf-banner-info{border-color:var(--series-0);background:#eef4fb}
 .pt-pf-other{margin-top:var(--cds-gap-lg)}
 .pt-pf-other>summary{cursor:pointer;font-size:var(--cds-font-size-caption);font-weight:var(--cds-font-weight-medium);color:var(--color-fg-muted)}
 .pt-pf-other[open]>summary{margin-bottom:var(--cds-gap-md)}
