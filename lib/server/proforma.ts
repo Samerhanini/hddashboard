@@ -77,7 +77,9 @@ function parseBuilding(values: unknown[][]): ProformaFact[] {
     const r = Array.isArray(values[i]) ? values[i] : [];
     const a = cell(r, 1), av = cell(r, 2);
     if (a && av && a.toLowerCase() !== 'project name') out.push({ label: a, value: av });
-    const b = cell(r, 4), bv = cell(r, 6) || cell(r, 5);
+    // Value in G; F sometimes holds a note ("96% efficiency" beside "312,950 SF").
+    const b = cell(r, 4), f = cell(r, 5), g = cell(r, 6);
+    const bv = f && g ? `${g} (${f})` : g || f;
     if (b && bv) out.push({ label: b, value: bv });
   }
   return out;
