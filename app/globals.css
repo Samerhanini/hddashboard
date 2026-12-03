@@ -19,7 +19,6 @@
   /* tints and small fixed colors that used to be hard-coded */
   --tint-info:#eef4fb; --tint-warn:#fdf6e9; --color-panel-alt:#f6f4f0; --seg-other:#b9b5ad;
   --on-accent:#fff; --on-accent-light:#1f1e1d; --color-err:#d93025;
-  --glow:none; --glow-text:none;
   color-scheme:light;
 }
 body{margin:0;background:var(--color-bg);padding:24px}
@@ -386,35 +385,24 @@ body{padding:12px 24px 24px}
 .pt-sidebar .pt-icon-badge{width:28px;height:28px;border-radius:6px;font-size:10px}
 .pt-sidebar .pt-icon-wrap{min-height:0}
 
-/* ---- dark mode + neon (Dec 3, 2026): header switch sets <html data-theme="dark">; choice kept in localStorage.
-   Screen only, so printing (roster PDF, schedule) always comes out light. ---- */
+/* ---- dark mode (Dec 3, 2026): header switch sets <html data-theme="dark">; choice kept in localStorage.
+   A calm, warm dark version of the light palette: same hues, softened. Screen only, so printing
+   (roster PDF, schedule) always comes out light. ---- */
 @media screen{
   :root[data-theme="dark"]{
     color-scheme:dark;
-    --color-fg:#e9ecff; --color-fg-muted:#8b91b8; --color-panel:#10131f; --color-bg:#07080f;
-    --color-border-line:#252b47; --color-bad:#ff3d7f; --color-warn:#ffc53d; --color-good:#2bffa0;
-    --cds-surface-popover:#151a2c; --cds-border:#2f3760; --cds-shadow-popover:0 0 0 1px rgba(0,229,255,.25),0 8px 24px rgba(0,0,0,.6); --cds-text-secondary:#8b91b8;
-    --series-0:#00e5ff; --series-1:#ff9f1c; --series-2:#2bffa0; --series-3:#d65bff; --series-4:#ffe14d; --series-5:#7f8fb8;
-    --dept-hd:#00e5ff; --dept-uc:#ff9f1c; --dept-bs:#ff2e88; --dept-op:#2bffa0; --dept-none:#7f8fb8;
-    --tint-info:rgba(0,229,255,.10); --tint-warn:rgba(255,197,61,.10); --color-panel-alt:#171b2d; --seg-other:#3a4166;
-    --on-accent:#07080f; --on-accent-light:#07080f; --color-err:#ff3d7f;
-    --glow:0 0 10px rgba(0,229,255,.45); --glow-text:0 0 12px rgba(0,229,255,.55);
+    --color-fg:#ebe8e3; --color-fg-muted:#a29e96; --color-panel:#232220; --color-bg:#1a1918;
+    --color-border-line:#3a3834; --color-bad:#e07a66; --color-warn:#d4a24c; --color-good:#5fa883;
+    --cds-surface-popover:#2b2a27; --cds-border:#45423d; --cds-shadow-popover:0 4px 16px rgba(0,0,0,.45); --cds-text-secondary:#a29e96;
+    --series-0:#5b8fd1; --series-1:#d99a55; --series-2:#5fa883; --series-3:#b77aa6; --series-4:#cdb04e; --series-5:#8796a6;
+    --dept-hd:#4a7fc4; --dept-uc:#c9843f; --dept-bs:#a3485c; --dept-op:#4f9672; --dept-none:#6f7f8f;
+    --tint-info:#25303d; --tint-warn:#352e22; --color-panel-alt:#2a2926; --seg-other:#5a5752;
+    --on-accent:#fff; --on-accent-light:#1f1e1d; --color-err:#e07a66;
   }
   :root[data-theme="dark"] .pt-pf-seg-other{color:var(--color-fg)}
-  :root[data-theme="dark"] .pt-title,:root[data-theme="dark"] .pt-tile-value{text-shadow:var(--glow-text)}
-  :root[data-theme="dark"] .pt-tab.pt-tab-on{border-bottom-color:var(--series-0);color:var(--series-0);text-shadow:var(--glow-text)}
-  :root[data-theme="dark"] .pt-sidebar .pt-tab.pt-tab-on{border-color:var(--series-0);box-shadow:inset 0 0 0 1px var(--series-0),var(--glow)}
-  :root[data-theme="dark"] .pt-card{box-shadow:0 0 0 1px rgba(0,229,255,.04),0 0 24px rgba(0,229,255,.04)}
-  :root[data-theme="dark"] .pt-view.pt-view-on,:root[data-theme="dark"] .pt-icon.pt-icon-on{color:var(--series-0);border-color:var(--series-0);box-shadow:inset 0 0 0 1px var(--series-0),var(--glow)}
-  /* Zoho's status colors are picked for white pages; brighten them so the bars read as neon */
-  :root[data-theme="dark"] .pt-gantt rect,:root[data-theme="dark"] .pt-gantt circle{filter:brightness(1.5) saturate(1.6) drop-shadow(0 0 4px rgba(0,229,255,.35))}
-  :root[data-theme="dark"] .pt-gantt rect[fill="transparent"]{filter:none}
-  :root[data-theme="dark"] a{color:var(--series-0)}
-  :root[data-theme="dark"] ::selection{background:rgba(255,46,136,.45)}
 }
 /* the switch itself, next to the menu button */
 .pt-theme-toggle{flex:none;width:48px;display:flex;align-items:center;justify-content:center;color:var(--color-fg-muted);background:var(--color-panel);border:1px solid var(--color-border-line);border-radius:var(--cds-radius);cursor:pointer;padding:0}
 .pt-theme-toggle svg{width:20px;height:20px}
 .pt-theme-toggle:hover{color:var(--color-fg);border-color:var(--color-fg-muted)}
-:root[data-theme="dark"] .pt-theme-toggle{color:var(--series-0);border-color:color-mix(in srgb, var(--series-0) 45%, var(--color-border-line));box-shadow:var(--glow)}
 @media print{.pt-theme-toggle{display:none !important}}
