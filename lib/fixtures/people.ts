@@ -151,7 +151,7 @@ export function sampleProforma(): { sections: ProformaSection[]; meta: ProformaM
   ];
   const meta: ProformaMeta = {
     project: '744 Broad', code: '744BRO', scenario: 'Internal · Freddie → Freddie · $130 · 4% LIHTC+FHTC',
-    scenarioName: 'Freddie', feedLive: true, settled: true, canCreate: true,
+    scenarioName: 'Freddie', feedLive: true, settled: true,
     metrics: [
       { label: 'Forward Year NOI', value: '$14,000,000' }, { label: 'Cash on Cash', value: '4.00%' },
       { label: 'Stabilized Year NOI', value: '$12,000,000' }, { label: 'Non-Subsidized Yield (un-trended)', value: '5.50%' },

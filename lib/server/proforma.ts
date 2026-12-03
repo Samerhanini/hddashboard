@@ -3,7 +3,6 @@ import { sampleProforma } from '../fixtures/people';
 import { cached } from './cache';
 import { hdfmValuesGet, sheetsReady } from './googleSheets';
 import { readSnapshots } from './proformaSnapshots';
-import { hdfmWebAppReady } from './hdfmWebApp';
 
 // Sources & Uses from the "Active" tab of the HDFM master model
 // (HDFM-Master Model-261112): the SOURCES & USES block in columns Q:U,
@@ -182,7 +181,7 @@ export async function loadProforma(): Promise<ApiRows<ProformaSection>> {
       source: 'live' as const,
       asOf,
       proforma: {
-        project, code, scenario: scenarioText, scenarioName, feedLive, workbookProject, settled, canCreate: hdfmWebAppReady(),
+        project, code, scenario: scenarioText, scenarioName, feedLive, workbookProject, settled,
         metrics, building, timeline,
         scenarios,
         inputLabels: INPUT_LABELS,

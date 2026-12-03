@@ -1,16 +1,16 @@
 import { NextResponse, type NextRequest } from 'next/server';
 import { bust } from '@/lib/server/cache';
 import { sheetsReady } from '@/lib/server/googleSheets';
-import { hdfmWebAppReady, HdfmWebAppError } from '@/lib/server/hdfmWebApp';
 import { PROFORMA_CACHE_KEY } from '@/lib/server/proforma';
 import { jsonBody, MODEL_CODE, SCENARIO_NAME } from '@/lib/server/proformaInput';
-import { createScenario, loadScenarioForm } from '@/lib/server/proformaNewScenario';
+import { createScenario, loadScenarioForm, ScenarioError } from '@/lib/server/proformaNewScenario';
 import { badInput } from '@/lib/server/respond';
 import { requireSession } from '@/lib/server/session';
 
 // The Proforma tab's New scenario form.
 // GET ?code=&from=  the model's input fields, pre-filled from the scenario `from` (the suggestion).
-// POST { code, name, values }  create the scenario through the HDFM's own save; it becomes the model's
+// POST { code, name, values }  add the scenario to the HDFM's Client Input tab (the same steps as the
+// HDFM's own save, done here through the Sheets API); it becomes the model's
 // active scenario (that changes the model for everyone; the tab asks first).
 export const maxDuration = 60;
 
@@ -30,19 +30,10 @@ const SAMPLE_FORM = {
   values: { '6': 'Internal', '7': '', '9': true, '11': true, '17': 'Freddie', '23': '2027-06', '24': '20', '27': '20000000', '29': '0' },
 };
 
-const notReady = () => NextResponse.json({
-  error: 'Creating scenarios from the dashboard isn’t switched on yet: the HDFM script has to be published as a web app and its key added to the dashboard.',
-}, { status: 503 });
-
 function failure(label: string, err: unknown) {
-  if (err instanceof HdfmWebAppError) return NextResponse.json({ error: err.message }, { status: 409 });
+  if (err instanceof ScenarioError) return NextResponse.json({ error: err.message }, { status: 409 });
   console.error(`proforma new scenario ${label} failed`, err);
-  const aborted = err instanceof Error && err.name === 'AbortError';
-  return NextResponse.json({
-    error: aborted
-      ? 'The HDFM model took too long to answer. Check the model before trying again; the scenario may have been created.'
-      : 'The HDFM model didn’t answer. Try again in a moment.',
-  }, { status: 502 });
+  return NextResponse.json({ error: 'The HDFM model couldn’t be reached. Try again in a moment.' }, { status: 502 });
 }
 
 export async function GET(req: NextRequest) {
@@ -52,7 +43,6 @@ export async function GET(req: NextRequest) {
   const from = (req.nextUrl.searchParams.get('from') || '').trim();
   if (!MODEL_CODE.test(code) || !SCENARIO_NAME.test(from)) return badInput('Invalid scenario.');
   if (!sheetsReady()) return NextResponse.json(SAMPLE_FORM);
-  if (!hdfmWebAppReady()) return notReady();
   try {
     return NextResponse.json(await loadScenarioForm(code, from), { headers: { 'Cache-Control': 'no-store' } });
   } catch (err) {
@@ -71,7 +61,6 @@ export async function POST(req: NextRequest) {
     return badInput('Give the scenario a name (letters, numbers and simple punctuation, not "Base").');
   }
   if (Object.keys(values).length > 400) return badInput('Too many inputs.');
-  if (!hdfmWebAppReady()) return notReady();
   try {
     await createScenario(code, name, values as Record<string, unknown>);
     bust(PROFORMA_CACHE_KEY);

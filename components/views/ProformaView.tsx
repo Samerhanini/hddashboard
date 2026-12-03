@@ -261,8 +261,7 @@ export default function ProformaView() {
           </select>
           {switching && <span className="pt-pf-switching">Switching…</span>}
           <button type="button" className="pt-print-btn" onClick={() => setCreating((c) => !c)} aria-expanded={creating}
-            disabled={!!switching || !meta.canCreate}
-            title={meta.canCreate ? 'Make a new scenario for this project, starting from an existing one' : 'Not switched on yet: the HDFM script has to be published as a web app first'}>
+            disabled={!!switching} title="Make a new scenario for this project, starting from an existing one">
             {creating ? 'Close new scenario' : '+ New scenario'}
           </button>
         </div>
@@ -600,7 +599,7 @@ function Scenarios({ list, meta, activeName, snaps, switching, onSwitch }: {
 interface FormField { rowIndex: number; category: string; label: string; type: string; min: number | null; max: number | null; options: string[] | null }
 type FormValue = string | boolean;
 
-/** New scenario form: pre-filled from an existing scenario (the suggestion); saved through the HDFM's own save. */
+/** New scenario form: pre-filled from an existing scenario (the suggestion); saved by the dashboard as a new Client Input column, the way the HDFM's own save does it. */
 function NewScenario({ code, projectName, scenarios, suggested, onCancel, onCreated }: {
   code: string;
   projectName: string;
@@ -647,7 +646,7 @@ function NewScenario({ code, projectName, scenarios, suggested, onCancel, onCrea
 
   const create = async () => {
     const n = name.trim();
-    if (!window.confirm(`Create the scenario "${n}" for ${projectName}?\n\nThe HDFM saves it as a new column and makes it the model\u2019s active scenario, which changes the model for everyone using it.`)) return;
+    if (!window.confirm(`Create the scenario "${n}" for ${projectName}?\n\nIt is added to the HDFM as a new column next to this project\u2019s other scenarios and becomes the model\u2019s active scenario, which changes the model for everyone using it.`)) return;
     setBusy(true);
     setError('');
     const res = await send('/api/proforma/scenarios', 'POST', { code, name: n, values });
