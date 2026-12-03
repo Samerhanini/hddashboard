@@ -304,6 +304,8 @@ export interface ProformaMeta {
   workbookProject?: string;
   /** True once the workbook feed has caught up with the active project, so the numbers are final. */
   settled?: boolean;
+  /** True when the dashboard can create scenarios through the HDFM web app. */
+  canCreate?: boolean;
   /** Performance metrics of the active project (IRR, MOIC, Profit, …), in sheet order. */
   metrics?: ProformaFact[];
   /** Building overview of the active project (Address, Units, Gross Buildable Area, …). */

@@ -55,6 +55,7 @@ export default function ProformaView() {
   const [saving, setSaving] = useState(false);
   const [note, setNote] = useState<Note | null>(null);
   const [picked, setPicked] = useState<Record<string, string>>({});
+  const [creating, setCreating] = useState(false);
   const alive = useRef(true);
   useEffect(() => () => { alive.current = false; }, []);
 
@@ -104,23 +105,28 @@ export default function ProformaView() {
       setNote({ kind: 'error', text: res.error });
       return;
     }
-    setPicked((p) => ({ ...p, [s.code]: LIVE }));
-    // Poll the model (skipping the cache) until it reports the new scenario and has finished recalculating.
+    await waitForModel(s.code, s.name);
+  };
+
+  /** Show the live model for `code` and poll (skipping the cache) until it reports `name` and has recalculated. */
+  const waitForModel = async (sCode: string, name: string) => {
+    setSwitching({ code: sCode, name });
+    setPicked((p) => ({ ...p, [sCode]: LIVE }));
     const until = Date.now() + SWITCH_WAIT_MS;
     while (alive.current && Date.now() < until) {
       await sleep(SWITCH_POLL_MS);
       try {
         const r = await fetch('/api/proforma?fresh=1', { credentials: 'same-origin' });
         const m = r.ok ? ((await r.json()) as { proforma?: ProformaMeta }).proforma : undefined;
-        if (m && m.code === s.code && (m.scenarioName ?? '').toLowerCase() === s.name.toLowerCase() && m.settled) break;
+        if (m && m.code === sCode && (m.scenarioName ?? '').toLowerCase() === name.toLowerCase() && m.settled) break;
       } catch { /* keep polling */ }
     }
     if (!alive.current) return;
     pf.refresh();
     setSwitching(null);
     setNote(Date.now() < until
-      ? { kind: 'ok', text: `The model is on ${s.name} now. Save a snapshot to keep these numbers for comparing.` }
-      : { kind: 'warn', text: `The model is still recalculating ${s.name}. The numbers will update on their own shortly.` });
+      ? { kind: 'ok', text: `The model is on ${name} now. Save a snapshot to keep these numbers for comparing.` }
+      : { kind: 'warn', text: `The model is still recalculating ${name}. The numbers will update on their own shortly.` });
   };
 
   const saveSnap = async () => {
@@ -254,7 +260,22 @@ export default function ProformaView() {
             ))}
           </select>
           {switching && <span className="pt-pf-switching">Switching…</span>}
+          <button type="button" className="pt-print-btn" onClick={() => setCreating((c) => !c)} aria-expanded={creating}
+            disabled={!!switching || !meta.canCreate}
+            title={meta.canCreate ? 'Make a new scenario for this project, starting from an existing one' : 'Not switched on yet: the HDFM script has to be published as a web app first'}>
+            {creating ? 'Close new scenario' : '+ New scenario'}
+          </button>
         </div>
+      )}
+      {creating && inModel && meta && (
+        <NewScenario
+          code={code}
+          projectName={project?.name ?? code}
+          scenarios={scenarios}
+          suggested={liveName ?? scenarios.find((s) => /^base$/i.test(s.name))?.name ?? scenarios[0]?.name ?? ''}
+          onCancel={() => setCreating(false)}
+          onCreated={(name) => { setCreating(false); setNote(null); pf.refresh(); void waitForModel(code, name); }}
+        />
       )}
       {switching && (
         <div className="pt-pf-banner pt-pf-banner-info" role="status" aria-live="polite">
@@ -571,6 +592,132 @@ function Scenarios({ list, meta, activeName, snaps, switching, onSwitch }: {
             ))}
           </tbody>
         </table>
+      </div>
+    </div>
+  );
+}
+
+interface FormField { rowIndex: number; category: string; label: string; type: string; min: number | null; max: number | null; options: string[] | null }
+type FormValue = string | boolean;
+
+/** New scenario form: pre-filled from an existing scenario (the suggestion); saved through the HDFM's own save. */
+function NewScenario({ code, projectName, scenarios, suggested, onCancel, onCreated }: {
+  code: string;
+  projectName: string;
+  scenarios: ProformaScenario[];
+  suggested: string;
+  onCancel: () => void;
+  onCreated: (name: string) => void;
+}) {
+  const [from, setFrom] = useState(suggested);
+  const [name, setName] = useState('');
+  const [fields, setFields] = useState<FormField[] | null>(null);
+  const [base, setBase] = useState<Record<string, FormValue>>({});
+  const [values, setValues] = useState<Record<string, FormValue>>({});
+  const [error, setError] = useState('');
+  const [busy, setBusy] = useState(false);
+
+  useEffect(() => {
+    if (!from) return;
+    let live = true;
+    setFields(null);
+    setError('');
+    fetch(`/api/proforma/scenarios?code=${encodeURIComponent(code)}&from=${encodeURIComponent(from)}`, { credentials: 'same-origin' })
+      .then(async (r) => {
+        const j = (await r.json().catch(() => ({}))) as { fields?: FormField[]; values?: Record<string, FormValue>; error?: string };
+        if (!live) return;
+        if (!r.ok || !j.fields) { setError(j.error || `Couldn\u2019t load the model\u2019s inputs (${r.status}).`); setFields([]); return; }
+        setFields(j.fields);
+        setBase(j.values ?? {});
+        setValues(j.values ?? {});
+      })
+      .catch(() => { if (live) { setError('The dashboard couldn\u2019t reach the server.'); setFields([]); } });
+    return () => { live = false; };
+  }, [code, from]);
+
+  const taken = scenarios.some((s) => s.name.toLowerCase() === name.trim().toLowerCase());
+  const nameOk = !!name.trim() && !taken && !/^base$/i.test(name.trim()) && !name.trim().startsWith('__');
+  const changed = Object.keys(values).filter((k) => values[k] !== base[k]).length;
+  const groups: [string, FormField[]][] = [];
+  for (const f of fields ?? []) {
+    const g = groups.find(([c]) => c === f.category);
+    if (g) g[1].push(f); else groups.push([f.category, [f]]);
+  }
+  const set = (k: string, v: FormValue) => setValues((o) => ({ ...o, [k]: v }));
+
+  const create = async () => {
+    const n = name.trim();
+    if (!window.confirm(`Create the scenario "${n}" for ${projectName}?\n\nThe HDFM saves it as a new column and makes it the model\u2019s active scenario, which changes the model for everyone using it.`)) return;
+    setBusy(true);
+    setError('');
+    const res = await send('/api/proforma/scenarios', 'POST', { code, name: n, values });
+    setBusy(false);
+    if (res.ok) onCreated(n); else setError(res.error);
+  };
+
+  return (
+    <div className="pt-pf-new" role="region" aria-label="New scenario">
+      <div className="pt-pf-new-head">
+        <label>Name<input type="text" value={name} maxLength={80} onChange={(e) => setName(e.target.value)} placeholder="e.g. Freddie $125" aria-invalid={!!name && !nameOk} /></label>
+        <label>Start from
+          <select value={from} onChange={(e) => setFrom(e.target.value)}>
+            {scenarios.map((s, i) => <option key={`${s.name}-${i}`} value={s.name}>{s.name}</option>)}
+          </select>
+        </label>
+        <span className="pt-pf-new-meta">
+          {fields === null ? 'Loading the model\u2019s inputs…' : `Suggested inputs from ${from}${changed ? ` · ${changed} changed` : ''}`}
+          {changed > 0 && <> · <button type="button" className="pt-pf-link" onClick={() => setValues(base)}>Reset</button></>}
+        </span>
+      </div>
+      {taken && <p className="pt-pf-note pt-pf-note-warn">{projectName} already has a scenario called {name.trim()}.</p>}
+      {error && <p className="pt-pf-note pt-pf-note-error" role="alert">{error}</p>}
+      {fields && fields.length > 0 && (
+        <div className="pt-pf-new-groups">
+          {groups.map(([cat, list]) => (
+            <fieldset key={cat} className="pt-pf-new-group">
+              <legend>{cat}</legend>
+              {list.map((f) => {
+                const k = String(f.rowIndex);
+                const v = values[k];
+                const dirty = v !== base[k];
+                const n = typeof v === 'string' && v !== '' ? parseFloat(v.replace(/,/g, '')) : NaN;
+                const out = !isNaN(n) && ((f.min !== null && n < f.min) || (f.max !== null && n > f.max));
+                return (
+                  <label key={k} className={`pt-pf-new-field${dirty ? ' pt-pf-new-dirty' : ''}${f.type === 'yesno' ? ' pt-pf-new-check' : ''}`}>
+                    {f.type === 'yesno' ? (
+                      <><input type="checkbox" checked={v === true} onChange={(e) => set(k, e.target.checked)} /> {f.label}</>
+                    ) : (
+                      <>
+                        <span>{f.label}{f.type === 'percentage' ? ' (%)' : f.type === 'currency' ? ' ($)' : ''}</span>
+                        {f.type === 'dropdown' && f.options ? (
+                          <select value={String(v ?? '')} onChange={(e) => set(k, e.target.value)}>
+                            {!f.options.includes(String(v ?? '')) && <option value={String(v ?? '')}>{String(v ?? '') || '–'}</option>}
+                            {f.options.map((o) => <option key={o} value={o}>{o}</option>)}
+                          </select>
+                        ) : (
+                          <input
+                            type={f.type === 'monthyear' ? 'month' : 'text'}
+                            inputMode={['percentage', 'currency', 'number'].includes(f.type) ? 'decimal' : undefined}
+                            value={String(v ?? '')}
+                            onChange={(e) => set(k, e.target.value)}
+                            aria-invalid={out}
+                          />
+                        )}
+                        {out && <em className="pt-pf-new-warn">Outside {f.min ?? '…'}–{f.max ?? '…'}</em>}
+                      </>
+                    )}
+                  </label>
+                );
+              })}
+            </fieldset>
+          ))}
+        </div>
+      )}
+      <div className="pt-pf-new-actions">
+        <button type="button" className="pt-print-btn" onClick={create} disabled={!nameOk || !fields?.length || busy} aria-busy={busy}>
+          {busy ? 'Creating… (the model saves it, about 20 s)' : 'Create and make active'}
+        </button>
+        <button type="button" className="pt-print-btn" onClick={onCancel} disabled={busy}>Cancel</button>
       </div>
     </div>
   );
