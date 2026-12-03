@@ -1,42 +1,47 @@
 import type { ProformaSnapshot } from '../types';
 import { proformaSnapshotTab, sheetsAddTab, sheetsValuesGet, sheetsValuesUpdateRaw } from './googleSheets';
 
-// Per-project snapshots of the HDFM results. The model computes Sources & Uses
-// for its active project only, so every time the dashboard reads it, the active
-// project's results are saved to a tab of the roster spreadsheet (one row per
-// model code: Code | Project | Scenario | Saved at | JSON). Other projects then
-// show their last saved numbers with an "as of" date instead of nothing.
-// Snapshots are best-effort: a failed read or write never breaks the tab.
+// Scenario snapshots saved with the Proforma tab's Save snapshot button. The HDFM
+// model calculates one scenario at a time, so a snapshot keeps a scenario's results
+// for viewing and comparing after the model moves on. They live in a tab of the
+// roster spreadsheet, one row per project code + scenario name (saving again
+// replaces that row):
+//   Code | Scenario | Summary | Project | Saved at | Saved by | Data (JSON)
+// Nothing here writes to the HDFM.
 
-const HEADER = ['Code', 'Project', 'Scenario', 'Saved at', 'Data (JSON, written by the dashboard)'];
-/** Re-save unchanged numbers at most this often, so "as of" stays roughly current. */
-const RESAVE_MS = 60 * 60 * 1000;
+const HEADER = ['Code', 'Scenario', 'Summary', 'Project', 'Saved at', 'Saved by', 'Data (JSON, written by the dashboard)'];
 /** A Sheets cell holds at most 50,000 characters. */
 const MAX_JSON = 49_000;
+const LAST_ROW = 500;
 
 const tabRange = (a1: string) => `'${proformaSnapshotTab().replace(/'/g, "''")}'!${a1}`;
 
-export interface StoredSnapshots {
+export const snapshotKey = (code: string, name: string) => `${code.trim().toUpperCase()}|${name.trim().toLowerCase()}`;
+
+export class SnapshotError extends Error {}
+
+interface Stored {
   /** null when the tab doesn't exist yet. */
   rows: ProformaSnapshot[] | null;
-  /** Sheet row of each code's snapshot, and the first free row. */
+  /** Sheet row of each snapshot key, and the first free row. */
   rowOf: Record<string, number>;
   nextRow: number;
-  /** True when the read failed for another reason: then nothing is written, so no row is overwritten blindly. */
-  failed?: boolean;
 }
 
 function parseRow(r: unknown[]): ProformaSnapshot | null {
   const code = String(r[0] ?? '').trim().toUpperCase();
-  if (!code) return null;
+  const name = String(r[1] ?? '').trim();
+  if (!code || !name) return null;
   try {
-    const data = JSON.parse(String(r[4] ?? '')) as Partial<ProformaSnapshot>;
-    if (!Array.isArray(data.sections)) return null;
+    const data = JSON.parse(String(r[6] ?? '')) as Partial<ProformaSnapshot>;
+    if (!Array.isArray(data.sections) || !data.sections.length) return null;
     return {
       code,
-      project: String(r[1] ?? ''),
+      name,
       scenario: String(r[2] ?? ''),
-      savedAt: String(r[3] ?? ''),
+      project: String(r[3] ?? ''),
+      savedAt: String(r[4] ?? ''),
+      savedBy: String(r[5] ?? '') || undefined,
       sections: data.sections,
       metrics: data.metrics,
       building: data.building,
@@ -47,47 +52,61 @@ function parseRow(r: unknown[]): ProformaSnapshot | null {
   }
 }
 
-export async function readSnapshots(): Promise<StoredSnapshots> {
+async function readStored(): Promise<Stored> {
   try {
-    const values = await sheetsValuesGet(tabRange('A2:E200'));
+    const values = await sheetsValuesGet(tabRange(`A2:G${LAST_ROW}`));
     const rows: ProformaSnapshot[] = [];
     const rowOf: Record<string, number> = {};
     values.forEach((r, i) => {
-      const code = String(r[0] ?? '').trim().toUpperCase();
-      if (code && !(code in rowOf)) rowOf[code] = i + 2;
       const snap = parseRow(r);
-      if (snap) rows.push(snap);
+      if (!snap) return;
+      const key = snapshotKey(snap.code, snap.name);
+      if (key in rowOf) return; // first row wins, as on save
+      rowOf[key] = i + 2;
+      rows.push(snap);
     });
     return { rows, rowOf, nextRow: values.length + 2 };
   } catch (err) {
-    // A missing tab answers "Unable to parse range"; anything else is logged and skips this round's save.
+    // A missing tab answers "Unable to parse range": no snapshots yet.
     if (/unable to parse range/i.test(err instanceof Error ? err.message : '')) return { rows: null, rowOf: {}, nextRow: 2 };
-    console.error('proforma snapshots read failed', err);
-    return { rows: [], rowOf: {}, nextRow: 2, failed: true };
+    throw err;
   }
 }
 
-const payload = (s: ProformaSnapshot) =>
-  JSON.stringify({ sections: s.sections, metrics: s.metrics, building: s.building, timeline: s.timeline });
-
-/** Save the active project's results unless the stored row already matches and is recent. */
-export async function saveSnapshot(snap: ProformaSnapshot, stored: StoredSnapshots): Promise<void> {
+/** Every saved snapshot, newest first. A failed read is logged and shows none, so the tab still loads. */
+export async function readSnapshots(): Promise<ProformaSnapshot[]> {
   try {
-    const json = payload(snap);
-    if (stored.failed || json.length > MAX_JSON) return;
-    const rows = stored.rows;
-    if (rows === null) {
-      await sheetsAddTab(proformaSnapshotTab()).catch((err) => {
-        if (!/already exists/i.test(err instanceof Error ? err.message : '')) throw err;
-      });
-      await sheetsValuesUpdateRaw(tabRange('A1:E1'), [HEADER]);
-    }
-    const prev = (rows ?? []).find((r) => r.code === snap.code) ?? null;
-    const fresh = prev && Date.now() - Date.parse(prev.savedAt) < RESAVE_MS;
-    if (prev && fresh && payload(prev) === json && prev.scenario === snap.scenario && prev.project === snap.project) return;
-    const sheetRow = stored.rowOf[snap.code] ?? stored.nextRow;
-    await sheetsValuesUpdateRaw(tabRange(`A${sheetRow}:E${sheetRow}`), [[snap.code, snap.project, snap.scenario, snap.savedAt, json]]);
+    const { rows } = await readStored();
+    return (rows ?? []).sort((a, b) => b.savedAt.localeCompare(a.savedAt));
   } catch (err) {
-    console.error('proforma snapshot save failed', err);
+    console.error('proforma snapshots read failed', err);
+    return [];
   }
+}
+
+/** Save (or replace) the snapshot of one scenario. */
+export async function saveSnapshot(snap: ProformaSnapshot): Promise<void> {
+  const json = JSON.stringify({ sections: snap.sections, metrics: snap.metrics, building: snap.building, timeline: snap.timeline });
+  if (json.length > MAX_JSON) throw new SnapshotError('These results are too large to save in one sheet cell.');
+  const stored = await readStored();
+  if (stored.rows === null) {
+    await sheetsAddTab(proformaSnapshotTab()).catch((err) => {
+      if (!/already exists/i.test(err instanceof Error ? err.message : '')) throw err;
+    });
+    await sheetsValuesUpdateRaw(tabRange('A1:G1'), [HEADER]);
+  }
+  const row = stored.rowOf[snapshotKey(snap.code, snap.name)] ?? stored.nextRow;
+  if (row > LAST_ROW) throw new SnapshotError('The snapshot tab is full. Delete some snapshots first.');
+  await sheetsValuesUpdateRaw(tabRange(`A${row}:G${row}`), [[snap.code, snap.name, snap.scenario, snap.project, snap.savedAt, snap.savedBy ?? '', json]]);
+}
+
+/** Clear one snapshot's row. `savedAt` must match, so a snapshot re-saved meanwhile isn't removed. */
+export async function deleteSnapshot(code: string, name: string, savedAt: string): Promise<boolean> {
+  const stored = await readStored();
+  const key = snapshotKey(code, name);
+  const snap = (stored.rows ?? []).find((s) => snapshotKey(s.code, s.name) === key);
+  if (!snap || snap.savedAt !== savedAt) return false;
+  const row = stored.rowOf[key];
+  await sheetsValuesUpdateRaw(tabRange(`A${row}:G${row}`), [['', '', '', '', '', '', '']]);
+  return true;
 }

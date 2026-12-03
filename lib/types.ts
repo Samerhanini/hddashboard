@@ -297,7 +297,13 @@ export interface ProformaMeta {
   project: string;
   code: string;
   scenario: string;
+  /** Name of the active project's ticked scenario column ("Freddie (Merchants)"), when one is ticked. */
+  scenarioName?: string;
   feedLive: boolean;
+  /** The project workbook's own active project (Workbooks tab), which lags the model just after a switch. */
+  workbookProject?: string;
+  /** True once the workbook feed has caught up with the active project, so the numbers are final. */
+  settled?: boolean;
   /** Performance metrics of the active project (IRR, MOIC, Profit, …), in sheet order. */
   metrics?: ProformaFact[];
   /** Building overview of the active project (Address, Units, Gross Buildable Area, …). */
@@ -307,18 +313,24 @@ export interface ProformaMeta {
   scenarios?: ProformaScenario[];
   /** Row order of ProformaScenario.inputs. */
   inputLabels?: string[];
-  /** Last saved results of the other projects in the model (not the active one). */
+  /** Snapshots saved with the tab's Save snapshot button, every project, newest first. */
   snapshots?: ProformaSnapshot[];
 }
 
-/** A project's results saved while it was the model's active project, so the
-    tab can show them after the model moves on to another project. */
+/** A scenario's results saved with the Save snapshot button while it was the
+    model's active scenario, so it can be viewed and compared after the model
+    moves on. One per project code + scenario name; saving again replaces it. */
 export interface ProformaSnapshot {
   code: string;
+  /** Scenario name (Client Input row 2). */
+  name: string;
   project: string;
+  /** Scenario summary (Client Input row 3) at the time of the save. */
   scenario: string;
-  /** ISO time the numbers were last read from the model. */
+  /** ISO time the numbers were read from the model. */
   savedAt: string;
+  /** Email of whoever pressed Save snapshot. */
+  savedBy?: string;
   sections: ProformaSection[];
   metrics?: ProformaFact[];
   building?: ProformaFact[];

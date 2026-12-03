@@ -74,6 +74,12 @@ export function sampleAgendaNotes(): AgendaNoteRow[] {
 }
 
 /** Sample Sources & Uses (744 Broad, from the HDFM master model) for local dev without credentials. */
+/** "$48,420,000" * 0.96 -> "$46,483,200" (sample data only). */
+const scaleMoney = (v: string, f: number) => {
+  const n = parseFloat(v.replace(/[^0-9.]/g, ''));
+  return v.startsWith('$') && !isNaN(n) ? '$' + Math.round(n * f).toLocaleString('en-US') : v;
+};
+
 export function sampleProforma(): { sections: ProformaSection[]; meta: ProformaMeta } {
   const line = (label: string, pct: string, perGsf: string, perUnit: string, amount: string, isTotal = false): ProformaLine =>
     ({ label, pct, perGsf, perUnit, amount, ...(isTotal ? { isTotal: true } : {}) });
@@ -144,7 +150,8 @@ export function sampleProforma(): { sections: ProformaSection[]; meta: ProformaM
       { Source: 'Internal', Lender: '', 'Construction Loan': 'Bank Sr Loan', 'Takeout Loan': 'Permanent Loan', Incentives: '', 'Closing Date': 'Mar 2027', 'Construction Period (Mo)': '24', 'Pref Equity': '$0', 'Deferred dev fee': '0%', 'Exit Cap Rate': '5.50%' }),
   ];
   const meta: ProformaMeta = {
-    project: '744 Broad', code: '744BRO', scenario: 'Internal · Freddie → Freddie · $130 · 4% LIHTC+FHTC', feedLive: true,
+    project: '744 Broad', code: '744BRO', scenario: 'Internal · Freddie → Freddie · $130 · 4% LIHTC+FHTC',
+    scenarioName: 'Freddie', feedLive: true, settled: true,
     metrics: [
       { label: 'Forward Year NOI', value: '$14,000,000' }, { label: 'Cash on Cash', value: '4.00%' },
       { label: 'Stabilized Year NOI', value: '$12,000,000' }, { label: 'Non-Subsidized Yield (un-trended)', value: '5.50%' },
@@ -170,7 +177,13 @@ export function sampleProforma(): { sections: ProformaSection[]; meta: ProformaM
     ],
     scenarios,
     snapshots: [{
-      code: '24COMM', project: '24 Commerce', scenario: 'Sample Lender · Freddie → Freddie · $120 · 4% LIHTC+FHTC',
+      // A saved snapshot of the active project's other scenario, for the Compare table.
+      code: '744BRO', name: 'Base', project: '744 Broad', scenario: 'Internal · Bank Sr Loan → Permanent Loan · $130 · 4% LIHTC+FHTC',
+      savedAt: new Date(Date.now() - 3 * 3600 * 1000).toISOString(), savedBy: 'sample@hanini.com',
+      sections: sections.map((sec) => ({ ...sec, lines: sec.lines.map((l) => ({ ...l, amount: scaleMoney(l.amount, 0.96) })) })),
+      metrics: [{ label: 'IRR', value: '13.5%' }, { label: 'MOIC', value: '2.6x' }, { label: 'Profit', value: '$61,000,000' }, { label: 'Exit Value', value: '$232,000,000' }, { label: 'Stabilized Year NOI', value: '$11,600,000' }],
+    }, {
+      code: '24COMM', name: 'Freddie', project: '24 Commerce', scenario: 'Sample Lender · Freddie → Freddie · $120 · 4% LIHTC+FHTC',
       savedAt: new Date(Date.now() - 26 * 3600 * 1000).toISOString(),
       sections: [
         { title: 'Uses', lines: [
