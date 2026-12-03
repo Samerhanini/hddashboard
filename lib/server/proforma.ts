@@ -1,8 +1,8 @@
-import type { ApiRows, ProformaFact, ProformaMilestone, ProformaScenario, ProformaSection } from '../types';
+import type { ApiRows, ProformaFact, ProformaMilestone, ProformaScenario, ProformaSection, ProformaSnapshot } from '../types';
 import { sampleProforma } from '../fixtures/people';
 import { cached } from './cache';
 import { hdfmValuesGet, sheetsReady } from './googleSheets';
-import { readSnapshots, saveSnapshot } from './proformaSnapshots';
+import { readSnapshots } from './proformaSnapshots';
 
 // Sources & Uses from the "Active" tab of the HDFM master model
 // (HDFM-Master Model-261112): the SOURCES & USES block in columns Q:U,
@@ -11,7 +11,8 @@ import { readSnapshots, saveSnapshot } from './proformaSnapshots';
 // project+scenario at a time); the project name comes from Active!C2, the
 // model code and workbook-feed status from the Workbooks tab, the scenario
 // summary from Client Input!G3. Live once GOOGLE_SERVICE_ACCOUNT_JSON is
-// set; sample rows until then. A failed read throws (the route answers 502)
+// set; sample rows until then. Snapshots saved with the tab's Save snapshot
+// button come from the roster spreadsheet (proformaSnapshots.ts). A failed read throws (the route answers 502)
 // instead of silently showing an empty proforma — same rule as the agenda
 // loader.
 
@@ -127,13 +128,24 @@ function parseScenarios(values: unknown[][]): ProformaScenario[] {
   return out;
 }
 
+/** The live results as a snapshot (for the Save snapshot button). */
+export function liveSnapshot(data: ApiRows<ProformaSection>, savedBy: string): ProformaSnapshot | null {
+  const m = data.proforma;
+  if (!m || !m.code || !m.scenarioName || !data.rows.length) return null;
+  return {
+    code: m.code, name: m.scenarioName, project: m.project, scenario: m.scenario,
+    savedAt: new Date().toISOString(), savedBy,
+    sections: data.rows, metrics: m.metrics, building: m.building, timeline: m.timeline,
+  };
+}
+
 export async function loadProforma(): Promise<ApiRows<ProformaSection>> {
   if (!sheetsReady()) {
     const s = sampleProforma();
     return { rows: s.sections, source: 'sample', asOf: new Date().toISOString(), proforma: s.meta };
   }
   return cached(CACHE_KEY, async () => {
-    const [active, workbooks, inputs, stored] = await Promise.all([
+    const [active, workbooks, inputs, snapshots] = await Promise.all([
       hdfmValuesGet('Active!A1:U36'),
       hdfmValuesGet('Workbooks!A15:B20'),
       hdfmValuesGet('Client Input!A1:BJ40'),
@@ -142,11 +154,15 @@ export async function loadProforma(): Promise<ApiRows<ProformaSection>> {
     const project = active.length > 1 ? cell(active[1], 2) : '';
     let code = '';
     let feedLive = false;
+    let workbookProject = '';
+    let workbookId = '';
     for (const raw of workbooks) {
       const r = Array.isArray(raw) ? raw : [];
       const label = cell(r, 0).toLowerCase();
       if (label === 'active project') code = cell(r, 1).toUpperCase();
       if (label === 'workbook feed live') feedLive = cell(r, 1).toUpperCase() === 'TRUE';
+      if (label === "workbook's own active project") workbookProject = cell(r, 1).toUpperCase();
+      if (label === 'workbook id for active project') workbookId = cell(r, 1);
     }
     // Client Input!G3 is the active column's "Summary (auto)".
     const scenarioText = inputs.length > 2 ? cell(inputs[2], 6) : '';
@@ -155,20 +171,21 @@ export async function loadProforma(): Promise<ApiRows<ProformaSection>> {
     const metrics = parseMetrics(active);
     const building = parseBuilding(active);
     const timeline = parseTimeline(active);
-    // Save the active project's results so they stay visible after the model moves on.
-    if (code && sections.length) {
-      await saveSnapshot({ code, project, scenario: scenarioText, savedAt: asOf, sections, metrics, building, timeline }, stored);
-    }
+    const scenarios = parseScenarios(inputs);
+    const scenarioName = scenarios.find((s) => s.code === code && s.selected)?.name;
+    // Just after a switch the project workbook still feeds the old project's numbers
+    // (it reads the model back through IMPORTRANGE). A project without a workbook has no feed to wait for.
+    const settled = !workbookId || workbookProject === code;
     return {
       rows: sections,
       source: 'live' as const,
       asOf,
       proforma: {
-        project, code, scenario: scenarioText, feedLive,
+        project, code, scenario: scenarioText, scenarioName, feedLive, workbookProject, settled,
         metrics, building, timeline,
-        scenarios: parseScenarios(inputs),
+        scenarios,
         inputLabels: INPUT_LABELS,
-        snapshots: (stored.rows ?? []).filter((s) => s.code !== code),
+        snapshots,
       },
     };
   }, TTL_MS);

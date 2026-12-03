@@ -181,8 +181,22 @@ export async function sheetsDeleteRow(sheetRow: number): Promise<void> {
   });
 }
 
-/** Tab of the roster spreadsheet that keeps the last Sources & Uses of each HDFM project. */
-export const proformaSnapshotTab = () => (process.env.PROFORMA_SNAPSHOT_TAB || 'Proforma Snapshots').trim();
+/** Tab of the roster spreadsheet that keeps the scenario snapshots saved from the Proforma tab. */
+export const proformaSnapshotTab = () => (process.env.PROFORMA_SNAPSHOT_TAB || 'Scenario Snapshots').trim();
+
+/**
+ * Write single cells of the HDFM master model as-is (RAW, so true/false stay booleans and a
+ * checkbox stays a checkbox), all in one request. Used only to tick "Active in model".
+ */
+export async function hdfmCellsUpdateRaw(cells: { range: string; value: unknown }[]): Promise<void> {
+  await sheetsFetchFor(hdfmSpreadsheetId(), '/values:batchUpdate', {
+    method: 'POST',
+    body: JSON.stringify({
+      valueInputOption: 'RAW',
+      data: cells.map((c) => ({ range: c.range, majorDimension: 'ROWS', values: [[c.value]] })),
+    }),
+  });
+}
 
 /** Write values as-is (RAW): nothing is parsed as a formula, number or date. */
 export async function sheetsValuesUpdateRaw(range: string, values: unknown[][]): Promise<void> {
