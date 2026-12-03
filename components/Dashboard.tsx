@@ -133,12 +133,15 @@ export default function Dashboard({ userbar, userEmail }: { userbar?: ReactNode;
         {navOpen && (
           <aside className="pt-sidebar">
             <div className="pt-quick-links">
+              <button type="button" className={'pt-square pt-square-home' + (page === 'main' ? ' pt-square-on' : '')} aria-label="Dashboard" title="Dashboard" onClick={() => setPage('main')}>
+                <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true"><path d="M3 9l9-7 9 7v11a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2z" /><path d="M9 22V12h6v10" /></svg>
+              </button>
               {isAdmin && (
-                <button type="button" className={'pt-square' + (page === 'settings' ? ' pt-square-on' : '')} aria-label="Settings" title="Settings" onClick={() => setPage(page === 'settings' ? 'main' : 'settings')}>
+                <button type="button" className={'pt-square pt-square-settings' + (page === 'settings' ? ' pt-square-on' : '')} aria-label="Settings" title="Settings" onClick={() => setPage(page === 'settings' ? 'main' : 'settings')}>
                   <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true"><circle cx="12" cy="12" r="3" /><path d="M19.4 15a1.7 1.7 0 0 0 .34 1.87l.06.06a2 2 0 1 1-2.83 2.83l-.06-.06a1.7 1.7 0 0 0-1.87-.34 1.7 1.7 0 0 0-1 1.55V21a2 2 0 1 1-4 0v-.09a1.7 1.7 0 0 0-1-1.55 1.7 1.7 0 0 0-1.87.34l-.06.06a2 2 0 1 1-2.83-2.83l.06-.06a1.7 1.7 0 0 0 .34-1.87 1.7 1.7 0 0 0-1.55-1H3a2 2 0 1 1 0-4h.09a1.7 1.7 0 0 0 1.55-1 1.7 1.7 0 0 0-.34-1.87l-.06-.06a2 2 0 1 1 2.83-2.83l.06.06a1.7 1.7 0 0 0 1.87.34h.01a1.7 1.7 0 0 0 1-1.55V3a2 2 0 1 1 4 0v.09a1.7 1.7 0 0 0 1 1.55h.01a1.7 1.7 0 0 0 1.87-.34l.06-.06a2 2 0 1 1 2.83 2.83l-.06.06a1.7 1.7 0 0 0-.34 1.87v.01a1.7 1.7 0 0 0 1.55 1H21a2 2 0 1 1 0 4h-.09a1.7 1.7 0 0 0-1.55 1Z" /></svg>
                 </button>
               )}
-              <button type="button" className={'pt-square' + (page === 'forms' ? ' pt-square-on' : '')} aria-label="Forms" title="Forms" onClick={() => setPage(page === 'forms' ? 'main' : 'forms')}>
+              <button type="button" className={'pt-square pt-square-forms' + (page === 'forms' ? ' pt-square-on' : '')} aria-label="Forms" title="Forms" onClick={() => setPage(page === 'forms' ? 'main' : 'forms')}>
                 <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true"><path d="M14 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V8Z" /><path d="M14 2v6h6M9 13h6M9 17h6" /></svg>
               </button>
             </div>
