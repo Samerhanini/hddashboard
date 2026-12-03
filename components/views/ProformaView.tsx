@@ -94,7 +94,7 @@ export default function ProformaView() {
     const ok = window.confirm(
       `Switch the HDFM model to ${where}: ${s.name}?\n\n` +
       'This changes the model for everyone using it, including the HDFM website and anyone with the sheet open. ' +
-      'The model takes about a minute to recalculate.');
+      'The model recalculates in a few seconds.');
     if (!ok) return;
     setNote(null);
     setSwitching({ code: s.code, name: s.name });
@@ -120,7 +120,7 @@ export default function ProformaView() {
     setSwitching(null);
     setNote(Date.now() < until
       ? { kind: 'ok', text: `The model is on ${s.name} now. Save a snapshot to keep these numbers for comparing.` }
-      : { kind: 'warn', text: `The model is still recalculating ${s.name}. The numbers will update on their own in a minute.` });
+      : { kind: 'warn', text: `The model is still recalculating ${s.name}. The numbers will update on their own shortly.` });
   };
 
   const saveSnap = async () => {
@@ -235,8 +235,8 @@ export default function ProformaView() {
       </div>
       {switching && (
         <div className="pt-pf-banner pt-pf-banner-info" role="status" aria-live="polite">
-          <b>Switching the model to {switching.name}…</b> It takes about a minute to recalculate. The numbers below
-          update when it&rsquo;s done.
+          <b>Switching the model to {switching.name}…</b> The numbers below update as soon as the model has
+          recalculated, usually within a few seconds.
         </div>
       )}
       {note && <div className={`pt-pf-note pt-pf-note-${note.kind}`} role={note.kind === 'error' ? 'alert' : 'status'}>{note.text}</div>}
@@ -246,8 +246,8 @@ export default function ProformaView() {
 }
 
 const LIVE = 'live';
-const SWITCH_POLL_MS = 5000;
-const SWITCH_WAIT_MS = 150_000;
+const SWITCH_POLL_MS = 2000;
+const SWITCH_WAIT_MS = 60_000;
 const sleep = (ms: number) => new Promise((r) => setTimeout(r, ms));
 const viewKey = (s: ProformaSnapshot) => `snap:${s.name.toLowerCase()}`;
 
