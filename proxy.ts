@@ -1,5 +1,6 @@
 import { NextResponse } from 'next/server';
 import { auth } from './auth';
+import { cronAuthorized } from './lib/server/session';
 
 // The matrix sheet's CRM panel calls /api/crm/contacts with a shared secret instead of a
 // session. The route checks the key again (second line of defence); this just lets the
@@ -16,6 +17,8 @@ export const proxy = auth((req) => {
   if (req.auth) return NextResponse.next();
   const { pathname, search } = req.nextUrl;
   if (pathname === '/api/crm/contacts' && sheetApiKeyOk(req)) return NextResponse.next();
+  // Vercel Cron carries its own secret instead of a session (the route checks it again).
+  if (pathname.startsWith('/api/cron/') && cronAuthorized(req)) return NextResponse.next();
   if (pathname.startsWith('/api/')) {
     return NextResponse.json({ error: 'Your session has ended. Reload the page to sign in again.' }, { status: 401 });
   }

@@ -22,3 +22,18 @@ export function hasSheetApiKey(req: NextRequest): boolean {
   if (!key) return false;
   return req.headers.get('x-api-key') === key;
 }
+
+/**
+ * Vercel Cron calls /api/cron/* with "Authorization: Bearer $CRON_SECRET". Fail closed: no
+ * secret configured (or a short one), no cron accepted. Compared in constant time.
+ */
+export function cronAuthorized(req: Request): boolean {
+  const secret = (process.env.CRON_SECRET || '').trim();
+  if (secret.length < 16) return false;
+  const got = req.headers.get('authorization') || '';
+  const want = `Bearer ${secret}`;
+  if (got.length !== want.length) return false;
+  let diff = 0;
+  for (let i = 0; i < want.length; i++) diff |= got.charCodeAt(i) ^ want.charCodeAt(i);
+  return diff === 0;
+}
