@@ -54,7 +54,6 @@ export default function ProformaView() {
   const [switching, setSwitching] = useState<{ code: string; name: string } | null>(null);
   const [saving, setSaving] = useState(false);
   const [note, setNote] = useState<Note | null>(null);
-  const [picked, setPicked] = useState<Record<string, string>>({});
   const [creating, setCreating] = useState(false);
   const alive = useRef(true);
   useEffect(() => () => { alive.current = false; }, []);
@@ -79,8 +78,7 @@ export default function ProformaView() {
   ];
   const newest = [...snaps].sort((a, b) => b.savedAt.localeCompare(a.savedAt))[0];
   const fallback = isActive ? LIVE : newest ? viewKey(newest) : '';
-  const want = picked[code];
-  const shown = views.find((v) => v.key === want) ?? views.find((v) => v.key === fallback);
+  const shown = views.find((v) => v.key === fallback);
 
   // Refresh skips the server's 60-second cache, then lets SWR pick up the fresh answer.
   const refresh = async () => {
@@ -111,7 +109,6 @@ export default function ProformaView() {
   /** Show the live model for `code` and poll (skipping the cache) until it reports `name` and has recalculated. */
   const waitForModel = async (sCode: string, name: string) => {
     setSwitching({ code: sCode, name });
-    setPicked((p) => ({ ...p, [sCode]: LIVE }));
     const until = Date.now() + SWITCH_WAIT_MS;
     while (alive.current && Date.now() < until) {
       await sleep(SWITCH_POLL_MS);
@@ -146,7 +143,6 @@ export default function ProformaView() {
     const res = await send('/api/proforma/snapshots', 'DELETE', { code: s.code, name: s.name, savedAt: s.savedAt });
     if (!alive.current) return;
     setNote(res.ok ? { kind: 'ok', text: `Deleted the snapshot of ${s.name}.` } : { kind: 'error', text: res.error });
-    if (picked[code] === viewKey(s)) setPicked((p) => ({ ...p, [code]: '' }));
     pf.refresh();
   };
 
@@ -173,7 +169,6 @@ export default function ProformaView() {
     const snap = shown && !shown.live ? shown.snap : undefined;
     body = (
       <>
-        {views.length > 0 && <Picker views={views} shown={shown?.key} onPick={(k) => setPicked((p) => ({ ...p, [code]: k }))} />}
         {isActive && !meta.settled && !switching && (
           <div className="pt-pf-banner" role="status">
             <b>The model is still recalculating.</b> The project workbook hasn&rsquo;t caught up with the switch yet, so
@@ -198,7 +193,7 @@ export default function ProformaView() {
         )}
         {shown?.live && <Results meta={meta} sections={pf.data} />}
         {snap && <Results meta={{ ...meta, metrics: snap.metrics, building: snap.building, timeline: snap.timeline }} sections={snap.sections} />}
-        {views.length >= 2 && <Compare views={views} meta={meta} live={pf.data} />}
+        {views.length >= 2 && <Compare views={views} meta={meta} live={pf.data} onDelete={removeSnap} />}
         {scenarios.length > 0 && (
           <Scenarios list={scenarios} meta={meta} activeName={liveName} snaps={snaps} switching={switching} onSwitch={switchTo} />
         )}
@@ -309,26 +304,11 @@ async function send(url: string, method: 'POST' | 'DELETE', body: unknown): Prom
   }
 }
 
-/** Which results to show: the live model and every saved snapshot of the project. */
-function Picker({ views, shown, onPick }: { views: View[]; shown?: string; onPick: (key: string) => void }) {
-  return (
-    <div className="pt-pf-picker" role="group" aria-label="Show results of">
-      <span className="pt-pf-picker-label">Showing</span>
-      {views.map((v) => (
-        <button key={v.key} type="button" className="pt-pf-pick" aria-pressed={v.key === shown} onClick={() => onPick(v.key)}>
-          <span className="pt-pf-pick-name">{v.name}</span>
-          <span className="pt-pf-pick-meta">{v.live ? 'Live' : `Saved ${when(v.snap.savedAt)}`}</span>
-        </button>
-      ))}
-    </div>
-  );
-}
-
 /** Metrics and Sources & Uses of the live model and the saved snapshots, side by side. */
-function Compare({ views, meta, live }: { views: View[]; meta: ProformaMeta; live: ProformaSection[] }) {
+function Compare({ views, meta, live, onDelete }: { views: View[]; meta: ProformaMeta; live: ProformaSection[]; onDelete: (s: ProformaSnapshot) => void }) {
   const cols = views.map((v) => v.live
-    ? { key: v.key, name: v.name, tag: 'Live', metrics: meta.metrics ?? [], sections: live }
-    : { key: v.key, name: v.name, tag: `Saved ${when(v.snap.savedAt)}`, metrics: v.snap.metrics ?? [], sections: v.snap.sections });
+    ? { key: v.key, name: v.name, tag: 'Live', metrics: meta.metrics ?? [], sections: live, snap: undefined }
+    : { key: v.key, name: v.name, tag: `Saved ${when(v.snap.savedAt)}`, metrics: v.snap.metrics ?? [], sections: v.snap.sections, snap: v.snap });
   const labels = <T,>(lists: T[][], label: (t: T) => string) => {
     const out: string[] = [];
     for (const l of lists) for (const t of l) if (!out.includes(label(t))) out.push(label(t));
@@ -343,15 +323,21 @@ function Compare({ views, meta, live }: { views: View[]; meta: ProformaMeta; liv
   const lineOf = (c: typeof cols[number], title: string, label: string) =>
     c.sections.find((s) => s.title === title)?.lines.find((x) => x.label === label);
   return (
-    <div className="pt-pf-scenarios">
-      <h3 className="pt-ph-phase">Compare <span className="pt-ph-meta">· live model and saved snapshots</span></h3>
+    <details className="pt-pf-scenarios pt-pf-fold">
+      <summary className="pt-ph-phase">Compare <span className="pt-ph-meta">· live model and saved snapshots</span></summary>
       <div className="pt-table-wrap">
         <table className="pt-table pt-pf-sc-table pt-pf-cmp">
           <thead>
             <tr>
               <th />
               {cols.map((c) => (
-                <th key={c.key} className="pt-num">{c.name}<span className="pt-pf-cmp-tag">{c.tag}</span></th>
+                <th key={c.key} className="pt-num">
+                  {c.name}
+                  <span className="pt-pf-cmp-tag">
+                    {c.tag}
+                    {c.snap && <> · <button type="button" className="pt-pf-link" onClick={() => onDelete(c.snap!)}>Delete</button></>}
+                  </span>
+                </th>
               ))}
             </tr>
           </thead>
@@ -383,7 +369,7 @@ function Compare({ views, meta, live }: { views: View[]; meta: ProformaMeta; liv
           </tbody>
         </table>
       </div>
-    </div>
+    </details>
   );
 }
 
@@ -553,8 +539,8 @@ function Scenarios({ list, meta, activeName, snaps, switching, onSwitch }: {
   const isNow = (s: ProformaScenario) => !!activeName && s.name.toLowerCase() === activeName.toLowerCase();
   const snapOf = (s: ProformaScenario) => snaps.find((x) => x.name.toLowerCase() === s.name.toLowerCase());
   return (
-    <div className="pt-pf-scenarios">
-      <h3 className="pt-ph-phase">Scenarios <span className="pt-ph-meta">· {list.length} in the model&rsquo;s Client Input tab</span></h3>
+    <details className="pt-pf-scenarios pt-pf-fold">
+      <summary className="pt-ph-phase">Scenarios <span className="pt-ph-meta">· {list.length} in the model&rsquo;s Client Input tab</span></summary>
       <div className="pt-table-wrap">
         <table className="pt-table pt-pf-sc-table">
           <thead>
@@ -592,7 +578,7 @@ function Scenarios({ list, meta, activeName, snaps, switching, onSwitch }: {
           </tbody>
         </table>
       </div>
-    </div>
+    </details>
   );
 }
 
