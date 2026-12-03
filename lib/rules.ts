@@ -1,7 +1,7 @@
 // Matching and grouping rules ported from reference/ui.js. CLAUDE.md says to keep these exactly,
 // so each function notes the original it comes from. Shared by the browser and the API routes.
 
-import type { Dept, ProjectRow, QbArRow, QbSalesRow } from './types';
+import type { AccessRule, Dept, ProjectRow, QbArRow, QbSalesRow } from './types';
 
 /** Series colours (dash.colors in the original; --series-* in globals.css). */
 /** Series colors as CSS variables (defined in globals.css), so they follow the light/dark theme. */
@@ -146,6 +146,23 @@ export function firstProject(projects: ProjectRow[], dept: Dept, hidden: Set<str
   const vis = deptProjects(projects, dept, hidden, 'visible');
   const list = vis.length ? vis : deptProjects(projects, dept, hidden, 'all');
   return list.length ? list[0].id : null;
+}
+
+/** Access rules (Settings page): whether a project is visible to a user with this rule.
+ * No rule means everything is visible (fail open). A rule lists departments (all their
+ * projects are visible) plus extra projects by name or Zoho ID; "All" in either list
+ * means everything. */
+export function projectVisible(p: ProjectRow, rule: AccessRule | null): boolean {
+  if (!rule) return true;
+  const split = (s: string) => String(s || '').split(',').map((x) => x.trim()).filter(Boolean);
+  const depts = split(rule.departments).map((d) => d.toUpperCase());
+  const projs = split(rule.projects).map((x) => x.toUpperCase());
+  if (depts.includes('ALL') || projs.includes('ALL')) return true;
+  const d = rowDept(p);
+  if (d && depts.includes(d)) return true;
+  const name = String(p.name || '').toUpperCase();
+  if (projs.includes(name) || projs.includes(String(p.id || '').toUpperCase())) return true;
+  return false;
 }
 
 /** ptQbMatch: "UC153...-J04..." -> the QuickBooks customer starting "153 " and containing "J04". */
