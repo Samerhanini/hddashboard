@@ -296,7 +296,10 @@ export interface ProformaScenario {
 export interface ProformaMeta {
   project: string;
   code: string;
+  /** The active scenario's "Summary (auto)". */
   scenario: string;
+  /** The active scenario's name (Client Input row 2), e.g. "Freddie (Merchants)". */
+  scenarioName?: string;
   feedLive: boolean;
   /** Performance metrics of the active project (IRR, MOIC, Profit, …), in sheet order. */
   metrics?: ProformaFact[];
@@ -307,7 +310,7 @@ export interface ProformaMeta {
   scenarios?: ProformaScenario[];
   /** Row order of ProformaScenario.inputs. */
   inputLabels?: string[];
-  /** Last saved results of the other projects in the model (not the active one). */
+  /** Last saved results of every project and scenario, except the one live in the model now. */
   snapshots?: ProformaSnapshot[];
 }
 
@@ -316,6 +319,9 @@ export interface ProformaMeta {
 export interface ProformaSnapshot {
   code: string;
   project: string;
+  /** Scenario name (Client Input row 2); empty for a save made before names were kept. */
+  name: string;
+  /** The scenario's "Summary (auto)". */
   scenario: string;
   /** ISO time the numbers were last read from the model. */
   savedAt: string;

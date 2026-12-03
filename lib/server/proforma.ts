@@ -1,8 +1,8 @@
-import type { ApiRows, ProformaFact, ProformaMilestone, ProformaScenario, ProformaSection } from '../types';
+import type { ApiRows, ProformaFact, ProformaMilestone, ProformaScenario, ProformaSection, ProformaSnapshot } from '../types';
 import { sampleProforma } from '../fixtures/people';
 import { cached } from './cache';
 import { hdfmValuesGet, sheetsReady } from './googleSheets';
-import { readSnapshots, saveSnapshot } from './proformaSnapshots';
+import { readSnapshots, saveSnapshot, snapshotKey } from './proformaSnapshots';
 
 // Sources & Uses from the "Active" tab of the HDFM master model
 // (HDFM-Master Model-261112): the SOURCES & USES block in columns Q:U,
@@ -127,6 +127,13 @@ function parseScenarios(values: unknown[][]): ProformaScenario[] {
   return out;
 }
 
+/** A save from before scenario names were kept: name it when its summary matches exactly one
+    of the project's scenarios, else leave it unnamed (shown as an earlier save). */
+function legacyName(s: ProformaSnapshot, scenarios: ProformaScenario[]): string {
+  const hits = scenarios.filter((x) => x.code === s.code && x.summary === s.scenario);
+  return hits.length === 1 ? hits[0].name : '';
+}
+
 export async function loadProforma(): Promise<ApiRows<ProformaSection>> {
   if (!sheetsReady()) {
     const s = sampleProforma();
@@ -150,25 +157,35 @@ export async function loadProforma(): Promise<ApiRows<ProformaSection>> {
     }
     // Client Input!G3 is the active column's "Summary (auto)".
     const scenarioText = inputs.length > 2 ? cell(inputs[2], 6) : '';
+    const scenarios = parseScenarios(inputs);
+    // The active project's ticked column names the scenario being calculated.
+    const scenarioName = scenarios.find((s) => s.code === code && s.selected)?.name ?? '';
     const asOf = new Date().toISOString();
     const sections = parseSections(active);
     const metrics = parseMetrics(active);
     const building = parseBuilding(active);
     const timeline = parseTimeline(active);
     // Save the active project's results so they stay visible after the model moves on.
-    if (code && sections.length) {
-      await saveSnapshot({ code, project, scenario: scenarioText, savedAt: asOf, sections, metrics, building, timeline }, stored);
+    if (code && scenarioName && sections.length) {
+      await saveSnapshot({ code, project, name: scenarioName, scenario: scenarioText, savedAt: asOf, sections, metrics, building, timeline }, stored);
     }
+    const liveKey = snapshotKey(code, scenarioName);
+    const snapshots = (stored.rows ?? [])
+      .map((s) => (s.name ? s : { ...s, name: legacyName(s, scenarios) }))
+      .filter((s) => snapshotKey(s.code, s.name) !== liveKey)
+      // One per scenario: an old save that resolves to a name already saved again keeps the newer.
+      .filter((s, i, all) => !all.some((o, j) => j !== i && s.name && snapshotKey(o.code, o.name) === snapshotKey(s.code, s.name)
+        && (o.savedAt > s.savedAt || (o.savedAt === s.savedAt && j < i))));
     return {
       rows: sections,
       source: 'live' as const,
       asOf,
       proforma: {
-        project, code, scenario: scenarioText, feedLive,
+        project, code, scenario: scenarioText, scenarioName, feedLive,
         metrics, building, timeline,
-        scenarios: parseScenarios(inputs),
+        scenarios,
         inputLabels: INPUT_LABELS,
-        snapshots: (stored.rows ?? []).filter((s) => s.code !== code),
+        snapshots,
       },
     };
   }, TTL_MS);

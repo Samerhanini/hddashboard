@@ -58,7 +58,27 @@ export default function ProformaView() {
   const inModel = modelCodes.includes(code);
   const isActive = !!meta && !!meta.code && meta.code === code;
   const scenarios = (meta?.scenarios ?? []).filter((s) => s.code === code);
-  const snap: ProformaSnapshot | undefined = isActive ? undefined : meta?.snapshots?.find((s) => s.code === code);
+
+  // What the picker offers: the live scenario (when this is the model's active project),
+  // then every saved scenario of this project, in Client Input column order.
+  const order = (name: string) => { const i = scenarios.findIndex((s) => s.name === name); return i < 0 ? scenarios.length : i; };
+  const saved = (meta?.snapshots ?? [])
+    .filter((s) => s.code === code)
+    .sort((a, b) => order(a.name) - order(b.name) || b.savedAt.localeCompare(a.savedAt));
+  const views: ScenarioView[] = [
+    ...(isActive && meta ? [{ key: 'live', name: meta.scenarioName || '', label: meta.scenarioName || 'In model now', live: true }] : []),
+    ...saved.map((s) => ({ key: `${s.name}|${s.savedAt}`, name: s.name, label: s.name || 'Earlier save', live: false, snap: s })),
+  ];
+  // The pick is remembered per project; a pick that no longer exists falls back to the first view.
+  const [picked, setPicked] = useState<{ code: string; key: string } | null>(null);
+  // Default: the live scenario, else the most recently saved one.
+  const latest = views.reduce<ScenarioView | undefined>((a, v) => (!a || (v.snap?.savedAt ?? '') > (a.snap?.savedAt ?? '') ? v : a), undefined);
+  const shown = (picked && picked.code === code && views.find((v) => v.key === picked.key)) || views.find((v) => v.live) || latest;
+  const pick = (key: string) => setPicked({ code, key });
+  const pickName = (name: string) => { const v = views.find((x) => x.name === name); if (v) pick(v.key); };
+  const snap: ProformaSnapshot | undefined = shown?.snap;
+  const savedNames = new Set(saved.map((s) => s.name).filter(Boolean));
+  const liveName = isActive ? meta?.scenarioName : undefined;
 
   // Refresh skips the server's 60-second cache, then lets SWR pick up the fresh answer.
   const refresh = async () => {
@@ -80,28 +100,35 @@ export default function ProformaView() {
         <a href={HDFM_URL} target="_blank" rel="noreferrer">Open the HDFM master model</a>
       </p>
     );
-  } else if (isActive) {
+  } else if (shown?.live) {
     body = (
       <>
+        <Picker views={views} shown={shown} onPick={pick} />
         <Results meta={meta} sections={pf.data} />
-        {scenarios.length > 0 && <Scenarios list={scenarios} meta={meta} current={meta.scenario} currentLabel="In model now" />}
+        {scenarios.length > 0 && <Scenarios list={scenarios} meta={meta} showing={shown.name} liveName={liveName} savedNames={savedNames} onPick={pickName} />}
       </>
     );
   } else if (snap) {
-    // Saved results from the last time this project was the model's active one.
+    // Saved results from the last time this scenario was the model's active one.
+    const named = snap.name ? `${snap.name} scenario` : 'scenario';
     body = (
       <>
+        <Picker views={views} shown={shown} onPick={pick} />
         <div className="pt-pf-banner pt-pf-banner-info" role="status">
-          <b>Saved numbers from {when(snap.savedAt)}</b>, the last time the model was set to {snap.project || project?.name}
-          {snap.scenario ? ` (${snap.scenario})` : ''}. The model is on {meta.project || meta.code || 'another project'} right
-          now, so these won&rsquo;t change until someone switches it back.
+          <b>Saved numbers from {when(snap.savedAt)}</b>, the last time the model calculated this {named}
+          {!snap.name && snap.scenario ? ` (${snap.scenario})` : ''}.{' '}
+          {isActive
+            ? <>The model is calculating {meta.scenarioName ? `the ${meta.scenarioName} scenario` : 'another scenario'} right now, so these won&rsquo;t change until someone ticks this one again in Client Input.</>
+            : <>The model is on {meta.project || meta.code || 'another project'} right now, so these won&rsquo;t change until someone switches it back.</>}
         </div>
         <Results meta={{ ...meta, metrics: snap.metrics, building: snap.building, timeline: snap.timeline }} sections={snap.sections} />
-        {scenarios.length > 0 && <Scenarios list={scenarios} meta={meta} current={snap.scenario} currentLabel="Saved numbers" />}
-        <details className="pt-pf-other">
-          <summary>Show {meta.project || 'the active project'}&rsquo;s live results (the model&rsquo;s active project)</summary>
-          <Results meta={meta} sections={pf.data} />
-        </details>
+        {scenarios.length > 0 && <Scenarios list={scenarios} meta={meta} showing={snap.name} liveName={liveName} savedNames={savedNames} onPick={pickName} />}
+        {!isActive && (
+          <details className="pt-pf-other">
+            <summary>Show {meta.project || 'the active project'}&rsquo;s live results (the model&rsquo;s active project)</summary>
+            <Results meta={meta} sections={pf.data} />
+          </details>
+        )}
       </>
     );
   } else {
@@ -124,7 +151,7 @@ export default function ProformaView() {
 
   const live = pf.source === 'sample' ? 'sample data' : 'live from the HDFM master model';
   const sub = meta
-    ? [meta.project ? `Model set to ${meta.project}` : '', meta.scenario, live, pf.asOf ? `updated ${time(pf.asOf)}` : ''].filter(Boolean).join(' · ')
+    ? [meta.project ? `Model set to ${meta.project}` : '', meta.scenarioName || meta.scenario, live, pf.asOf ? `updated ${time(pf.asOf)}` : ''].filter(Boolean).join(' · ')
     : 'Sources & Uses from the HDFM master model';
 
   return (
@@ -300,11 +327,34 @@ function SectionBlock({ section, showZero }: { section: ProformaSection; showZer
   );
 }
 
-/** The project's scenario columns from Client Input, side by side. `current` is the summary of
-    the scenario whose numbers are shown above (marked with `currentLabel`). */
-function Scenarios({ list, meta, current, currentLabel }: { list: ProformaScenario[]; meta: ProformaMeta; current?: string; currentLabel?: string }) {
+/** One choice in the scenario picker: the live scenario or a saved one. */
+interface ScenarioView { key: string; name: string; label: string; live: boolean; snap?: ProformaSnapshot }
+
+/** Buttons to switch between the live scenario and this project's saved ones. */
+function Picker({ views, shown, onPick }: { views: ScenarioView[]; shown?: ScenarioView; onPick: (key: string) => void }) {
+  if (views.length < 2) return null;
+  return (
+    <div className="pt-pf-picker" role="group" aria-label="Scenario">
+      <span className="pt-pf-picker-label">Scenario</span>
+      {views.map((v) => (
+        <button key={v.key} type="button" className="pt-pf-pick" aria-pressed={v.key === shown?.key} onClick={() => onPick(v.key)}>
+          <span className="pt-pf-pick-name">{v.label}</span>
+          <span className="pt-pf-pick-meta">{v.live ? 'Live' : `Saved ${when(v.snap?.savedAt)}`}</span>
+        </button>
+      ))}
+    </div>
+  );
+}
+
+/** The project's scenario columns from Client Input, side by side. `showing` names the scenario
+    whose numbers are shown above; scenarios with saved results can be picked from their header. */
+function Scenarios({ list, meta, showing, liveName, savedNames, onPick }: {
+  list: ProformaScenario[]; meta: ProformaMeta; showing?: string; liveName?: string;
+  savedNames?: Set<string>; onPick?: (name: string) => void;
+}) {
   const labels = (meta.inputLabels ?? Object.keys(list[0]?.inputs ?? {})).filter((l) => list.some((s) => s.inputs[l]));
-  const inModelNow = (s: ProformaScenario) => !!current && s.summary === current;
+  const isShown = (s: ProformaScenario) => !!showing && s.name === showing;
+  const pickable = (s: ProformaScenario) => !!onPick && !isShown(s) && (s.name === liveName || !!savedNames?.has(s.name));
   return (
     <div className="pt-pf-scenarios">
       <h3 className="pt-ph-phase">Scenarios <span className="pt-ph-meta">· {list.length} in the model&rsquo;s Client Input tab</span></h3>
@@ -314,10 +364,13 @@ function Scenarios({ list, meta, current, currentLabel }: { list: ProformaScenar
             <tr>
               <th />
               {list.map((s, i) => (
-                <th key={`${s.name}-${i}`} className={inModelNow(s) ? 'pt-pf-sc-now' : undefined}>
-                  {s.name}
-                  {inModelNow(s) && <span className="pt-pill pt-pf-pill">{currentLabel}</span>}
-                  {!inModelNow(s) && s.selected && <span className="pt-pill pt-pf-pill pt-pf-pill-muted">Selected</span>}
+                <th key={`${s.name}-${i}`} className={isShown(s) ? 'pt-pf-sc-now' : undefined}>
+                  {pickable(s)
+                    ? <button type="button" className="pt-pf-sc-pick" onClick={() => onPick!(s.name)} title="Show these results">{s.name}</button>
+                    : s.name}
+                  {isShown(s) && <span className="pt-pill pt-pf-pill">Showing</span>}
+                  {s.name === liveName && !isShown(s) && <span className="pt-pill pt-pf-pill pt-pf-pill-muted">In model now</span>}
+                  {s.name !== liveName && !isShown(s) && savedNames?.has(s.name) && <span className="pt-pill pt-pf-pill pt-pf-pill-muted">Saved</span>}
                 </th>
               ))}
             </tr>
@@ -325,12 +378,12 @@ function Scenarios({ list, meta, current, currentLabel }: { list: ProformaScenar
           <tbody>
             <tr>
               <td className="pt-pf-sc-label">Summary</td>
-              {list.map((s, i) => <td key={i} className={inModelNow(s) ? 'pt-pf-sc-now' : undefined}>{s.summary || '–'}</td>)}
+              {list.map((s, i) => <td key={i} className={isShown(s) ? 'pt-pf-sc-now' : undefined}>{s.summary || '–'}</td>)}
             </tr>
             {labels.map((l) => (
               <tr key={l}>
                 <td className="pt-pf-sc-label">{l}</td>
-                {list.map((s, i) => <td key={i} className={inModelNow(s) ? 'pt-pf-sc-now' : undefined}>{s.inputs[l] || '–'}</td>)}
+                {list.map((s, i) => <td key={i} className={isShown(s) ? 'pt-pf-sc-now' : undefined}>{s.inputs[l] || '–'}</td>)}
               </tr>
             ))}
           </tbody>

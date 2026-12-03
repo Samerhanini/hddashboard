@@ -144,7 +144,7 @@ export function sampleProforma(): { sections: ProformaSection[]; meta: ProformaM
       { Source: 'Internal', Lender: '', 'Construction Loan': 'Bank Sr Loan', 'Takeout Loan': 'Permanent Loan', Incentives: '', 'Closing Date': 'Mar 2027', 'Construction Period (Mo)': '24', 'Pref Equity': '$0', 'Deferred dev fee': '0%', 'Exit Cap Rate': '5.50%' }),
   ];
   const meta: ProformaMeta = {
-    project: '744 Broad', code: '744BRO', scenario: 'Internal · Freddie → Freddie · $130 · 4% LIHTC+FHTC', feedLive: true,
+    project: '744 Broad', code: '744BRO', scenario: 'Internal · Freddie → Freddie · $130 · 4% LIHTC+FHTC', scenarioName: 'Freddie', feedLive: true,
     metrics: [
       { label: 'Forward Year NOI', value: '$14,000,000' }, { label: 'Cash on Cash', value: '4.00%' },
       { label: 'Stabilized Year NOI', value: '$12,000,000' }, { label: 'Non-Subsidized Yield (un-trended)', value: '5.50%' },
@@ -170,7 +170,7 @@ export function sampleProforma(): { sections: ProformaSection[]; meta: ProformaM
     ],
     scenarios,
     snapshots: [{
-      code: '24COMM', project: '24 Commerce', scenario: 'Sample Lender · Freddie → Freddie · $120 · 4% LIHTC+FHTC',
+      code: '24COMM', project: '24 Commerce', name: 'Freddie', scenario: 'Sample Lender · Freddie → Freddie · $120 · 4% LIHTC+FHTC',
       savedAt: new Date(Date.now() - 26 * 3600 * 1000).toISOString(),
       sections: [
         { title: 'Uses', lines: [
@@ -199,5 +199,13 @@ export function sampleProforma(): { sections: ProformaSection[]; meta: ProformaM
     }],
     inputLabels: ['Source', 'Lender', 'Construction Loan', 'Takeout Loan', 'Incentives', 'Closing Date', 'Construction Period (Mo)', 'Pref Equity', 'Deferred dev fee', 'Exit Cap Rate'],
   };
+  // More made-up saves: a second 24COMM scenario, and an earlier 744BRO scenario next to the live one.
+  const first = meta.snapshots![0];
+  meta.snapshots!.push(
+    { ...first, name: 'Base', scenario: 'Internal · Bank Sr Loan → Permanent Loan · $110', savedAt: new Date(Date.now() - 50 * 3600 * 1000).toISOString(),
+      metrics: [{ label: 'IRR', value: '11.2%' }, { label: 'MOIC', value: '2.1x' }, { label: 'Profit', value: '$22,000,000' }, { label: 'Exit Value', value: '$122,000,000' }] },
+    { ...first, code: '744BRO', project: '744 Broad', name: 'Base', scenario: 'Internal · Bank Sr Loan → Permanent Loan · $130 · 4% LIHTC+FHTC', savedAt: new Date(Date.now() - 3 * 3600 * 1000).toISOString(),
+      metrics: [{ label: 'IRR', value: '12.4%' }, { label: 'MOIC', value: '2.4x' }, { label: 'Profit', value: '$51,000,000' }, { label: 'Exit Value', value: '$236,000,000' }] },
+  );
   return { sections, meta };
 }
