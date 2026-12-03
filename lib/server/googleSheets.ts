@@ -213,3 +213,35 @@ export async function sheetsAddTab(title: string): Promise<void> {
     body: JSON.stringify({ requests: [{ addSheet: { properties: { title } } }] }),
   });
 }
+
+/**
+ * Values of an HDFM range as stored (UNFORMATTED_VALUE: numbers stay numbers, booleans stay
+ * booleans, dates come as serial numbers), for copying cells without re-parsing them.
+ */
+export async function hdfmValuesGetRaw(range: string): Promise<unknown[][]> {
+  const q = 'valueRenderOption=UNFORMATTED_VALUE&dateTimeRenderOption=SERIAL_NUMBER';
+  const body = await sheetsFetchFor(hdfmSpreadsheetId(), `/values/${encodeURIComponent(range)}?${q}`);
+  const values = body.values;
+  if (!Array.isArray(values)) return [];
+  return values.map((r) => (Array.isArray(r) ? r : []));
+}
+
+/** spreadsheets.get on the HDFM with grid data for `ranges`, limited to the `fields` mask. */
+export async function hdfmGridGet(ranges: string[], fields: string): Promise<Record<string, unknown>> {
+  const q = new URLSearchParams({ includeGridData: 'true', fields });
+  ranges.forEach((r) => q.append('ranges', r));
+  return sheetsFetchFor(hdfmSpreadsheetId(), `?${q}`);
+}
+
+/** Numeric id of an HDFM tab, or null when there is no tab with that title. */
+export async function hdfmSheetId(title: string): Promise<number | null> {
+  const body = await sheetsFetchFor(hdfmSpreadsheetId(), `?fields=${encodeURIComponent('sheets.properties(sheetId,title)')}`);
+  const sheets = (body.sheets as { properties?: { sheetId?: number; title?: string } }[] | undefined) ?? [];
+  const hit = sheets.find((s) => s.properties?.title === title);
+  return typeof hit?.properties?.sheetId === 'number' ? hit.properties.sheetId : null;
+}
+
+/** One spreadsheets.batchUpdate on the HDFM. Google applies all requests or none. */
+export async function hdfmBatchUpdate(requests: unknown[]): Promise<void> {
+  await sheetsFetchFor(hdfmSpreadsheetId(), ':batchUpdate', { method: 'POST', body: JSON.stringify({ requests }) });
+}
