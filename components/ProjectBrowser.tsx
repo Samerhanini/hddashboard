@@ -29,7 +29,7 @@ export default function ProjectBrowser() {
         // Opportunities departments render inverted (wireframe).
         const home = dept === 'OP' ? homeDeptOf(p.name) : null;
         const badgeDept = dept === 'OP' ? home : (rowDept(p) ?? dept);
-        const badgeColor = badgeDept ? DEPT_COLORS[badgeDept] : '#5b7083';
+        const badgeColor = badgeDept ? DEPT_COLORS[badgeDept] : 'var(--dept-none)';
         const badgeInv = badgeDept ? deptBadgeInverted(badgeDept) : false;
         return (
           <div className="pt-icon-wrap" key={p.id}>
@@ -64,11 +64,11 @@ export default function ProjectBrowser() {
         )}
       </div>
       {dept === 'OP' && (
-        <div style={{ display: 'flex', flexWrap: 'wrap', gap: '4px 14px', fontSize: 12, color: '#666', margin: '2px 0 8px' }}>
-          <span><i style={{ display: 'inline-block', width: 10, height: 10, borderRadius: '50%', background: '#2f6fbd', marginRight: 5 }} />HD - Active</span>
-          <span><i style={{ display: 'inline-block', width: 10, height: 10, borderRadius: '50%', background: '#d9822b', marginRight: 5 }} />UC - Active</span>
-          <span><i style={{ display: 'inline-block', width: 10, height: 10, borderRadius: '50%', background: '#800020', marginRight: 5 }} />BS - Active</span>
-          <span><i style={{ display: 'inline-block', width: 10, height: 10, borderRadius: '50%', background: '#5b7083', marginRight: 5 }} />No department</span>
+        <div style={{ display: 'flex', flexWrap: 'wrap', gap: '4px 14px', fontSize: 12, color: 'var(--color-fg-muted)', margin: '2px 0 8px' }}>
+          <span><i style={{ display: 'inline-block', width: 10, height: 10, borderRadius: '50%', background: 'var(--dept-hd)', marginRight: 5 }} />HD - Active</span>
+          <span><i style={{ display: 'inline-block', width: 10, height: 10, borderRadius: '50%', background: 'var(--dept-uc)', marginRight: 5 }} />UC - Active</span>
+          <span><i style={{ display: 'inline-block', width: 10, height: 10, borderRadius: '50%', background: 'var(--dept-bs)', marginRight: 5 }} />BS - Active</span>
+          <span><i style={{ display: 'inline-block', width: 10, height: 10, borderRadius: '50%', background: 'var(--dept-none)', marginRight: 5 }} />No department</span>
         </div>
       )}
       <div className={'pt-icons' + (projects.status === 'loading' ? ' dash-skeleton' : '')}>{body}</div>

@@ -4,7 +4,8 @@
 import type { Dept, ProjectRow, QbArRow, QbSalesRow } from './types';
 
 /** Series colours (dash.colors in the original; --series-* in globals.css). */
-export const COLORS = ['#2f6fbd', '#d9822b', '#3d9970', '#a44a8f', '#c9a227', '#5b7083'];
+/** Series colors as CSS variables (defined in globals.css), so they follow the light/dark theme. */
+export const COLORS = ['var(--series-0)', 'var(--series-1)', 'var(--series-2)', 'var(--series-3)', 'var(--series-4)', 'var(--series-5)'];
 
 /** ptInDept: a project belongs to a department by its name prefix (HD..., UC..., BS...). */
 export function inDept(name: string, dept: string): boolean {
