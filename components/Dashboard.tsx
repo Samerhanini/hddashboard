@@ -1,8 +1,8 @@
 'use client';
 
 import { useCallback, useEffect, useMemo, useState, type ReactNode } from 'react';
-import { DEPTS, VIEWS, type Dept, type ProjectRow, type View } from '@/lib/types';
-import { bldgOf, portfolioMatches, deptProjects, firstProject } from '@/lib/rules';
+import { DEPTS, VIEWS, ADMIN_EMAIL, type AccessRule, type Dept, type ProjectRow, type View } from '@/lib/types';
+import { bldgOf, portfolioMatches, deptProjects, firstProject, projectVisible } from '@/lib/rules';
 import { useDataset } from '@/lib/useDataset';
 import { DashboardContext, type DashboardState } from './DashboardContext';
 import DeptTabs from './DeptTabs';
@@ -10,6 +10,8 @@ import ProjectBrowser from './ProjectBrowser';
 import ThemeToggle from './ThemeToggle';
 import ViewNav from './ViewNav';
 import ViewSections from './ViewSections';
+import SettingsView from './views/SettingsView';
+import FormsView from './views/FormsView';
 
 // Per-browser settings, same keys as the original so the behaviour matches.
 const HIDDEN_KEY = 'pt-hidden-projects';
@@ -32,7 +34,7 @@ function deptFromHash(): Dept | null {
   return (DEPTS as string[]).includes(h) ? (h as Dept) : null;
 }
 
-export default function Dashboard({ userbar }: { userbar?: ReactNode }) {
+export default function Dashboard({ userbar, userEmail }: { userbar?: ReactNode; userEmail: string }) {
   const projects = useDataset<ProjectRow>('/api/projects');
   const [dept, setDept] = useState<Dept>('HD');
   const [view, setView] = useState<View>('schedule');
@@ -41,6 +43,7 @@ export default function Dashboard({ userbar }: { userbar?: ReactNode }) {
   const [showHidden, setShowHidden] = useState(false);
   const [portfolio, setPortfolio] = useState<string | null>(null);
   const [navOpen, setNavOpen] = useState(true);
+  const [page, setPage] = useState<'main' | 'settings' | 'forms'>('main');
 
   // Browser-only state is read after mount so the server render and first client render agree.
   useEffect(() => {
@@ -56,7 +59,18 @@ export default function Dashboard({ userbar }: { userbar?: ReactNode }) {
     return () => window.removeEventListener('hashchange', onHash);
   }, []);
 
-  const rows = projects.data;
+  // Access rules (Settings page): the signed-in user's own rule filters what they
+  // see. No rule means everything (fail open); Samer always sees everything.
+  const access = useDataset<AccessRule>('/api/access');
+  const isAdmin = (userEmail || '').toLowerCase() === ADMIN_EMAIL;
+  const myRule = useMemo(
+    () => access.data.find((r) => r.email.toLowerCase() === (userEmail || '').toLowerCase()) || null,
+    [access.data, userEmail],
+  );
+  const rows = useMemo(
+    () => (isAdmin ? projects.data : projects.data.filter((p) => projectVisible(p, myRule))),
+    [projects.data, myRule, isAdmin],
+  );
 
   // ptKeepProjectInDept: keep the selected project inside the current department (and portfolio filter).
   useEffect(() => {
@@ -107,7 +121,7 @@ export default function Dashboard({ userbar }: { userbar?: ReactNode }) {
   }, [rows, dept, projectId, hidden, portfolio]);
 
   const state: DashboardState = {
-    dept, view, projectId, project, projects, hidden, showHidden, portfolio,
+    dept, view, projectId, project, projects: { ...projects, data: rows }, hidden, showHidden, portfolio,
     bldg: project ? bldgOf(project.name) : null,
     selectDept, selectProject, selectView, setHidden, setPortfolio,
     toggleShowHidden: () => { setShowHidden((s) => !s); },
@@ -118,23 +132,43 @@ export default function Dashboard({ userbar }: { userbar?: ReactNode }) {
       <div className="pt-wrap">
         {navOpen && (
           <aside className="pt-sidebar">
+            <div className="pt-quick-links">
+              {isAdmin && (
+                <button type="button" className={'pt-square' + (page === 'settings' ? ' pt-square-on' : '')} aria-label="Settings" onClick={() => setPage(page === 'settings' ? 'main' : 'settings')}>
+                  <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true"><circle cx="12" cy="12" r="3" /><path d="M19.4 15a1.7 1.7 0 0 0 .34 1.87l.06.06a2 2 0 1 1-2.83 2.83l-.06-.06a1.7 1.7 0 0 0-1.87-.34 1.7 1.7 0 0 0-1 1.55V21a2 2 0 1 1-4 0v-.09a1.7 1.7 0 0 0-1-1.55 1.7 1.7 0 0 0-1.87.34l-.06.06a2 2 0 1 1-2.83-2.83l.06-.06a1.7 1.7 0 0 0 .34-1.87 1.7 1.7 0 0 0-1.55-1H3a2 2 0 1 1 0-4h.09a1.7 1.7 0 0 0 1.55-1 1.7 1.7 0 0 0-.34-1.87l-.06-.06a2 2 0 1 1 2.83-2.83l.06.06a1.7 1.7 0 0 0 1.87.34h.01a1.7 1.7 0 0 0 1-1.55V3a2 2 0 1 1 4 0v.09a1.7 1.7 0 0 0 1 1.55h.01a1.7 1.7 0 0 0 1.87-.34l.06-.06a2 2 0 1 1 2.83 2.83l-.06.06a1.7 1.7 0 0 0-.34 1.87v.01a1.7 1.7 0 0 0 1.55 1H21a2 2 0 1 1 0 4h-.09a1.7 1.7 0 0 0-1.55 1Z" /></svg>
+                  <span>Settings</span>
+                </button>
+              )}
+              <button type="button" className={'pt-square' + (page === 'forms' ? ' pt-square-on' : '')} aria-label="Forms" onClick={() => setPage(page === 'forms' ? 'main' : 'forms')}>
+                <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true"><path d="M14 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V8Z" /><path d="M14 2v6h6M9 13h6M9 17h6" /></svg>
+                <span>Forms</span>
+              </button>
+            </div>
             {userbar}
             <DeptTabs />
             <ProjectBrowser />
           </aside>
         )}
         <div className="pt-main">
-          <div className="pt-topbar">
-            <button type="button" className="pt-nav-toggle" aria-label={navOpen ? 'Hide menu' : 'Show menu'} aria-expanded={navOpen} onClick={toggleNav}>
-              <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" aria-hidden="true"><path d="M4 7h16M4 12h16M4 17h16" /></svg>
-            </button>
-            <ViewNav />
-            <ThemeToggle />
-          </div>
-          {projects.source === 'sample' && (
-            <p className="pt-notice">Showing sample data. Live Zoho projects appear once the Zoho credentials are set.</p>
+          {page === 'main' ? (
+            <>
+              <div className="pt-topbar">
+                <button type="button" className="pt-nav-toggle" aria-label={navOpen ? 'Hide menu' : 'Show menu'} aria-expanded={navOpen} onClick={toggleNav}>
+                  <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" aria-hidden="true"><path d="M4 7h16M4 12h16M4 17h16" /></svg>
+                </button>
+                <ViewNav />
+                <ThemeToggle />
+              </div>
+              {projects.source === 'sample' && (
+                <p className="pt-notice">Showing sample data. Live Zoho projects appear once the Zoho credentials are set.</p>
+              )}
+              <ViewSections />
+            </>
+          ) : page === 'settings' ? (
+            <SettingsView onBack={() => setPage('main')} />
+          ) : (
+            <FormsView onBack={() => setPage('main')} />
           )}
-          <ViewSections />
         </div>
       </div>
     </DashboardContext.Provider>
