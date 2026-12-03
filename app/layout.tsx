@@ -19,9 +19,17 @@ export const viewport: Viewport = {
   width: 1440,
 };
 
+/** Must match THEME_KEY in components/ThemeToggle.tsx. */
+const THEME_SCRIPT = "try{if(localStorage.getItem('pt-theme')==='dark')document.documentElement.dataset.theme='dark'}catch(e){}";
+
 export default function RootLayout({ children }: { children: React.ReactNode }) {
   return (
-    <html lang="en">
+    // suppressHydrationWarning: the script below sets data-theme before React hydrates.
+    <html lang="en" suppressHydrationWarning>
+      <head>
+        {/* Apply the saved light/dark choice before first paint, so dark mode doesn't flash white. */}
+        <script dangerouslySetInnerHTML={{ __html: THEME_SCRIPT }} />
+      </head>
       <body>{children}</body>
     </html>
   );

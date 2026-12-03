@@ -164,7 +164,7 @@ function Gantt({ loading, rows, tasks, expanded, onToggle }: {
           .text((open ? '▾ ' : '▸ ') + clip(r.phase, narrow ? 15 : 24) + (en.n ? ' (' + en.n + ')' : ''))
           .on('click', () => onToggle(r.id));
         g.append('rect').attr('x', x(r.s!)).attr('y', (en.h - barH) / 2).attr('height', barH).attr('rx', 3)
-          .attr('width', Math.max(3, x(r.e!) - x(r.s!))).attr('fill', colorBy.get(r.status)!).attr('opacity', r.closed ? 0.45 : 1)
+          .attr('width', Math.max(3, x(r.e!) - x(r.s!))).style('fill', colorBy.get(r.status)!).attr('opacity', r.closed ? 0.45 : 1)
           .style('cursor', 'pointer')
           .on('mousemove', (ev: MouseEvent) => showTip(ev, [[r.phase], [fmt(r.s!) + ' – ' + fmt(r.e!), true], [r.status + (r.owner ? ' · ' + r.owner : ''), true], [en.n + ' open task' + (en.n === 1 ? '' : 's') + ' · click to ' + (open ? 'collapse' : 'expand'), true]]))
           .on('mouseleave', () => { tip.hidden = true; })
@@ -178,9 +178,9 @@ function Gantt({ loading, rows, tasks, expanded, onToggle }: {
         const color = colorBy.get(en.r.status)!;
         if (en.s && en.e && en.e > en.s) {
           g.append('rect').attr('x', x(en.s)).attr('y', (en.h - 8) / 2).attr('height', 8).attr('rx', 2)
-            .attr('width', Math.max(3, x(en.e) - x(en.s))).attr('fill', late ? 'var(--color-bad)' : color).attr('opacity', 0.7);
+            .attr('width', Math.max(3, x(en.e) - x(en.s))).style('fill', late ? 'var(--color-bad)' : color).attr('opacity', 0.7);
         }
-        if (en.e) g.append('circle').attr('cx', x(en.e)).attr('cy', en.h / 2).attr('r', 4).attr('fill', late ? 'var(--color-bad)' : color);
+        if (en.e) g.append('circle').attr('cx', x(en.e)).attr('cy', en.h / 2).attr('r', 4).style('fill', late ? 'var(--color-bad)' : color);
         else g.append('text').attr('x', left).attr('y', en.h / 2 + 4).text('no dates');
         g.append('rect').attr('x', left).attr('y', 0).attr('width', W - left).attr('height', en.h).attr('fill', 'transparent')
           .on('mousemove', (ev: MouseEvent) => showTip(ev, [[t.task], [(en.s ? fmtL(en.s) + ' – ' : '') + (en.e ? 'due ' + fmtL(en.e) : 'no due date'), true], [t.status + ' · ' + t.owners, true]]))

@@ -7,6 +7,7 @@ import { useDataset } from '@/lib/useDataset';
 import { DashboardContext, type DashboardState } from './DashboardContext';
 import DeptTabs from './DeptTabs';
 import ProjectBrowser from './ProjectBrowser';
+import ThemeToggle from './ThemeToggle';
 import ViewNav from './ViewNav';
 import ViewSections from './ViewSections';
 
@@ -128,6 +129,7 @@ export default function Dashboard({ userbar }: { userbar?: ReactNode }) {
               <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" aria-hidden="true"><path d="M4 7h16M4 12h16M4 17h16" /></svg>
             </button>
             <ViewNav />
+            <ThemeToggle />
           </div>
           {projects.source === 'sample' && (
             <p className="pt-notice">Showing sample data. Live Zoho projects appear once the Zoho credentials are set.</p>

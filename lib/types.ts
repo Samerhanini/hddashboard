@@ -15,13 +15,13 @@ export const DEPT_NAMES: Record<Dept, string> = {
 
 /** Department tab badge colors, by family: Hanini departments blue, Urban Core orange, Brick Studios burgundy, OP green. */
 export const DEPT_COLORS: Record<Dept, string> = {
-  HD: '#2f6fbd',
-  HDO: '#2f6fbd',
-  UC: '#d9822b',
-  BS: '#800020',
-  BSO: '#800020',
-  HC: '#2f6fbd',
-  OP: '#3d9970',
+  HD: 'var(--dept-hd)',
+  HDO: 'var(--dept-hd)',
+  UC: 'var(--dept-uc)',
+  BS: 'var(--dept-bs)',
+  BSO: 'var(--dept-bs)',
+  HC: 'var(--dept-hd)',
+  OP: 'var(--dept-op)',
 };
 
 /** Project Roles Matrix sheet (holds the roster and the Project tab with per-project overrides). */
