@@ -2,7 +2,6 @@ import type { ApiRows, ProformaFact, ProformaMilestone, ProformaScenario, Profor
 import { sampleProforma } from '../fixtures/people';
 import { cached } from './cache';
 import { hdfmValuesGet, sheetsReady } from './googleSheets';
-import { readSnapshots, saveSnapshot, snapshotKey } from './proformaSnapshots';
 
 // Sources & Uses from the "Active" tab of the HDFM master model
 // (HDFM-Master Model-261112): the SOURCES & USES block in columns Q:U,
@@ -14,6 +13,11 @@ import { readSnapshots, saveSnapshot, snapshotKey } from './proformaSnapshots';
 // set; sample rows until then. A failed read throws (the route answers 502)
 // instead of silently showing an empty proforma — same rule as the agenda
 // loader.
+//
+// Saved scenarios: a script in the HDFM (scripts/hdfm/DashboardResults.gs) copies
+// Active!A1:U36 to its "Dashboard Results" tab each time a scenario is picked, one
+// row per project code + scenario. The dashboard only reads that tab, with the same
+// parsers as the live block, and never writes to the model.
 
 export const PROFORMA_CACHE_KEY = 'sheets:hdfm:proforma';
 const CACHE_KEY = PROFORMA_CACHE_KEY;
@@ -127,11 +131,44 @@ function parseScenarios(values: unknown[][]): ProformaScenario[] {
   return out;
 }
 
-/** A save from before scenario names were kept: name it when its summary matches exactly one
-    of the project's scenarios, else leave it unnamed (shown as an earlier save). */
-function legacyName(s: ProformaSnapshot, scenarios: ProformaScenario[]): string {
-  const hits = scenarios.filter((x) => x.code === s.code && x.summary === s.scenario);
-  return hits.length === 1 ? hits[0].name : '';
+/** Tab of the HDFM where its Dashboard Results script saves each scenario's Active block. */
+const RESULTS_RANGE = "'Dashboard Results'!A2:F500";
+const scenarioKey = (code: string, name: string) => `${code.trim().toUpperCase()}|${name.trim().toLowerCase()}`;
+
+/** Rows of the Dashboard Results tab: Code | Scenario | Summary | Project | Saved at | Active tab (JSON). */
+function parseSaved(values: unknown[][]): ProformaSnapshot[] {
+  const out: ProformaSnapshot[] = [];
+  for (const raw of values) {
+    const r = Array.isArray(raw) ? raw : [];
+    const code = cell(r, 0).toUpperCase();
+    const name = cell(r, 1);
+    if (!code || !name) continue;
+    let grid: unknown[][];
+    try {
+      const g = JSON.parse(cell(r, 5));
+      if (!Array.isArray(g)) continue;
+      grid = g.map((row: unknown) => (Array.isArray(row) ? row : []));
+    } catch {
+      continue;
+    }
+    const sections = parseSections(grid);
+    if (!sections.length) continue;
+    out.push({
+      code, name, scenario: cell(r, 2), project: cell(r, 3), savedAt: cell(r, 4),
+      sections, metrics: parseMetrics(grid), building: parseBuilding(grid), timeline: parseTimeline(grid),
+    });
+  }
+  return out;
+}
+
+/** The saved rows, or none while the tab doesn't exist yet (the script creates it on its first save). */
+async function readSaved(): Promise<ProformaSnapshot[]> {
+  try {
+    return parseSaved(await hdfmValuesGet(RESULTS_RANGE));
+  } catch (err) {
+    if (!/unable to parse range/i.test(err instanceof Error ? err.message : '')) console.error('HDFM Dashboard Results read failed', err);
+    return [];
+  }
 }
 
 export async function loadProforma(): Promise<ApiRows<ProformaSection>> {
@@ -140,11 +177,11 @@ export async function loadProforma(): Promise<ApiRows<ProformaSection>> {
     return { rows: s.sections, source: 'sample', asOf: new Date().toISOString(), proforma: s.meta };
   }
   return cached(CACHE_KEY, async () => {
-    const [active, workbooks, inputs, stored] = await Promise.all([
+    const [active, workbooks, inputs, saved] = await Promise.all([
       hdfmValuesGet('Active!A1:U36'),
       hdfmValuesGet('Workbooks!A15:B20'),
       hdfmValuesGet('Client Input!A1:BJ40'),
-      readSnapshots(),
+      readSaved(),
     ]);
     const project = active.length > 1 ? cell(active[1], 2) : '';
     let code = '';
@@ -165,17 +202,9 @@ export async function loadProforma(): Promise<ApiRows<ProformaSection>> {
     const metrics = parseMetrics(active);
     const building = parseBuilding(active);
     const timeline = parseTimeline(active);
-    // Save the active project's results so they stay visible after the model moves on.
-    if (code && scenarioName && sections.length) {
-      await saveSnapshot({ code, project, name: scenarioName, scenario: scenarioText, savedAt: asOf, sections, metrics, building, timeline }, stored);
-    }
-    const liveKey = snapshotKey(code, scenarioName);
-    const snapshots = (stored.rows ?? [])
-      .map((s) => (s.name ? s : { ...s, name: legacyName(s, scenarios) }))
-      .filter((s) => snapshotKey(s.code, s.name) !== liveKey)
-      // One per scenario: an old save that resolves to a name already saved again keeps the newer.
-      .filter((s, i, all) => !all.some((o, j) => j !== i && s.name && snapshotKey(o.code, o.name) === snapshotKey(s.code, s.name)
-        && (o.savedAt > s.savedAt || (o.savedAt === s.savedAt && j < i))));
+    // Every saved scenario except the one the model is calculating now (that one is shown live).
+    const liveKey = scenarioKey(code, scenarioName);
+    const snapshots = saved.filter((s) => scenarioKey(s.code, s.name) !== liveKey);
     return {
       rows: sections,
       source: 'live' as const,

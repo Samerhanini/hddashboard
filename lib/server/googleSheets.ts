@@ -180,22 +180,3 @@ export async function sheetsDeleteRow(sheetRow: number): Promise<void> {
     }),
   });
 }
-
-/** Tab of the roster spreadsheet that keeps the last Sources & Uses of each HDFM project. */
-export const proformaSnapshotTab = () => (process.env.PROFORMA_SNAPSHOT_TAB || 'Proforma Snapshots').trim();
-
-/** Write values as-is (RAW): nothing is parsed as a formula, number or date. */
-export async function sheetsValuesUpdateRaw(range: string, values: unknown[][]): Promise<void> {
-  await sheetsFetch(`/values/${encodeURIComponent(range)}?valueInputOption=RAW`, {
-    method: 'PUT',
-    body: JSON.stringify({ range, majorDimension: 'ROWS', values }),
-  });
-}
-
-/** Add a tab to the roster spreadsheet. */
-export async function sheetsAddTab(title: string): Promise<void> {
-  await sheetsFetch(':batchUpdate', {
-    method: 'POST',
-    body: JSON.stringify({ requests: [{ addSheet: { properties: { title } } }] }),
-  });
-}
