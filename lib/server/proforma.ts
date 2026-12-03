@@ -1,7 +1,8 @@
-import type { ApiRows, ProformaSection } from '../types';
+import type { ApiRows, ProformaFact, ProformaMilestone, ProformaScenario, ProformaSection } from '../types';
 import { sampleProforma } from '../fixtures/people';
 import { cached } from './cache';
 import { hdfmValuesGet, sheetsReady } from './googleSheets';
+import { readSnapshots, saveSnapshot } from './proformaSnapshots';
 
 // Sources & Uses from the "Active" tab of the HDFM master model
 // (HDFM-Master Model-261112): the SOURCES & USES block in columns Q:U,
@@ -14,7 +15,10 @@ import { hdfmValuesGet, sheetsReady } from './googleSheets';
 // instead of silently showing an empty proforma — same rule as the agenda
 // loader.
 
-const CACHE_KEY = 'sheets:hdfm:proforma';
+export const PROFORMA_CACHE_KEY = 'sheets:hdfm:proforma';
+const CACHE_KEY = PROFORMA_CACHE_KEY;
+/** Short TTL: people switch the model's active project and expect the tab to follow. */
+const TTL_MS = 60 * 1000;
 const SECTIONS = ['uses', 'construction sources', 'perm sources'];
 
 const cell = (r: unknown[], i: number): string => {
@@ -48,16 +52,92 @@ function parseSections(values: unknown[][]): ProformaSection[] {
   return sections.filter((s) => s.lines.length > 0);
 }
 
+/** Performance metrics (Active!I2:O11): label in I, value in J; label in M, value in O.
+    "Un-Trended"/"Trended" rows sit under a yield heading and get its name. */
+function parseMetrics(values: unknown[][]): ProformaFact[] {
+  const out: ProformaFact[] = [];
+  let group = '';
+  for (let i = 1; i <= 10 && i < values.length; i++) {
+    const r = Array.isArray(values[i]) ? values[i] : [];
+    const a = cell(r, 8), av = cell(r, 9);
+    if (a && av) out.push({ label: a, value: av });
+    const b = cell(r, 12), bv = cell(r, 14);
+    if (!b) continue;
+    if (!bv) { group = b; continue; }
+    const sub = /^(un-)?trended$/i.test(b);
+    out.push({ label: sub && group ? `${group} (${b.toLowerCase()})` : b, value: bv });
+  }
+  return out;
+}
+
+/** Building overview (Active!B2:G11): label in B, value in C; label in E, value in G. */
+function parseBuilding(values: unknown[][]): ProformaFact[] {
+  const out: ProformaFact[] = [];
+  for (let i = 1; i <= 10 && i < values.length; i++) {
+    const r = Array.isArray(values[i]) ? values[i] : [];
+    const a = cell(r, 1), av = cell(r, 2);
+    if (a && av && a.toLowerCase() !== 'project name') out.push({ label: a, value: av });
+    // Value in G; F sometimes holds a note ("96% efficiency" beside "312,950 SF").
+    const b = cell(r, 4), f = cell(r, 5), g = cell(r, 6);
+    const bv = f && g ? `${g} (${f})` : g || f;
+    if (b && bv) out.push({ label: b, value: bv });
+  }
+  return out;
+}
+
+/** Timeline (Active!B13:G22): rows after "TIMELINE" until the first blank label. */
+function parseTimeline(values: unknown[][]): ProformaMilestone[] {
+  const out: ProformaMilestone[] = [];
+  let on = false;
+  for (const raw of values) {
+    const r = Array.isArray(raw) ? raw : [];
+    const label = cell(r, 1);
+    if (!on) { if (label.toUpperCase() === 'TIMELINE') on = true; continue; }
+    if (!label) { if (out.length) break; continue; }
+    out.push({ label, month: cell(r, 4), date: cell(r, 6) });
+  }
+  return out;
+}
+
+/** Client Input rows shown in the scenario comparison, in this order (matched on column A). */
+const INPUT_ROWS = ['Source', 'Lender', 'Construction Loan', 'Takeout Loan', 'Closing Date', 'Construction Period (Mo)', 'Pref Equity', 'Deferred dev fee', 'Exit Cap Rate'];
+const INCENTIVE_ROWS = ['4% LIHTC', '9% LIHTC', 'FHTC', 'SHTC', 'ASPIRE', 'GL'];
+export const INPUT_LABELS = [...INPUT_ROWS.slice(0, 4), 'Incentives', ...INPUT_ROWS.slice(4)];
+
+/** Scenario columns of Client Input (H onward): row 1 code, row 2 name, row 3 summary,
+    row 4 "Active in model". Column G is the model's live copy and is skipped. */
+function parseScenarios(values: unknown[][]): ProformaScenario[] {
+  const rowOf = (label: string) => values.find((r) => Array.isArray(r) && cell(r, 0).toLowerCase() === label.toLowerCase()) ?? [];
+  const [codes = [], names = [], summaries = [], active = []] = values;
+  const out: ProformaScenario[] = [];
+  for (let c = 7; c < (codes as unknown[]).length; c++) {
+    const code = cell(codes as unknown[], c).toUpperCase();
+    if (!code || code === 'ACTIVE') continue;
+    const inputs: Record<string, string> = {};
+    for (const label of INPUT_ROWS) inputs[label] = cell(rowOf(label), c);
+    inputs.Incentives = INCENTIVE_ROWS.filter((l) => cell(rowOf(l), c).toUpperCase() === 'TRUE').join(' + ');
+    out.push({
+      code,
+      name: cell(names as unknown[], c) || 'Base',
+      summary: cell(summaries as unknown[], c),
+      selected: cell(active as unknown[], c).toUpperCase() === 'TRUE',
+      inputs,
+    });
+  }
+  return out;
+}
+
 export async function loadProforma(): Promise<ApiRows<ProformaSection>> {
   if (!sheetsReady()) {
     const s = sampleProforma();
-    return { rows: s.sections, source: 'sample', proforma: s.meta };
+    return { rows: s.sections, source: 'sample', asOf: new Date().toISOString(), proforma: s.meta };
   }
   return cached(CACHE_KEY, async () => {
-    const [active, workbooks, scenario] = await Promise.all([
+    const [active, workbooks, inputs, stored] = await Promise.all([
       hdfmValuesGet('Active!A1:U36'),
       hdfmValuesGet('Workbooks!A15:B20'),
-      hdfmValuesGet('Client Input!G3'),
+      hdfmValuesGet('Client Input!A1:BJ40'),
+      readSnapshots(),
     ]);
     const project = active.length > 1 ? cell(active[1], 2) : '';
     let code = '';
@@ -68,8 +148,28 @@ export async function loadProforma(): Promise<ApiRows<ProformaSection>> {
       if (label === 'active project') code = cell(r, 1).toUpperCase();
       if (label === 'workbook feed live') feedLive = cell(r, 1).toUpperCase() === 'TRUE';
     }
-    const scenarioText = scenario.length && scenario[0] ? cell(scenario[0], 0) : '';
+    // Client Input!G3 is the active column's "Summary (auto)".
+    const scenarioText = inputs.length > 2 ? cell(inputs[2], 6) : '';
+    const asOf = new Date().toISOString();
     const sections = parseSections(active);
-    return { rows: sections, source: 'live' as const, proforma: { project, code, scenario: scenarioText, feedLive } };
-  });
+    const metrics = parseMetrics(active);
+    const building = parseBuilding(active);
+    const timeline = parseTimeline(active);
+    // Save the active project's results so they stay visible after the model moves on.
+    if (code && sections.length) {
+      await saveSnapshot({ code, project, scenario: scenarioText, savedAt: asOf, sections, metrics, building, timeline }, stored);
+    }
+    return {
+      rows: sections,
+      source: 'live' as const,
+      asOf,
+      proforma: {
+        project, code, scenario: scenarioText, feedLive,
+        metrics, building, timeline,
+        scenarios: parseScenarios(inputs),
+        inputLabels: INPUT_LABELS,
+        snapshots: (stored.rows ?? []).filter((s) => s.code !== code),
+      },
+    };
+  }, TTL_MS);
 }

@@ -208,12 +208,56 @@ body{margin:0;background:var(--color-bg);padding:24px}
 .pt-pf-table th,.pt-pf-table td{padding:6px 8px;border-bottom:1px solid var(--color-border-line);text-align:left;vertical-align:top;white-space:normal;overflow-wrap:break-word}
 .pt-pf-table th{font-weight:var(--cds-font-weight-medium);color:var(--color-fg-muted)}
 .pt-pf-table th.pt-num,.pt-pf-table td.pt-num{text-align:right;font-variant-numeric:tabular-nums}
-.pt-pf-table th:nth-child(1),.pt-pf-table td:nth-child(1){width:38%}
-.pt-pf-table th:nth-child(2),.pt-pf-table td:nth-child(2){width:10%}
-.pt-pf-table th:nth-child(3),.pt-pf-table td:nth-child(3){width:12%}
-.pt-pf-table th:nth-child(4),.pt-pf-table td:nth-child(4){width:16%}
-.pt-pf-table th:nth-child(5),.pt-pf-table td:nth-child(5){width:24%}
+.pt-pf-table th:nth-child(1),.pt-pf-table td:nth-child(1){width:34%}
 .pt-pf-total td{font-weight:700;border-top:1px solid var(--color-fg)}
+/* proforma dashboard: actions, KPI tiles, facts, timeline, segmented bars, scenarios */
+.pt-pf-actions{display:flex;gap:var(--cds-gap-sm);flex:none}
+.pt-print-btn:disabled{opacity:.6;cursor:default}
+.pt-pf-body{transition:opacity .2s ease}
+.pt-pf-busy{opacity:.7}
+.pt-pf-banner{border:1px solid var(--color-warn);background:#fdf6e9;border-radius:var(--cds-radius);padding:var(--cds-pad-md);font-size:var(--cds-font-size-caption);line-height:1.5;margin-bottom:var(--cds-gap-md)}
+.pt-pf-banner-info{border-color:var(--series-0);background:#eef4fb}
+.pt-pf-other{margin-top:var(--cds-gap-lg)}
+.pt-pf-other>summary{cursor:pointer;font-size:var(--cds-font-size-caption);font-weight:var(--cds-font-weight-medium);color:var(--color-fg-muted)}
+.pt-pf-other[open]>summary{margin-bottom:var(--cds-gap-md)}
+.pt-pf-kpis{grid-template-columns:repeat(auto-fit,minmax(140px,1fr));margin-bottom:var(--cds-gap-md)}
+.pt-pf-kpi{padding:var(--cds-pad-md)}
+.pt-pf-kpi-value{font-size:1.3rem;line-height:1.15;margin-top:var(--cds-gap-xs);font-weight:var(--cds-font-weight-medium)}
+.pt-pf-facts{display:grid;grid-template-columns:repeat(auto-fill,minmax(170px,1fr));gap:6px var(--cds-gap-md);margin:0 0 var(--cds-gap-md);font-size:var(--cds-font-size-caption)}
+.pt-pf-facts dt{color:var(--color-fg-muted)}
+.pt-pf-facts dd{margin:0;font-variant-numeric:tabular-nums}
+.pt-pf-timeline{list-style:none;margin:0 0 var(--cds-gap-md);padding:var(--cds-gap-md) 0 0;display:flex;overflow-x:auto;font-size:var(--cds-font-size-caption)}
+.pt-pf-timeline li{flex:1 0 110px;position:relative;padding:14px 8px 0 0;display:flex;flex-direction:column;gap:2px}
+.pt-pf-timeline li::before{content:"";position:absolute;top:4px;left:0;right:0;height:2px;background:var(--color-border-line)}
+.pt-pf-timeline li::after{content:"";position:absolute;top:0;left:0;width:10px;height:10px;border-radius:50%;background:var(--series-0);box-shadow:0 0 0 2px var(--color-panel)}
+.pt-pf-tl-date{font-weight:var(--cds-font-weight-medium)}
+.pt-pf-tl-month{color:var(--color-fg-muted)}
+.pt-pf-sections{display:flex;flex-direction:column;gap:var(--cds-gap-lg)}
+.pt-pf-section-head{display:flex;justify-content:space-between;align-items:baseline;gap:var(--cds-gap-md);border-bottom:2px solid var(--color-fg);margin:var(--cds-gap-md) 0 var(--cds-gap-sm)}
+.pt-pf-section-head .pt-ph-phase{border:none;margin:0;padding-bottom:4px}
+.pt-pf-section-total{font-weight:var(--cds-font-weight-medium);font-variant-numeric:tabular-nums}
+.pt-pf-bar{display:flex;gap:2px;height:28px;margin:var(--cds-gap-sm) 0 6px}
+.pt-pf-seg{flex-basis:0;min-width:2px;border-radius:4px;display:flex;align-items:center;padding:0 6px;overflow:hidden;color:#fff;font-size:11px;font-weight:var(--cds-font-weight-medium);white-space:nowrap;transition:flex-grow .4s ease}
+.pt-pf-seg-0{background:var(--series-0)}
+.pt-pf-seg-1{background:var(--series-1);color:#1f1e1d}
+.pt-pf-seg-2{background:var(--series-2)}
+.pt-pf-seg-3{background:var(--series-3)}
+.pt-pf-seg-4{background:var(--series-4);color:#1f1e1d}
+.pt-pf-seg-other{background:#b9b5ad;color:#1f1e1d}
+.pt-pf-legend{list-style:none;margin:0 0 var(--cds-gap-sm);padding:0;display:flex;flex-wrap:wrap;gap:4px 14px;font-size:var(--cds-font-size-caption);color:var(--color-fg)}
+.pt-pf-legend li{display:flex;align-items:center}
+.pt-pf-sw{display:inline-block;width:10px;height:10px;border-radius:3px;margin-right:6px;vertical-align:-1px;flex:none}
+.pt-pf-hidden-note{font-size:11px;color:var(--color-fg-muted);margin:4px 0 0}
+.pt-pf-toggle{display:inline-flex;align-items:center;gap:6px;font-size:var(--cds-font-size-caption);color:var(--color-fg-muted);margin-top:var(--cds-gap-md);cursor:pointer}
+.pt-pf-scenarios{margin-top:var(--cds-gap-lg)}
+.pt-pf-sc-table th{white-space:normal;min-width:130px;vertical-align:bottom}
+.pt-pf-sc-table td.pt-pf-sc-label{color:var(--color-fg-muted);white-space:nowrap}
+.pt-pf-sc-now{background:#eef4fb}
+.pt-pf-pill{display:block;width:max-content;margin-top:4px;font-size:10px;font-weight:var(--cds-font-weight-medium);border-color:var(--series-0);color:var(--series-0)}
+.pt-pf-pill-muted{border-color:var(--color-border-line);color:var(--color-fg-muted)}
+.pt-pf-skel{background:var(--color-border-line);border-radius:var(--cds-radius)}
+.pt-pf-skel-tile{height:64px}
+.pt-pf-skel-bar{height:28px;margin-top:var(--cds-gap-lg)}
 
 /* phase agenda task tables: one fixed layout shared by every phase, so the columns
    line up across sections; long task names wrap instead of stretching the column. */

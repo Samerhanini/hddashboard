@@ -248,10 +248,12 @@ export interface ApiRows<T> {
   tiers?: string[];
   /**
    * Proforma only: which project the HDFM master model is currently set to
-   * (project name, model code, scenario summary) and whether its workbook
-   * feed is live. Absent for other datasets.
+   * (project name, model code, scenario summary), whether its workbook feed
+   * is live, and the rest of the model's summary (headline metrics,
+   * building facts, timeline, every project's scenarios). Absent for other
+   * datasets.
    */
-  proforma?: { project: string; code: string; scenario: string; feedLive: boolean };
+  proforma?: ProformaMeta;
 }
 
 /** One line of the HDFM Sources & Uses (display strings, as shown in the sheet). */
@@ -262,6 +264,65 @@ export interface ProformaLine {
   perUnit: string;
   amount: string;
   isTotal?: boolean;
+}
+
+/** A labelled display value from the HDFM model (a metric or a building fact). */
+export interface ProformaFact {
+  label: string;
+  value: string;
+}
+
+/** One row of the HDFM timeline (Active tab): "Construction Start", "Month 1", "Jul-2027". */
+export interface ProformaMilestone {
+  label: string;
+  month: string;
+  date: string;
+}
+
+/** One scenario column of the HDFM Client Input tab. Inputs only: the model
+    computes results for its active project alone. */
+export interface ProformaScenario {
+  /** Model code, e.g. "744BRO". */
+  code: string;
+  name: string;
+  /** The sheet's "Summary (auto)" row. */
+  summary: string;
+  /** The sheet's "Active in model" flag for this column. */
+  selected: boolean;
+  /** Key inputs by label (see ProformaMeta.inputLabels for the order). */
+  inputs: Record<string, string>;
+}
+
+export interface ProformaMeta {
+  project: string;
+  code: string;
+  scenario: string;
+  feedLive: boolean;
+  /** Performance metrics of the active project (IRR, MOIC, Profit, …), in sheet order. */
+  metrics?: ProformaFact[];
+  /** Building overview of the active project (Address, Units, Gross Buildable Area, …). */
+  building?: ProformaFact[];
+  timeline?: ProformaMilestone[];
+  /** Every scenario column for every project in the model. */
+  scenarios?: ProformaScenario[];
+  /** Row order of ProformaScenario.inputs. */
+  inputLabels?: string[];
+  /** Last saved results of the other projects in the model (not the active one). */
+  snapshots?: ProformaSnapshot[];
+}
+
+/** A project's results saved while it was the model's active project, so the
+    tab can show them after the model moves on to another project. */
+export interface ProformaSnapshot {
+  code: string;
+  project: string;
+  scenario: string;
+  /** ISO time the numbers were last read from the model. */
+  savedAt: string;
+  sections: ProformaSection[];
+  metrics?: ProformaFact[];
+  building?: ProformaFact[];
+  timeline?: ProformaMilestone[];
 }
 
 /** One Sources & Uses section (Uses, Construction Sources, Perm Sources). */

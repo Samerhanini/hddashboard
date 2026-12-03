@@ -40,7 +40,9 @@ export const useRoster = (on = true) => useDataset<RosterRow>(on ? '/api/roster'
 
 /** Manual task notes (the "Task Notes" tab of the Project Roles Matrix sheet). */
 export const useTaskNotes = (on = true) => useDataset<ManualTaskNote>(on ? '/api/task-notes' : null);
-export const useProforma = (on = true) => useDataset<ProformaSection>(on ? '/api/proforma' : null);
+/** Proforma: re-read every minute so a switch of the model's active project shows up on its own. */
+export const useProforma = (on = true) =>
+  useDataset<ProformaSection>(on ? '/api/proforma' : null, { refreshInterval: 60_000, keepPreviousData: true });
 
 /** crmContacts: Zoho CRM contact search for the Overview contact picker. */
 export const useCrmContacts = (q: string | null) =>

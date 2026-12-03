@@ -19,7 +19,16 @@ export interface DatasetState<T> {
   tiers?: string[];
   /** Proforma only: which project the HDFM model is currently set to. */
   proforma?: ApiRows<T>['proforma'];
+  /** True while a background re-fetch runs (the previous data stays on screen). */
+  validating?: boolean;
   refresh: () => void;
+}
+
+export interface DatasetOptions {
+  /** Re-fetch every N ms while the page is visible (0 = never). */
+  refreshInterval?: number;
+  /** Keep showing the previous answer while a new key loads. */
+  keepPreviousData?: boolean;
 }
 
 async function fetcher<T>(url: string): Promise<ApiRows<T>> {
@@ -35,14 +44,18 @@ async function fetcher<T>(url: string): Promise<ApiRows<T>> {
 }
 
 /** Fetch one dataset from our own /api route. Pass null to skip (e.g. no project selected yet). */
-export function useDataset<T>(url: string | null): DatasetState<T> {
-  const { data, error, mutate } = useSWR<ApiRows<T>>(url, fetcher, {
+export function useDataset<T>(url: string | null, opts: DatasetOptions = {}): DatasetState<T> {
+  const { data, error, mutate, isValidating } = useSWR<ApiRows<T>>(url, fetcher, {
     revalidateOnFocus: false,
-    keepPreviousData: false,
+    keepPreviousData: opts.keepPreviousData ?? false,
+    refreshInterval: opts.refreshInterval ?? 0,
   });
   const refresh = () => { void mutate(); };
   if (!url) return { status: 'idle', data: [], refresh };
-  if (error) return { status: 'error', data: [], message: error instanceof Error ? error.message : String(error), refresh };
+  // With keepPreviousData, a failed background refresh keeps the last good answer on
+  // screen (status 'ok', message set); other datasets show the error as before.
+  const errText = error ? (error instanceof Error ? error.message : String(error)) : undefined;
+  if (error && !(opts.keepPreviousData && data)) return { status: 'error', data: [], message: errText, refresh };
   if (!data) return { status: 'loading', data: [], refresh };
-  return { status: 'ok', data: data.rows, truncated: data.truncated, source: data.source, asOf: data.asOf, exact: data.exact, available: data.available, tiers: data.tiers, proforma: data.proforma, refresh };
+  return { status: 'ok', message: errText, data: data.rows, truncated: data.truncated, source: data.source, asOf: data.asOf, exact: data.exact, available: data.available, tiers: data.tiers, proforma: data.proforma, validating: isValidating, refresh };
 }

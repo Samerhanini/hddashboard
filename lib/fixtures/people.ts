@@ -1,7 +1,7 @@
 // Made-up sample roster, CRM contacts, meeting notes and agenda notes, shaped like the
 // projectRoster, crmContacts, meetings and agendaNotes loaders in reference/data-loaders.js.
 
-import type { AgendaNoteRow, CrmContactRow, MeetingRow, ProformaLine, ProformaSection, RosterRow } from '../types';
+import type { AgendaNoteRow, CrmContactRow, MeetingRow, ProformaLine, ProformaMeta, ProformaScenario, ProformaSection, RosterRow } from '../types';
 import { weekKey } from '../rules';
 
 // Column layout of the sample Roster tab (the live one is read from the sheet's header row).
@@ -74,7 +74,7 @@ export function sampleAgendaNotes(): AgendaNoteRow[] {
 }
 
 /** Sample Sources & Uses (744 Broad, from the HDFM master model) for local dev without credentials. */
-export function sampleProforma(): { sections: ProformaSection[]; meta: { project: string; code: string; scenario: string; feedLive: boolean } } {
+export function sampleProforma(): { sections: ProformaSection[]; meta: ProformaMeta } {
   const line = (label: string, pct: string, perGsf: string, perUnit: string, amount: string, isTotal = false): ProformaLine =>
     ({ label, pct, perGsf, perUnit, amount, ...(isTotal ? { isTotal: true } : {}) });
   const sections: ProformaSection[] = [
@@ -126,5 +126,78 @@ export function sampleProforma(): { sections: ProformaSection[]; meta: { project
       ],
     },
   ];
-  return { sections, meta: { project: '744 Broad', code: '744BRO', scenario: 'Internal · Freddie → Freddie · $130 · 4% LIHTC+FHTC', feedLive: true } };
+  // Metrics, building facts, timeline and scenarios below are made-up placeholders for local dev.
+  const sc = (code: string, name: string, summary: string, selected: boolean, inputs: Record<string, string>): ProformaScenario =>
+    ({ code, name, summary, selected, inputs });
+  const scenarios: ProformaScenario[] = [
+    sc('77UNIV', 'Base', 'Internal · Bank Sr Loan → Permanent Loan · $130', true,
+      { Source: 'Internal', Lender: '', 'Construction Loan': 'Bank Sr Loan', 'Takeout Loan': 'Permanent Loan', Incentives: '', 'Closing Date': 'Aug 2026', 'Construction Period (Mo)': '18', 'Pref Equity': '$0', 'Deferred dev fee': '10%', 'Exit Cap Rate': '5.75%' }),
+    sc('24COMM', 'Base', 'Internal · Bank Sr Loan → Permanent Loan · $110', false,
+      { Source: 'Internal', Lender: '', 'Construction Loan': 'Bank Sr Loan', 'Takeout Loan': 'Permanent Loan', Incentives: '', 'Closing Date': 'Dec 2027', 'Construction Period (Mo)': '20', 'Pref Equity': '$0', 'Deferred dev fee': '100%', 'Exit Cap Rate': '5.00%' }),
+    sc('24COMM', 'Freddie', 'Sample Lender · Freddie → Freddie · $120 · 4% LIHTC+FHTC', true,
+      { Source: 'Bank Quote', Lender: 'Sample Lender', 'Construction Loan': 'Freddie', 'Takeout Loan': 'Freddie', Incentives: '4% LIHTC + FHTC', 'Closing Date': 'Dec 2027', 'Construction Period (Mo)': '20', 'Pref Equity': '$2,000,000', 'Deferred dev fee': '0%', 'Exit Cap Rate': '5.00%' }),
+    sc('744BRO', 'Base', 'Internal · Bank Sr Loan → Permanent Loan · $130 · 4% LIHTC+FHTC', false,
+      { Source: 'Internal', Lender: '', 'Construction Loan': 'Bank Sr Loan', 'Takeout Loan': 'Permanent Loan', Incentives: '4% LIHTC + FHTC', 'Closing Date': 'Aug 2027', 'Construction Period (Mo)': '20', 'Pref Equity': '$0', 'Deferred dev fee': '50%', 'Exit Cap Rate': '6.00%' }),
+    sc('744BRO', 'Freddie', 'Internal · Freddie → Freddie · $130 · 4% LIHTC+FHTC', true,
+      { Source: 'Internal', Lender: '', 'Construction Loan': 'Freddie', 'Takeout Loan': 'Freddie', Incentives: '4% LIHTC + FHTC', 'Closing Date': 'Jun 2027', 'Construction Period (Mo)': '20', 'Pref Equity': '$20,000,000', 'Deferred dev fee': '0%', 'Exit Cap Rate': '6.00%' }),
+    sc('260WAS', 'Base', 'Internal · Bank Sr Loan → Permanent Loan · $250', true,
+      { Source: 'Internal', Lender: '', 'Construction Loan': 'Bank Sr Loan', 'Takeout Loan': 'Permanent Loan', Incentives: '', 'Closing Date': 'Mar 2027', 'Construction Period (Mo)': '24', 'Pref Equity': '$0', 'Deferred dev fee': '0%', 'Exit Cap Rate': '5.50%' }),
+  ];
+  const meta: ProformaMeta = {
+    project: '744 Broad', code: '744BRO', scenario: 'Internal · Freddie → Freddie · $130 · 4% LIHTC+FHTC', feedLive: true,
+    metrics: [
+      { label: 'Forward Year NOI', value: '$14,000,000' }, { label: 'Cash on Cash', value: '4.00%' },
+      { label: 'Stabilized Year NOI', value: '$12,000,000' }, { label: 'Non-Subsidized Yield (un-trended)', value: '5.50%' },
+      { label: 'Exit Cap Rate', value: '6.00%' }, { label: 'Non-Subsidized Yield (trended)', value: '6.50%' },
+      { label: 'Sales Cost', value: '4.00%' }, { label: 'Exit Value', value: '$240,000,000' },
+      { label: 'Subsidized Yield (un-trended)', value: '7.00%' }, { label: 'MOIC', value: '3.0x' },
+      { label: 'Subsidized Yield (trended)', value: '8.00%' }, { label: 'Profit', value: '$75,000,000' }, { label: 'IRR', value: '16.0%' },
+    ],
+    building: [
+      { label: 'Address', value: '1 Sample St' }, { label: 'City, State', value: 'Newark, NJ' },
+      { label: 'Uses', value: 'Multifamily, Retail' }, { label: 'Type', value: 'Historic Rehab' },
+      { label: 'Gross Buildable Area', value: '630,000 SF' }, { label: 'Stories', value: '35' }, { label: 'Units', value: '450' },
+    ],
+    timeline: [
+      { label: 'Predevelopment Start', month: 'Month -17', date: 'Jan-2026' },
+      { label: 'Acquisition Closing (Month 0)', month: 'Month 0', date: 'Jun-2027' },
+      { label: 'Construction Closing', month: 'Month 0', date: 'Jun-2027' },
+      { label: 'Construction Start', month: 'Month 1', date: 'Jul-2027' },
+      { label: 'Construction Complete', month: 'Month 20', date: 'Feb-2029' },
+      { label: 'Lease Start', month: 'Month 21', date: 'Mar-2029' },
+      { label: 'Stabilization', month: 'Month 34', date: 'Apr-2030' },
+      { label: 'Disposition', month: 'Month 118', date: 'Apr-2037' },
+    ],
+    scenarios,
+    snapshots: [{
+      code: '24COMM', project: '24 Commerce', scenario: 'Sample Lender · Freddie → Freddie · $120 · 4% LIHTC+FHTC',
+      savedAt: new Date(Date.now() - 26 * 3600 * 1000).toISOString(),
+      sections: [
+        { title: 'Uses', lines: [
+          line('Acquisition Costs', '20.0%', '$60', '$80,000', '$20,000,000'),
+          line('Hard Costs', '55.0%', '$165', '$220,000', '$55,000,000'),
+          line('Soft Costs', '10.0%', '$30', '$40,000', '$10,000,000'),
+          line('Developer Fee', '10.0%', '$30', '$40,000', '$10,000,000'),
+          line('Capitalized Interest', '5.0%', '$15', '$20,000', '$5,000,000'),
+          line('Total Uses', '', '$300', '$400,000', '$100,000,000', true),
+        ] },
+        { title: 'Construction Sources', lines: [
+          line('Bank Construction', '65.0%', '$195', '$260,000', '$65,000,000'),
+          line('LIHTC Bridge', '80.0%', '$45', '$60,000', '$15,000,000'),
+          line('Pref Equity', '90.0%', '$30', '$40,000', '$10,000,000'),
+          line('GP Equity', '100.0%', '$30', '$40,000', '$10,000,000'),
+          line('Total Sources', '', '$300', '$400,000', '$100,000,000', true),
+        ] },
+      ],
+      metrics: [{ label: 'IRR', value: '14.0%' }, { label: 'MOIC', value: '2.5x' }, { label: 'Profit', value: '$30,000,000' }, { label: 'Exit Value', value: '$130,000,000' }],
+      building: [{ label: 'Units', value: '250' }],
+      timeline: [
+        { label: 'Acquisition Closing (Month 0)', month: 'Month 0', date: 'May-2026' },
+        { label: 'Construction Start', month: 'Month 1', date: 'Dec-2027' },
+        { label: 'Stabilization', month: 'Month 34', date: 'Sep-2030' },
+      ],
+    }],
+    inputLabels: ['Source', 'Lender', 'Construction Loan', 'Takeout Loan', 'Incentives', 'Closing Date', 'Construction Period (Mo)', 'Pref Equity', 'Deferred dev fee', 'Exit Cap Rate'],
+  };
+  return { sections, meta };
 }
