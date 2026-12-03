@@ -343,8 +343,8 @@ function Compare({ views, meta, live }: { views: View[]; meta: ProformaMeta; liv
   const lineOf = (c: typeof cols[number], title: string, label: string) =>
     c.sections.find((s) => s.title === title)?.lines.find((x) => x.label === label);
   return (
-    <div className="pt-pf-scenarios">
-      <h3 className="pt-ph-phase">Compare <span className="pt-ph-meta">· live model and saved snapshots</span></h3>
+    <details className="pt-pf-scenarios pt-pf-fold">
+      <summary className="pt-ph-phase">Compare <span className="pt-ph-meta">· live model and saved snapshots</span></summary>
       <div className="pt-table-wrap">
         <table className="pt-table pt-pf-sc-table pt-pf-cmp">
           <thead>
@@ -383,7 +383,7 @@ function Compare({ views, meta, live }: { views: View[]; meta: ProformaMeta; liv
           </tbody>
         </table>
       </div>
-    </div>
+    </details>
   );
 }
 
@@ -553,8 +553,8 @@ function Scenarios({ list, meta, activeName, snaps, switching, onSwitch }: {
   const isNow = (s: ProformaScenario) => !!activeName && s.name.toLowerCase() === activeName.toLowerCase();
   const snapOf = (s: ProformaScenario) => snaps.find((x) => x.name.toLowerCase() === s.name.toLowerCase());
   return (
-    <div className="pt-pf-scenarios">
-      <h3 className="pt-ph-phase">Scenarios <span className="pt-ph-meta">· {list.length} in the model&rsquo;s Client Input tab</span></h3>
+    <details className="pt-pf-scenarios pt-pf-fold">
+      <summary className="pt-ph-phase">Scenarios <span className="pt-ph-meta">· {list.length} in the model&rsquo;s Client Input tab</span></summary>
       <div className="pt-table-wrap">
         <table className="pt-table pt-pf-sc-table">
           <thead>
@@ -592,7 +592,7 @@ function Scenarios({ list, meta, activeName, snaps, switching, onSwitch }: {
           </tbody>
         </table>
       </div>
-    </div>
+    </details>
   );
 }
 
