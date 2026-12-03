@@ -233,6 +233,29 @@ export default function ProformaView() {
           <a className="pt-print-btn" href={HDFM_URL} target="_blank" rel="noreferrer">Open model</a>
         </div>
       </div>
+      {inModel && scenarios.length > 0 && meta && (
+        <div className="pt-pf-switchbar">
+          <label htmlFor="pt-pf-scenario">Scenario in the model</label>
+          <select
+            id="pt-pf-scenario"
+            className="pt-pf-select"
+            value={switching && switching.code === code ? switching.name : liveName ?? ''}
+            disabled={!!switching || pf.source !== 'live'}
+            onChange={(e) => {
+              const s = scenarios.find((x) => x.name === e.target.value);
+              if (s) switchTo(s);
+            }}
+          >
+            {!liveName && <option value="">{`Model is on ${meta.project || meta.code || 'another project'}. Pick a scenario…`}</option>}
+            {scenarios.map((s, i) => (
+              <option key={`${s.name}-${i}`} value={s.name}>
+                {s.name}{s.summary ? ` · ${s.summary}` : ''}
+              </option>
+            ))}
+          </select>
+          {switching && <span className="pt-pf-switching">Switching…</span>}
+        </div>
+      )}
       {switching && (
         <div className="pt-pf-banner pt-pf-banner-info" role="status" aria-live="polite">
           <b>Switching the model to {switching.name}…</b> The numbers below update as soon as the model has
