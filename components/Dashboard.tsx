@@ -14,6 +14,7 @@ import SettingsView from './views/SettingsView';
 import FormsView from './views/FormsView';
 import WelcomeView from './views/WelcomeView';
 import PropertiesView from './views/PropertiesView';
+import PeopleView from './views/PeopleView';
 
 // Per-browser settings, same keys as the original so the behaviour matches.
 const HIDDEN_KEY = 'pt-hidden-projects';
@@ -47,11 +48,12 @@ export default function Dashboard({ userbar, userEmail, userName }: { userbar?: 
   const [navOpen, setNavOpen] = useState(true);
   // Pages behind the top squares, in square order: Home (welcome), Properties
   // (AppFolio), Projects (the project dashboard), Documents (form documents),
-  // Settings (access, admin only). Home is the landing page.
-  type Page = 'home' | 'properties' | 'main' | 'documents' | 'settings';
+  // Settings (access, admin only). Home is the landing page. People is the
+  // second row's first square: all CRM contacts by department and category.
+  type Page = 'home' | 'properties' | 'main' | 'documents' | 'settings' | 'people';
   const [page, setPage] = useState<Page>('home');
-  // Where Documents/Settings return to (home, properties or main).
-  const [prevPage, setPrevPage] = useState<'home' | 'properties' | 'main'>('main');
+  // Where Documents/Settings return to (home, properties, main or people).
+  const [prevPage, setPrevPage] = useState<'home' | 'properties' | 'main' | 'people'>('main');
   const openAux = useCallback((p: 'documents' | 'settings') => {
     setPrevPage((cur) => (page === 'documents' || page === 'settings' ? cur : page));
     setPage(p);
@@ -170,13 +172,18 @@ export default function Dashboard({ userbar, userEmail, userName }: { userbar?: 
                 </button>
               )}
             </div>
+            <div className="pt-quick-links">
+              <button type="button" className={'pt-square pt-square-people' + (page === 'people' ? ' pt-square-on' : '')} aria-label="People" title="People" onClick={() => setPage('people')}>
+                <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true"><path d="M20 21v-2a4 4 0 0 0-4-4H8a4 4 0 0 0-4 4v2" /><circle cx="12" cy="7" r="4" /></svg>
+              </button>
+            </div>
             {userbar}
             <DeptTabs />
             <ProjectBrowser />
           </aside>
         )}
         <div className="pt-main">
-          {(page === 'main' || page === 'home' || page === 'properties') && (
+          {(page === 'main' || page === 'home' || page === 'properties' || page === 'people') && (
             <div className="pt-topbar">
               <button type="button" className="pt-nav-toggle" aria-label={navOpen ? 'Hide menu' : 'Show menu'} aria-expanded={navOpen} onClick={toggleNav}>
                 <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" aria-hidden="true"><path d="M4 7h16M4 12h16M4 17h16" /></svg>
@@ -201,6 +208,8 @@ export default function Dashboard({ userbar, userEmail, userName }: { userbar?: 
             <WelcomeView userName={userName} onOpenProject={selectProject} />
           ) : page === 'properties' ? (
             <PropertiesView />
+          ) : page === 'people' ? (
+            <PeopleView />
           ) : page === 'settings' ? (
             <SettingsView onBack={closeAux} />
           ) : (
