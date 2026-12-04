@@ -53,3 +53,6 @@ export const useMyTasks = (on = true) => useDataset<MyTaskRow>(on ? '/api/my-tas
 
 /** todaySchedule: the signed-in user's calendar events for today (welcome screen). */
 export const useTodaySchedule = (on = true) => useDataset<TodayEvent>(on ? '/api/calendar/today' : null);
+
+/** people: every CRM contact in one of the four People departments (People page). */
+export const usePeople = (on = true) => useDataset<CrmContactRow>(on ? '/api/people' : null);

@@ -194,7 +194,17 @@ export interface CrmContactRow {
   /** Mailing street, and city/state/ZIP on one line ("" when the CRM has none). */
   street?: string;
   cityStateZip?: string;
+  /** People list only: the CRM Category picklist value ("" when unset). */
+  category?: string;
+  /** People list only: the raw "Department new" multi-select value from the CRM. */
+  deptNew?: string;
+  /** People list only: which of the four People departments this contact is in. */
+  section?: PeopleSection;
 }
+
+/** The four People departments (top-level sections of the People page). */
+export const PEOPLE_SECTIONS = ['Development', 'Design', 'Construction', 'Property Management'] as const;
+export type PeopleSection = (typeof PEOPLE_SECTIONS)[number];
 
 export interface AgendaNoteRow {
   id: string;
@@ -291,6 +301,11 @@ export interface ApiRows<T> {
    * datasets.
    */
   proforma?: ProformaMeta;
+  /**
+   * People only: how many CRM contacts have no People department section
+   * (personal contacts, LS, HG Team, To Sort) and so are never returned.
+   */
+  unsectioned?: number;
 }
 
 /** One line of the HDFM Sources & Uses (display strings, as shown in the sheet). */
