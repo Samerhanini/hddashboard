@@ -198,6 +198,8 @@ export interface CrmContactRow {
   category?: string;
   /** People list only: the raw "Department new" multi-select value from the CRM. */
   deptNew?: string;
+  /** People list only: the standard Department free-text value from the CRM. */
+  dept?: string;
   /** People list only: which of the four People departments this contact is in. */
   section?: PeopleSection;
 }

@@ -8,10 +8,12 @@ import { zohoApiDomain, zohoGet, zohoPost, zohoReady } from './zoho';
 // Zoho CRM contact search (datasets.json -> crmContacts). Same Zoho Self Client as Zoho Projects.
 const CRM_VERSION = process.env.ZOHO_CRM_API_VERSION || 'v8';
 const FIELDS = 'Full_Name,First_Name,Last_Name,Email,Phone,Mobile,Account_Name,Title,Mailing_Street,Mailing_City,Mailing_State,Mailing_Zip';
-// List fields: everything the People page needs, plus the two grouping fields
-// ("Department new" is the multi-select actually populated in the CRM;
-// "Category" is the 21-value picklist).
-const LIST_FIELDS = `${FIELDS},Department_new,Category`;
+// List fields: everything the People page needs, plus the grouping fields.
+// "Department" is the standard free-text field the Nov 16 contacts review read
+// (build_review.py) and the one that actually carries values on most records;
+// "Department new" is the newer required multi-select. Either one can place a
+// contact in a department. "Category" is the 21-value picklist.
+const LIST_FIELDS = `${FIELDS},Department,Department_new,Category`;
 
 /**
  * "Department new" values (lowercased) that put a contact in each People
@@ -29,10 +31,12 @@ const SECTION_VALUES: Record<PeopleSection, string[]> = {
 /** "Department new" values that are not one of the four People departments. */
 const EXCLUDED_VALUES = new Set(['hg team', 'ls', 'sa']);
 
-/** Which People department a contact's "Department new" value puts it in, or null. */
-export function sectionForDept(deptNew: string): PeopleSection | null {
-  const values = deptNew
-    .split(';')
+/** Which People department a contact's department values put it in, or null.
+ * Values come from both CRM fields: "Department new" first, then the standard
+ * "Department" (the one the Nov 16 review read). A contact with several values
+ * takes the first matching section in PEOPLE_SECTIONS order. */
+export function sectionForDept(deptNew: string, dept = ''): PeopleSection | null {
+  const values = [...deptNew.split(';'), ...dept.split(';')]
     .map((s) => s.trim().toLowerCase())
     .filter(Boolean);
   if (values.some((v) => EXCLUDED_VALUES.has(v))) return null;
@@ -89,7 +93,7 @@ export async function listCrmContacts(): Promise<ApiRows<CrmContactRow> & { unse
       });
       const { rows: batch, more } = parseCrmContacts(ans);
       for (const c of batch) {
-        const section = sectionForDept(c.deptNew || '');
+        const section = sectionForDept(c.deptNew || '', c.dept || '');
         if (section) rows.push({ ...c, section });
         else unsectioned += 1;
       }
