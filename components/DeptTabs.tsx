@@ -1,13 +1,12 @@
 'use client';
 
 import { DEPTS, DEPT_COLORS, DEPT_NAMES } from '@/lib/types';
-import { deptBadgeInverted, deptBadgeLabel, portfolioMatches, distinctPortfolios, rowInDept } from '@/lib/rules';
+import { deptBadgeInverted, deptBadgeLabel, portfolioMatches, PORTFOLIO_BUTTONS, rowInDept } from '@/lib/rules';
 import { useDashboard } from './DashboardContext';
 
-/** Department tabs (deptBadge + deptCount in the original), with the portfolio filter row above them. */
+/** Department tabs (deptBadge + deptCount in the original), with the portfolio buttons above them. */
 export default function DeptTabs() {
   const { dept, projects, selectDept, portfolio, setPortfolio } = useDashboard();
-  const portfolios = distinctPortfolios(projects.data);
 
   const countText = (d: string) => {
     if (projects.status === 'error') return 'Failed to load';
@@ -21,26 +20,27 @@ export default function DeptTabs() {
     return act.length + ' active';
   };
 
+  // Projects in a portfolio button's group, excluding Completed/Cancelled (same as the tiles).
+  const portfolioCount = (values: string[]): number =>
+    projects.data.filter(
+      (p) => values.includes((p.portfolio || '').trim()) && p.status !== 'Completed' && p.status !== 'Cancelled',
+    ).length;
+
   return (
     <header id="overview">
-      {portfolios.length > 0 && (
-        <div className="pt-clients-wrap">
-          <div className="pt-side-label">Portfolio{portfolio ? ` · ${portfolio}` : ''}<span className="pt-caret" aria-hidden="true" /></div>
-          <div className="pt-tabs pt-clients" role="tablist" aria-label="Portfolio">
-          <button key="all" type="button" role="tab" aria-selected={portfolio === null}
-            className={'pt-tab pt-client' + (portfolio === null ? ' pt-tab-on' : '')}
-            title="All portfolios" onClick={() => setPortfolio(null)}>
-            All
-          </button>
-          {portfolios.map((c) => (
-            <button key={c} type="button" role="tab" aria-selected={portfolio === c}
-              className={'pt-tab pt-client' + (portfolio === c ? ' pt-tab-on' : '')}
-              title={c} onClick={() => setPortfolio(portfolio === c ? null : c)}>
-              {c}
-            </button>
-          ))}
-        </div>
-        </div>
+      {projects.data.length > 0 && (
+        <>
+          <div className="pt-side-label">Portfolio</div>
+          <div className="pt-portfolio-btns" role="tablist" aria-label="Portfolio">
+            {PORTFOLIO_BUTTONS.map((b) => (
+              <button key={b.key} type="button" role="tab" aria-selected={portfolio === b.key}
+                className={'pt-tab pt-portfolio-btn' + (portfolio === b.key ? ' pt-tab-on' : '')}
+                title={b.values.join(' + ')} onClick={() => setPortfolio(portfolio === b.key ? null : b.key)}>
+                {b.label} <span>&middot; {portfolioCount(b.values)}</span>
+              </button>
+            ))}
+          </div>
+        </>
       )}
       <div className="pt-side-label">Departments</div>
       <div className="pt-tabs pt-depts" role="tablist" aria-label="Department">

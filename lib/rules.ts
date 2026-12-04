@@ -118,13 +118,20 @@ export function homeDeptOf(name: string): Dept | null {
 }
 
 /** Distinct portfolios present in the rows (non-empty, A–Z). From the Project sheet's Portfolio column. */
-export function distinctPortfolios(projects: ProjectRow[]): string[] {
-  return [...new Set(projects.map((p) => (p.portfolio || '').trim()).filter(Boolean))].sort((a, b) => a.localeCompare(b));
-}
+/** The four fixed portfolio buttons, and the CRM portfolio values each one matches. BS merges Kirk and JK into one button. */
+export const PORTFOLIO_BUTTONS: { key: string; label: string; values: string[] }[] = [
+  { key: 'HG', label: 'HG', values: ['HG'] },
+  { key: 'AX', label: 'AX', values: ['Axria'] },
+  { key: 'HR', label: 'HR', values: ['Halray'] },
+  { key: 'BS', label: 'BS', values: ['Kirk', 'JK'] },
+];
 
-/** True when the row belongs to the selected portfolio (null = all portfolios). */
+/** True when the row belongs to the selected portfolio button (null = all portfolios). */
 export function portfolioMatches(p: ProjectRow, portfolio: string | null): boolean {
-  return !portfolio || (p.portfolio || '').trim() === portfolio;
+  if (!portfolio) return true;
+  const group = PORTFOLIO_BUTTONS.find((b) => b.key === portfolio);
+  const values = group ? group.values : [portfolio];
+  return values.includes((p.portfolio || '').trim());
 }
 
 /** ptInDept for a project row (honours the sheet override). */
