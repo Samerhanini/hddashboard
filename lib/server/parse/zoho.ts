@@ -209,6 +209,7 @@ export function parseCrmContacts(answer: Any): { rows: CrmContactRow[]; more: bo
     cityStateZip: [[c.Mailing_City, c.Mailing_State].filter(Boolean).join(', '), c.Mailing_Zip].filter(Boolean).join(' '),
     category: c.Category || '',
     deptNew: c.Department_new || '',
+    dept: c.Department || '',
   }));
   return { rows, more: !!(root && root.info && root.info.more_records) };
 }
