@@ -71,7 +71,6 @@ function Letterhead({ brand }: { brand: Brand }) {
 function BrandPicker({ value, onChange }: { value: BrandId; onChange: (id: BrandId) => void }) {
   return (
     <div className="pt-brands">
-      <h3 className="pt-brands-h">Brand theme</h3>
       <div className="pt-brands-row" role="radiogroup" aria-label="Brand theme">
         {BRANDS.map((b) => (
           <button
@@ -163,8 +162,6 @@ export default function FormsView(_props: { onBack?: () => void }) {
 
   return (
     <div className="pt-subpage" style={brandVars(brand)}>
-      <h2 className="pt-subpage-title">Documents</h2>
-      <p className="pt-subpage-note">Pick a document, fill in the details, and print it or copy the text. These are starting templates — have counsel review them before use.</p>
       <div className="pt-form-cards">
         <button type="button" className={'pt-form-card' + (doc === 'nda' ? ' pt-form-card-on' : '')} onClick={() => setDoc('nda')}>
           <span className="pt-form-card-title">NDA</span>
