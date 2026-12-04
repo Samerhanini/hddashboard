@@ -33,11 +33,18 @@ export async function loadMyTasks(email: string, name: string): Promise<ApiRows<
     const per = await mapLimit(visible, 6, async (p) => {
       try {
         const r = await loadProjectTasks(p.id);
-        return { project: p, tasks: r.rows };
+        return { project: p, tasks: r.rows, failed: false };
       } catch {
-        return { project: p, tasks: [] };
+        return { project: p, tasks: [], failed: true };
       }
     });
+    // If every project failed to load, say so instead of reporting a confident
+    // empty list: the welcome screen would otherwise tell the user they have
+    // no tasks at all. A throw is never cached, so the next load retries.
+    const failed = per.filter((x) => x.failed).length;
+    if (visible.length > 0 && failed === per.length) {
+      throw new Error('Could not load tasks from Zoho');
+    }
     const rows: MyTaskRow[] = [];
     for (const { project, tasks } of per) {
       for (const t of tasks) {

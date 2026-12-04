@@ -71,7 +71,12 @@ export const { handlers, auth, signIn, signOut } = NextAuth({
       authorization: {
         params: {
           hd: ALLOWED_DOMAIN,
-          prompt: 'select_account',
+          // 'consent' forces Google to re-show the Allow screen even when the
+          // user already granted the basic scopes, so a newly requested scope
+          // (calendar) is actually granted instead of silently skipped.
+          // 'select_account' keeps the account chooser. Without 'consent',
+          // Google reused the old grant and the dashboard never got a token.
+          prompt: 'consent select_account',
           scope: `openid email profile ${CALENDAR_SCOPE}`,
           access_type: 'offline',
         },
