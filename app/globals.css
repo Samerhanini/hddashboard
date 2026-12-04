@@ -395,7 +395,7 @@ body{margin:0;background:var(--color-bg);padding:24px}
 .pt-square-portfolio-hg{--sq:#2f6fbd}
 .pt-square-portfolio-ax{--sq:#a44a8f}
 .pt-square-portfolio-hr{--sq:#3d9970}
-.pt-square-portfolio-bs{--sq:#800020}
+.pt-square-portfolio-all{--sq:var(--color-fg-muted)}
 /* Access tiers (Dec 4, 2026): all three tiers use the same 48px square
  * buttons, four per row. The tiers stack in one .pt-tiers column with a
  * tight 6px gap (the sidebar's own 24px gap used to sit between every row). */
