@@ -1,12 +1,12 @@
 'use client';
 
-import { useMemo, useState } from 'react';
+import { useEffect, useMemo, useState } from 'react';
 import { useCrmContacts } from '@/lib/hooks';
 import type { CrmContactRow } from '@/lib/types';
 import { RULES } from '@/lib/validate';
 import { LOI_SPECS, allFields, fmtDate as fmtLoiDate, initialValues, loiPlainText, val, type LoiKind, type LoiValues } from './loiTemplates';
 
-type DocKind = 'nda' | 'loi' | LoiKind;
+type DocKind = 'nda' | LoiKind;
 const LOI_KINDS: LoiKind[] = ['psa', 'jv', 'lease', 'dev'];
 const isLoiKind = (d: DocKind | null): d is LoiKind => !!d && (LOI_KINDS as string[]).includes(d);
 
@@ -23,13 +23,11 @@ function fmtDate(iso: string): string {
   return d.toLocaleDateString('en-US', { month: 'long', day: 'numeric', year: 'numeric' });
 }
 
-type NdaFields = { partyA: string; partyB: string; project: string; purpose: string; effectiveDate: string; termYears: string; governingLaw: string };
-type LoiFields = { date: string; buyer: string; seller: string; propertyAddress: string; price: string; earnestMoney: string; dueDiligenceDays: string; closingDate: string; expirationDate: string };
+type NdaFields = { partyA: string; signerA: string; titleA: string; partyB: string; signerB: string; titleB: string; project: string; purpose: string; effectiveDate: string; termYears: string; governingLaw: string };
 
 function ndaDoc(f: NdaFields): Block[] {
   const term = blank(f.termYears);
   return [
-    { kind: 'title', text: 'MUTUAL NON-DISCLOSURE AGREEMENT' },
     { kind: 'p', text: `This Mutual Non-Disclosure Agreement (this “Agreement”) is entered into as of ${fmtDate(f.effectiveDate)} (the “Effective Date”), by and between ${blank(f.partyA)} and ${blank(f.partyB)} (each a “Party” and collectively the “Parties”), in connection with ${blank(f.purpose)} relating to ${blank(f.project)} (the “Purpose”).` },
     { kind: 'p', text: '1. Confidential Information. “Confidential Information” means all non-public information disclosed by one Party to the other, whether orally, visually, in writing or electronically, that is designated as confidential or that reasonably should be understood to be confidential given the nature of the information and the circumstances of disclosure. It includes, without limitation, financial information, business and development plans, pricing, tenant information, and the existence and terms of the Parties’ discussions.' },
     { kind: 'p', text: '2. Obligations. Each Party shall (a) hold the other Party’s Confidential Information in strict confidence, (b) not disclose it to any person except its employees, advisors and representatives who need to know it for the Purpose and who are bound by confidentiality obligations at least as protective as those in this Agreement, and (c) use it solely for the Purpose.' },
@@ -41,30 +39,6 @@ function ndaDoc(f: NdaFields): Block[] {
     { kind: 'p', text: `8. Governing Law. This Agreement is governed by the laws of the ${blank(f.governingLaw)}, without regard to conflict-of-laws principles.` },
     { kind: 'p', text: '9. Entire Agreement. This Agreement is the entire agreement of the Parties with respect to its subject matter and may only be amended in a writing signed by both Parties.' },
     { kind: 'p', text: 'IN WITNESS WHEREOF, the Parties have executed this Agreement as of the Effective Date.' },
-    { kind: 'sig', text: `${blank(f.partyA)}\n\nSignature: _________________________\nName: _________________________\nDate: _________________________` },
-    { kind: 'sig', text: `${blank(f.partyB)}\n\nSignature: _________________________\nName: _________________________\nDate: _________________________` },
-  ];
-}
-
-function loiDoc(f: LoiFields): Block[] {
-  return [
-    { kind: 'title', text: 'LETTER OF INTENT' },
-    { kind: 'p', text: fmtDate(f.date) },
-    { kind: 'p', text: `${blank(f.seller)}` },
-    { kind: 'p', text: `Re: Proposed Purchase of ${blank(f.propertyAddress)} (the “Property”)` },
-    { kind: 'p', text: `Dear ${blank(f.seller)}:` },
-    { kind: 'p', text: `This letter of intent sets out the principal terms on which ${blank(f.buyer)} (“Buyer”) proposes to purchase the Property from ${blank(f.seller)} (“Seller”).` },
-    { kind: 'p', text: `1. Purchase Price. $${blank(f.price)}.` },
-    { kind: 'p', text: `2. Earnest Money. $${blank(f.earnestMoney)}, to be deposited in escrow upon execution of a purchase agreement.` },
-    { kind: 'p', text: `3. Due Diligence. Buyer shall have ${blank(f.dueDiligenceDays)} days from execution of a purchase agreement to complete its due diligence, including title, survey, environmental, zoning and financial review.` },
-    { kind: 'p', text: `4. Closing. Closing shall occur on or before ${fmtDate(f.closingDate)}.` },
-    { kind: 'p', text: '5. Contingencies. This proposal is contingent on Buyer’s satisfactory completion of due diligence and on Seller delivering clear, marketable title.' },
-    { kind: 'p', text: `6. Expiration. This letter of intent expires on ${fmtDate(f.expirationDate)} unless accepted by Seller in writing before then.` },
-    { kind: 'p', text: 'Except for the confidentiality of the discussions, this letter of intent is non-binding and is intended only as a basis for negotiating a definitive purchase agreement. Neither Party shall have any obligation to the other unless and until a definitive agreement is signed.' },
-    { kind: 'p', text: 'Sincerely,' },
-    { kind: 'sig', text: `${blank(f.buyer)}\n\nSignature: _________________________\nDate: _________________________` },
-    { kind: 'p', text: 'Accepted and agreed:' },
-    { kind: 'sig', text: `${blank(f.seller)}\n\nSignature: _________________________\nDate: _________________________` },
   ];
 }
 
@@ -81,17 +55,15 @@ function Field({ label, value, onChange, type = 'text', placeholder }: { label: 
 export default function FormsView({ onBack }: { onBack: () => void }) {
   const [doc, setDoc] = useState<DocKind | null>(null);
   const [copied, setCopied] = useState(false);
-  const [nda, setNda] = useState<NdaFields>({ partyA: '', partyB: '', project: '', purpose: '', effectiveDate: today(), termYears: '2', governingLaw: 'State of New Jersey' });
-  const [loi, setLoi] = useState<LoiFields>({ date: today(), buyer: '', seller: '', propertyAddress: '', price: '', earnestMoney: '', dueDiligenceDays: '30', closingDate: '', expirationDate: '' });
+  const [nda, setNda] = useState<NdaFields>({ partyA: 'Hanini Group', signerA: 'Samer Hanini', titleA: 'Managing Member', partyB: '', signerB: '', titleB: '', project: '', purpose: '', effectiveDate: today(), termYears: '2', governingLaw: 'State of New Jersey' });
   const [lois, setLois] = useState<Record<LoiKind, LoiValues>>(() => ({ psa: initialValues('psa'), jv: initialValues('jv'), lease: initialValues('lease'), dev: initialValues('dev') }));
 
   const blocks: Block[] = useMemo(() => {
     if (doc === 'nda') return ndaDoc(nda);
-    if (doc === 'loi') return loiDoc(loi);
     return [];
-  }, [doc, nda, loi]);
+  }, [doc, nda]);
 
-  const plainText = useMemo(() => (isLoiKind(doc) ? loiPlainText(doc, lois[doc]) : blocks.map((b) => b.text).join('\n\n')), [blocks, doc, lois]);
+  const plainText = useMemo(() => (isLoiKind(doc) ? loiPlainText(doc, lois[doc]) : ndaPlainText(nda, blocks)), [blocks, doc, lois]);
 
   const printDoc = () => window.print();
   const copyDoc = async () => {
@@ -112,10 +84,6 @@ export default function FormsView({ onBack }: { onBack: () => void }) {
           <span className="pt-form-card-title">NDA</span>
           <span className="pt-form-card-sub">Mutual non-disclosure agreement</span>
         </button>
-        <button type="button" className={'pt-form-card' + (doc === 'loi' ? ' pt-form-card-on' : '')} onClick={() => setDoc('loi')}>
-          <span className="pt-form-card-title">LOI</span>
-          <span className="pt-form-card-sub">Letter of intent to purchase</span>
-        </button>
         {LOI_KINDS.map((k) => (
           <button key={k} type="button" className={'pt-form-card' + (doc === k ? ' pt-form-card-on' : '')} onClick={() => setDoc(k)}>
             <span className="pt-form-card-title">{LOI_SPECS[k].card}</span>
@@ -124,50 +92,7 @@ export default function FormsView({ onBack }: { onBack: () => void }) {
         ))}
       </div>
       {doc === 'nda' && (
-        <div className="pt-form-body">
-          <div className="pt-form-fields">
-            <Field label="First party" value={nda.partyA} onChange={(v) => setNda({ ...nda, partyA: v })} placeholder="e.g. Hanini Group" />
-            <Field label="Second party" value={nda.partyB} onChange={(v) => setNda({ ...nda, partyB: v })} placeholder="e.g. Acme Capital" />
-            <Field label="Property / project" value={nda.project} onChange={(v) => setNda({ ...nda, project: v })} placeholder="e.g. 744 Broad Street, Newark" />
-            <Field label="Purpose" value={nda.purpose} onChange={(v) => setNda({ ...nda, purpose: v })} placeholder="e.g. evaluating a potential investment" />
-            <Field label="Effective date" type="date" value={nda.effectiveDate} onChange={(v) => setNda({ ...nda, effectiveDate: v })} />
-            <Field label="Term (years)" type="number" value={nda.termYears} onChange={(v) => setNda({ ...nda, termYears: v })} />
-            <Field label="Governing law" value={nda.governingLaw} onChange={(v) => setNda({ ...nda, governingLaw: v })} />
-          </div>
-          <div className="pt-form-actions">
-            <button type="button" className="pt-acc-save" onClick={printDoc}>Print / Save as PDF</button>
-            <button type="button" className="pt-acc-save" onClick={copyDoc}>{copied ? 'Copied' : 'Copy text'}</button>
-          </div>
-          <div className="pt-doc" id="form-doc">
-            {blocks.map((b, i) => (
-              <p key={i} className={b.kind === 'title' ? 'pt-doc-title' : b.kind === 'sig' ? 'pt-doc-sig' : ''}>{b.text}</p>
-            ))}
-          </div>
-        </div>
-      )}
-      {doc === 'loi' && (
-        <div className="pt-form-body">
-          <div className="pt-form-fields">
-            <Field label="Date" type="date" value={loi.date} onChange={(v) => setLoi({ ...loi, date: v })} />
-            <Field label="Buyer" value={loi.buyer} onChange={(v) => setLoi({ ...loi, buyer: v })} placeholder="e.g. Hanini Group" />
-            <Field label="Seller" value={loi.seller} onChange={(v) => setLoi({ ...loi, seller: v })} placeholder="e.g. ABC Holdings LLC" />
-            <Field label="Property address" value={loi.propertyAddress} onChange={(v) => setLoi({ ...loi, propertyAddress: v })} placeholder="e.g. 744 Broad Street, Newark, NJ" />
-            <Field label="Purchase price ($)" value={loi.price} onChange={(v) => setLoi({ ...loi, price: v })} placeholder="e.g. 25,000,000" />
-            <Field label="Earnest money ($)" value={loi.earnestMoney} onChange={(v) => setLoi({ ...loi, earnestMoney: v })} placeholder="e.g. 250,000" />
-            <Field label="Due diligence (days)" type="number" value={loi.dueDiligenceDays} onChange={(v) => setLoi({ ...loi, dueDiligenceDays: v })} />
-            <Field label="Closing date" type="date" value={loi.closingDate} onChange={(v) => setLoi({ ...loi, closingDate: v })} />
-            <Field label="Expiration date" type="date" value={loi.expirationDate} onChange={(v) => setLoi({ ...loi, expirationDate: v })} />
-          </div>
-          <div className="pt-form-actions">
-            <button type="button" className="pt-acc-save" onClick={printDoc}>Print / Save as PDF</button>
-            <button type="button" className="pt-acc-save" onClick={copyDoc}>{copied ? 'Copied' : 'Copy text'}</button>
-          </div>
-          <div className="pt-doc" id="form-doc">
-            {blocks.map((b, i) => (
-              <p key={i} className={b.kind === 'title' ? 'pt-doc-title' : b.kind === 'sig' ? 'pt-doc-sig' : ''}>{b.text}</p>
-            ))}
-          </div>
-        </div>
+        <NdaForm values={nda} onChange={setNda} blocks={blocks} onPrint={printDoc} onCopy={copyDoc} copied={copied} />
       )}
       {isLoiKind(doc) && (
         <LoiForm
@@ -183,40 +108,117 @@ export default function FormsView({ onBack }: { onBack: () => void }) {
   );
 }
 
-/** Zoho CRM search that fills the addressee fields of an LOI. */
+function ndaPlainText(f: NdaFields, blocks: Block[]): string {
+  const sig = (party: string, name: string, title: string) => `${blank(party)}\n\nBy: _________________________\nName: ${blank(name)}\nTitle: ${blank(title)}\nDate: _________________________`;
+  return ['MUTUAL NON-DISCLOSURE AGREEMENT', ...blocks.map((b) => b.text), sig(f.partyA, f.signerA, f.titleA), sig(f.partyB, f.signerB, f.titleB)].join('\n\n');
+}
+
+/** The NDA on the same Hanini letterhead and layout as the LOI forms: inputs and CRM search on the left, the agreement on the right. */
+function NdaForm({ values, onChange, blocks, onPrint, onCopy, copied }: { values: NdaFields; onChange: (v: NdaFields) => void; blocks: Block[]; onPrint: () => void; onCopy: () => void; copied: boolean }) {
+  const set = (k: keyof NdaFields) => (v: string) => onChange({ ...values, [k]: v });
+  const useContact = (c: CrmContactRow) => onChange({
+    ...values,
+    partyB: c.company || c.name || values.partyB,
+    signerB: c.name || values.signerB,
+    titleB: c.title || values.titleB,
+  });
+  return (
+    <div className="pt-form-body pt-form-split">
+      <div className="pt-form-left">
+        <CrmFill onUse={useContact} />
+        <div className="pt-form-fields">
+          <Field label="Effective date" type="date" value={values.effectiveDate} onChange={set('effectiveDate')} />
+          <Field label="Term (years)" type="number" value={values.termYears} onChange={set('termYears')} />
+          <Field label="Other party (CRM)" value={values.partyB} onChange={set('partyB')} placeholder="e.g. Acme Capital LLC" />
+          <Field label="Other party signer (CRM)" value={values.signerB} onChange={set('signerB')} />
+          <Field label="Other party signer title (CRM)" value={values.titleB} onChange={set('titleB')} />
+          <Field label="Hanini entity" value={values.partyA} onChange={set('partyA')} />
+          <Field label="Hanini signer" value={values.signerA} onChange={set('signerA')} />
+          <Field label="Hanini signer title" value={values.titleA} onChange={set('titleA')} />
+          <Field label="Property / project" value={values.project} onChange={set('project')} placeholder="e.g. 744 Broad Street, Newark" />
+          <Field label="Purpose" value={values.purpose} onChange={set('purpose')} placeholder="e.g. evaluating a potential investment" />
+          <Field label="Governing law" value={values.governingLaw} onChange={set('governingLaw')} />
+        </div>
+        <div className="pt-form-actions">
+          <button type="button" className="pt-acc-save" onClick={onPrint}>Print / Save as PDF</button>
+          <button type="button" className="pt-acc-save" onClick={onCopy}>{copied ? 'Copied' : 'Copy text'}</button>
+        </div>
+      </div>
+      <div className="pt-form-right">
+        <div className="pt-doc pt-loi" id="form-doc">
+          <div className="pt-loi-head">
+            {/* eslint-disable-next-line @next/next/no-img-element */}
+            <img src="/hanini-wordmark.png" alt="hanini" className="pt-loi-logo" />
+            <div className="pt-loi-addr">Hanini Group &nbsp;|&nbsp; 87 Halsey Street, Newark, New Jersey 07102</div>
+          </div>
+          <h3 className="pt-loi-h pt-loi-title">Mutual Non-Disclosure Agreement</h3>
+          {blocks.map((b, i) => <p key={i}>{b.text}</p>)}
+          <div className="pt-loi-sigs">
+            <div>
+              <strong>{blank(values.partyA).toUpperCase()}</strong>{'\n\n\n'}By: ______________________________{'\n'}Name: {blank(values.signerA)}{'\n'}Title: {blank(values.titleA)}{'\n'}Date: ____________________
+            </div>
+            <div>
+              <strong>{blank(values.partyB).toUpperCase()}</strong>{'\n\n\n'}By: ______________________________{'\n'}Name: {blank(values.signerB)}{'\n'}Title: {blank(values.titleB)}{'\n'}Date: ____________________
+            </div>
+          </div>
+          <div className="pt-loi-foot">Confidential. For the intended recipient only.</div>
+        </div>
+      </div>
+    </div>
+  );
+}
+
+/** Zoho CRM type-ahead: matches show as you type (after a short pause); pick one to fill the addressee fields. */
 function CrmFill({ onUse }: { onUse: (c: CrmContactRow) => void }) {
   const [text, setText] = useState('');
   const [q, setQ] = useState<string | null>(null);
   const [msg, setMsg] = useState('');
-  const s = useCrmContacts(q);
-  const search = () => {
+  const [open, setOpen] = useState(false);
+  useEffect(() => {
     const v = text.trim();
-    if (!RULES.crmq.test(v)) { setMsg('Type at least 2 letters (letters, numbers, spaces, . @ - only).'); return; }
-    setMsg('');
-    setQ(v);
-  };
+    if (!v) { setQ(null); return; }
+    if (!RULES.crmq.test(v)) { setQ(null); return; }
+    const t = setTimeout(() => setQ(v), 300);
+    return () => clearTimeout(t);
+  }, [text]);
+  const s = useCrmContacts(q);
+  const pick = (c: CrmContactRow) => { onUse(c); setOpen(false); setQ(null); setText(''); setMsg('Filled from ' + c.name + '.'); };
+  const typed = text.trim();
+  const tooShort = typed.length > 0 && !RULES.crmq.test(typed);
   return (
     <div className="pt-loi-crm">
-      <div className="pt-loi-crm-row">
-        <input value={text} placeholder="Find the contact in Zoho CRM (name, company or email)" onChange={(e) => setText(e.target.value)} onKeyDown={(e) => { if (e.key === 'Enter') search(); }} />
-        <button type="button" className="pt-acc-save" onClick={search}>Search CRM</button>
+      <span className="pt-loi-crm-label">Contact from Zoho CRM</span>
+      <div className="pt-crm-search">
+        <input
+          type="search"
+          value={text}
+          placeholder="Start typing a name, company or email"
+          autoComplete="off"
+          onChange={(e) => { setText(e.target.value); setOpen(true); setMsg(''); }}
+          onFocus={() => setOpen(true)}
+          onBlur={() => setTimeout(() => setOpen(false), 150)}
+          onKeyDown={(e) => {
+            if (e.key === 'Escape') setOpen(false);
+            if (e.key === 'Enter' && q && s.status === 'ok' && s.data.length) { e.preventDefault(); pick(s.data[0]); }
+          }}
+        />
+        {open && typed && (
+          <div className="pt-crm-drop">
+            {tooShort && <div className="pt-empty">Keep typing (2+ letters; letters, numbers, spaces, . @ - only).</div>}
+            {!tooShort && (q !== typed || s.status === 'loading') && <div className="pt-empty">Searching Zoho CRM…</div>}
+            {!tooShort && q === typed && s.status === 'error' && <div className="pt-empty">Zoho CRM search failed: {s.message || 'unknown error'}</div>}
+            {!tooShort && q === typed && s.status === 'ok' && (!s.data.length ? <div className="pt-empty">No Zoho CRM contacts match “{q}”.</div> : (
+              s.data.map((c) => (
+                <button key={c.id} type="button" className="pt-crm-opt" onMouseDown={(e) => e.preventDefault()} onClick={() => pick(c)}>
+                  <span className="pt-person-name">{c.name}</span>
+                  <span className="pt-meet-sum">{[c.title, c.company, c.email, [c.street, c.cityStateZip].filter(Boolean).join(', ')].filter(Boolean).join(' · ')}</span>
+                </button>
+              ))
+            ))}
+          </div>
+        )}
       </div>
       {msg && <div className="pt-empty">{msg}</div>}
-      {q && s.status === 'loading' && <div className="pt-empty">Searching Zoho CRM…</div>}
-      {q && s.status === 'error' && <div className="pt-empty">Zoho CRM search failed: {s.message || 'unknown error'}</div>}
-      {q && s.status === 'ok' && (!s.data.length ? <div className="pt-empty">No Zoho CRM contacts match “{q}”.</div> : (
-        <div className="pt-pick-list">
-          {s.data.map((c) => (
-            <div key={c.id} className="pt-pick-item">
-              <div>
-                <div className="pt-person-name">{c.name}</div>
-                <div className="pt-meet-sum">{[c.title, c.company, c.email, [c.street, c.cityStateZip].filter(Boolean).join(', ')].filter(Boolean).join(' · ')}</div>
-              </div>
-              <button type="button" className="pt-hidden-btn" onClick={() => { onUse(c); setQ(null); setText(''); setMsg('Filled from ' + c.name + '.'); }}>Use</button>
-            </div>
-          ))}
-        </div>
-      ))}
     </div>
   );
 }
@@ -238,7 +240,8 @@ function LoiForm({ kind, values, onChange, onPrint, onCopy, copied }: { kind: Lo
   const b = (k: string) => val(values, k) || '__________';
   const to = [val(values, 'contactName') && `${val(values, 'contactName')}${val(values, 'contactTitle') ? ', ' + val(values, 'contactTitle') : ''}`, b('company'), val(values, 'street'), val(values, 'cityStateZip'), val(values, 'email')].filter(Boolean);
   return (
-    <div className="pt-form-body">
+    <div className="pt-form-body pt-form-split">
+      <div className="pt-form-left">
       <CrmFill onUse={useContact} />
       <div className="pt-form-fields">
         {fields.map((f) => f.type === 'select' ? (
@@ -256,6 +259,8 @@ function LoiForm({ kind, values, onChange, onPrint, onCopy, copied }: { kind: Lo
         <button type="button" className="pt-acc-save" onClick={onPrint}>Print / Save as PDF</button>
         <button type="button" className="pt-acc-save" onClick={onCopy}>{copied ? 'Copied' : 'Copy text'}</button>
       </div>
+      </div>
+      <div className="pt-form-right">
       <div className="pt-doc pt-loi" id="form-doc">
         <div className="pt-loi-head">
           {/* eslint-disable-next-line @next/next/no-img-element */}
@@ -288,6 +293,7 @@ function LoiForm({ kind, values, onChange, onPrint, onCopy, copied }: { kind: Lo
           </div>
         </div>
         <div className="pt-loi-foot">Confidential. For the intended recipient only.</div>
+      </div>
       </div>
     </div>
   );
