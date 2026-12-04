@@ -385,7 +385,11 @@ body{margin:0;background:var(--color-bg);padding:24px}
 .pt-people-cat:hover{color:var(--color-fg);border-color:var(--color-fg-muted)}
 .pt-people-cat-on{color:var(--color-fg);border-color:var(--color-fg);box-shadow:inset 0 0 0 1px var(--color-fg)}
 .pt-portfolio-btns{display:flex;flex-wrap:wrap;gap:6px;margin-bottom:var(--cds-gap-md)}
-.pt-portfolio-btn span{color:var(--color-fg-muted);font-weight:400}
+.pt-portfolio-btns .pt-square{font-size:15px;font-weight:600}
+.pt-square-portfolio-hg{--sq:#2f6fbd}
+.pt-square-portfolio-ax{--sq:#a44a8f}
+.pt-square-portfolio-hr{--sq:#3d9970}
+.pt-square-portfolio-bs{--sq:#800020}
 .pt-topbar .pt-userbar{margin:0}
 .pt-welcome-time{flex:none;width:132px;font-size:var(--cds-font-size-caption);color:var(--color-fg-muted)}
 .pt-welcome-loc{font-size:var(--cds-font-size-caption);color:var(--color-fg-muted)}
