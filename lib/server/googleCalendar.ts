@@ -12,6 +12,19 @@ import { mapLimit } from './zoho';
 const CAL_API = 'https://www.googleapis.com/calendar/v3';
 const TZ = 'America/New_York';
 
+/** UTC offset of America/New_York at the given date, as ±HH:MM. The Calendar
+ * API rejects timeMin/timeMax without an offset (400 Bad Request), which left
+ * the welcome screen's schedule empty. */
+function nyOffset(at: Date): string {
+  const name =
+    new Intl.DateTimeFormat('en-US', { timeZone: TZ, timeZoneName: 'shortOffset' })
+      .formatToParts(at)
+      .find((p) => p.type === 'timeZoneName')?.value || 'GMT';
+  const m = name.match(/GMT([+-])(\d{1,2})(?::(\d{2}))?/);
+  if (!m) return '-05:00';
+  return `${m[1]}${m[2].padStart(2, '0')}:${m[3] || '00'}`;
+}
+
 /** Today as [midnight, next midnight) in the account timezone, for timeMin/timeMax. */
 function todayRange(): { min: string; max: string } {
   const fmt = new Intl.DateTimeFormat('en-CA', { timeZone: TZ, year: 'numeric', month: '2-digit', day: '2-digit' });
@@ -22,9 +35,12 @@ function todayRange(): { min: string; max: string } {
   const d = Number(get('day'));
   const pad = (n: number): string => String(n).padStart(2, '0');
   const next = new Date(Date.UTC(y, m - 1, d + 1));
+  // Noon UTC sits safely inside each New York date for the offset lookup.
   return {
-    min: `${y}-${pad(m)}-${pad(d)}T00:00:00`,
-    max: `${next.getUTCFullYear()}-${pad(next.getUTCMonth() + 1)}-${pad(next.getUTCDate())}T00:00:00`,
+    min: `${y}-${pad(m)}-${pad(d)}T00:00:00${nyOffset(new Date(Date.UTC(y, m - 1, d, 12)))}`,
+    max: `${next.getUTCFullYear()}-${pad(next.getUTCMonth() + 1)}-${pad(next.getUTCDate())}T00:00:00${nyOffset(
+      new Date(Date.UTC(y, m - 1, d + 1, 12)),
+    )}`,
   };
 }
 
