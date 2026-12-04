@@ -123,8 +123,8 @@ export const PORTFOLIO_BUTTONS: { key: string; label: string; values: string[] }
   { key: 'HG', label: 'HG', values: ['HG'] },
   { key: 'AX', label: 'AX', values: ['Axria'] },
   { key: 'HR', label: 'HR', values: ['Halray'] },
-  { key: 'BS', label: 'BS', values: ['Kirk', 'JK'] },
 ];
+// BS (Kirk + JK) has no button — those projects show under All (Dec 4, 2026).
 
 /** True when the row belongs to the selected portfolio button (null = all portfolios). */
 export function portfolioMatches(p: ProjectRow, portfolio: string | null): boolean {

@@ -61,6 +61,12 @@ export default function TierNav() {
       <div className="pt-tier-title">Portfolio</div>
       {projects.data.length > 0 && (
         <div className="pt-portfolio-btns" role="tablist" aria-label="Portfolio">
+          <button type="button" role="tab" aria-selected={portfolio === null}
+            className={'pt-square pt-square-portfolio-all' + (portfolio === null ? ' pt-square-on' : '')}
+            aria-label="All portfolios" title={`All · ${projects.data.filter((p) => p.status !== 'Completed' && p.status !== 'Cancelled').length} projects`}
+            onClick={() => setPortfolio(null)}>
+            All
+          </button>
           {PORTFOLIO_BUTTONS.map((b) => (
             <button key={b.key} type="button" role="tab" aria-selected={portfolio === b.key}
               className={'pt-square pt-square-portfolio-' + b.key.toLowerCase() + (portfolio === b.key ? ' pt-square-on' : '')}
