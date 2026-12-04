@@ -1,8 +1,14 @@
 'use client';
 
 import { useMemo, useState } from 'react';
+import { useCrmContacts } from '@/lib/hooks';
+import type { CrmContactRow } from '@/lib/types';
+import { RULES } from '@/lib/validate';
+import { LOI_SPECS, allFields, fmtDate as fmtLoiDate, initialValues, loiPlainText, val, type LoiKind, type LoiValues } from './loiTemplates';
 
-type DocKind = 'nda' | 'loi';
+type DocKind = 'nda' | 'loi' | LoiKind;
+const LOI_KINDS: LoiKind[] = ['psa', 'jv', 'lease', 'dev'];
+const isLoiKind = (d: DocKind | null): d is LoiKind => !!d && (LOI_KINDS as string[]).includes(d);
 
 type Block = { kind: 'title' | 'h' | 'p' | 'sig'; text: string };
 
@@ -71,12 +77,13 @@ function Field({ label, value, onChange, type = 'text', placeholder }: { label: 
   );
 }
 
-/** Forms — create NDA and LOI documents for a task. Fill in the fields, preview, print or copy. */
+/** Forms — NDA, a simple LOI, and the four Hanini master-template LOIs. Fill in the fields (contact from Zoho CRM), preview, print or copy. */
 export default function FormsView({ onBack }: { onBack: () => void }) {
   const [doc, setDoc] = useState<DocKind | null>(null);
   const [copied, setCopied] = useState(false);
   const [nda, setNda] = useState<NdaFields>({ partyA: '', partyB: '', project: '', purpose: '', effectiveDate: today(), termYears: '2', governingLaw: 'State of New Jersey' });
   const [loi, setLoi] = useState<LoiFields>({ date: today(), buyer: '', seller: '', propertyAddress: '', price: '', earnestMoney: '', dueDiligenceDays: '30', closingDate: '', expirationDate: '' });
+  const [lois, setLois] = useState<Record<LoiKind, LoiValues>>(() => ({ psa: initialValues('psa'), jv: initialValues('jv'), lease: initialValues('lease'), dev: initialValues('dev') }));
 
   const blocks: Block[] = useMemo(() => {
     if (doc === 'nda') return ndaDoc(nda);
@@ -84,7 +91,7 @@ export default function FormsView({ onBack }: { onBack: () => void }) {
     return [];
   }, [doc, nda, loi]);
 
-  const plainText = useMemo(() => blocks.map((b) => b.text).join('\n\n'), [blocks]);
+  const plainText = useMemo(() => (isLoiKind(doc) ? loiPlainText(doc, lois[doc]) : blocks.map((b) => b.text).join('\n\n')), [blocks, doc, lois]);
 
   const printDoc = () => window.print();
   const copyDoc = async () => {
@@ -109,6 +116,12 @@ export default function FormsView({ onBack }: { onBack: () => void }) {
           <span className="pt-form-card-title">LOI</span>
           <span className="pt-form-card-sub">Letter of intent to purchase</span>
         </button>
+        {LOI_KINDS.map((k) => (
+          <button key={k} type="button" className={'pt-form-card' + (doc === k ? ' pt-form-card-on' : '')} onClick={() => setDoc(k)}>
+            <span className="pt-form-card-title">{LOI_SPECS[k].card}</span>
+            <span className="pt-form-card-sub">{LOI_SPECS[k].cardSub}</span>
+          </button>
+        ))}
       </div>
       {doc === 'nda' && (
         <div className="pt-form-body">
@@ -156,6 +169,126 @@ export default function FormsView({ onBack }: { onBack: () => void }) {
           </div>
         </div>
       )}
+      {isLoiKind(doc) && (
+        <LoiForm
+          kind={doc}
+          values={lois[doc]}
+          onChange={(v) => setLois((all) => ({ ...all, [doc]: v }))}
+          onPrint={printDoc}
+          onCopy={copyDoc}
+          copied={copied}
+        />
+      )}
+    </div>
+  );
+}
+
+/** Zoho CRM search that fills the addressee fields of an LOI. */
+function CrmFill({ onUse }: { onUse: (c: CrmContactRow) => void }) {
+  const [text, setText] = useState('');
+  const [q, setQ] = useState<string | null>(null);
+  const [msg, setMsg] = useState('');
+  const s = useCrmContacts(q);
+  const search = () => {
+    const v = text.trim();
+    if (!RULES.crmq.test(v)) { setMsg('Type at least 2 letters (letters, numbers, spaces, . @ - only).'); return; }
+    setMsg('');
+    setQ(v);
+  };
+  return (
+    <div className="pt-loi-crm">
+      <div className="pt-loi-crm-row">
+        <input value={text} placeholder="Find the contact in Zoho CRM (name, company or email)" onChange={(e) => setText(e.target.value)} onKeyDown={(e) => { if (e.key === 'Enter') search(); }} />
+        <button type="button" className="pt-acc-save" onClick={search}>Search CRM</button>
+      </div>
+      {msg && <div className="pt-empty">{msg}</div>}
+      {q && s.status === 'loading' && <div className="pt-empty">Searching Zoho CRM…</div>}
+      {q && s.status === 'error' && <div className="pt-empty">Zoho CRM search failed: {s.message || 'unknown error'}</div>}
+      {q && s.status === 'ok' && (!s.data.length ? <div className="pt-empty">No Zoho CRM contacts match “{q}”.</div> : (
+        <div className="pt-pick-list">
+          {s.data.map((c) => (
+            <div key={c.id} className="pt-pick-item">
+              <div>
+                <div className="pt-person-name">{c.name}</div>
+                <div className="pt-meet-sum">{[c.title, c.company, c.email, [c.street, c.cityStateZip].filter(Boolean).join(', ')].filter(Boolean).join(' · ')}</div>
+              </div>
+              <button type="button" className="pt-hidden-btn" onClick={() => { onUse(c); setQ(null); setText(''); setMsg('Filled from ' + c.name + '.'); }}>Use</button>
+            </div>
+          ))}
+        </div>
+      ))}
+    </div>
+  );
+}
+
+/** One of the four master-template LOIs: fields, CRM fill, and the letter preview that prints. */
+function LoiForm({ kind, values, onChange, onPrint, onCopy, copied }: { kind: LoiKind; values: LoiValues; onChange: (v: LoiValues) => void; onPrint: () => void; onCopy: () => void; copied: boolean }) {
+  const spec = LOI_SPECS[kind];
+  const fields = allFields(kind);
+  const set = (k: string, v: string) => onChange({ ...values, [k]: v });
+  const useContact = (c: CrmContactRow) => onChange({
+    ...values,
+    contactName: c.name || values.contactName,
+    contactTitle: c.title || values.contactTitle,
+    company: c.company || values.company,
+    email: c.email || values.email,
+    street: c.street || values.street,
+    cityStateZip: c.cityStateZip || values.cityStateZip,
+  });
+  const b = (k: string) => val(values, k) || '__________';
+  const to = [val(values, 'contactName') && `${val(values, 'contactName')}${val(values, 'contactTitle') ? ', ' + val(values, 'contactTitle') : ''}`, b('company'), val(values, 'street'), val(values, 'cityStateZip'), val(values, 'email')].filter(Boolean);
+  return (
+    <div className="pt-form-body">
+      <CrmFill onUse={useContact} />
+      <div className="pt-form-fields">
+        {fields.map((f) => f.type === 'select' ? (
+          <label key={f.key} className="pt-form-field">
+            <span>{f.label}</span>
+            <select value={values[f.key] || ''} onChange={(e) => set(f.key, e.target.value)}>
+              {(f.options || []).map((o) => <option key={o} value={o}>{o}</option>)}
+            </select>
+          </label>
+        ) : (
+          <Field key={f.key} label={f.label + (f.crm ? ' (CRM)' : '')} type={f.type === 'date' ? 'date' : 'text'} value={values[f.key] || ''} placeholder={f.placeholder} onChange={(v) => set(f.key, v)} />
+        ))}
+      </div>
+      <div className="pt-form-actions">
+        <button type="button" className="pt-acc-save" onClick={onPrint}>Print / Save as PDF</button>
+        <button type="button" className="pt-acc-save" onClick={onCopy}>{copied ? 'Copied' : 'Copy text'}</button>
+      </div>
+      <div className="pt-doc pt-loi" id="form-doc">
+        <div className="pt-loi-head">
+          {/* eslint-disable-next-line @next/next/no-img-element */}
+          <img src="/hanini-wordmark.png" alt="hanini" className="pt-loi-logo" />
+          <div className="pt-loi-addr">Hanini Group &nbsp;|&nbsp; 87 Halsey Street, Newark, New Jersey 07102</div>
+        </div>
+        <p>{fmtLoiDate(val(values, 'date'))}</p>
+        <p><strong>VIA EMAIL</strong>{'\n'}{to.join('\n')}</p>
+        <p><strong>Re: {spec.re(values)}</strong></p>
+        <p>Dear {val(values, 'contactName') || '__________'}:</p>
+        <p>{spec.intro(values)}</p>
+        <h3 className="pt-loi-h">Proposed Terms</h3>
+        <table className="pt-loi-terms">
+          <tbody>
+            {spec.terms(values).map(([k, t], i) => (
+              <tr key={k}><th>{i + 1}. {k}</th><td>{t}</td></tr>
+            ))}
+          </tbody>
+        </table>
+        <p><strong>Non-Binding.</strong> {spec.nonBinding(values)}</p>
+        <p><strong>Expiration.</strong> This letter expires at 5:00 p.m. Eastern Time on {fmtLoiDate(val(values, 'expires'))} unless {spec.theirRole} signs and returns a copy before then.</p>
+        <p>We look forward to working with you.</p>
+        <p>Sincerely,</p>
+        <div className="pt-loi-sigs">
+          <div>
+            <strong>{spec.ourRole.toUpperCase()}</strong>{'\n'}{b('ourEntity')}{'\n\n\n'}By: ______________________________{'\n'}Name: {b('signerName')}{'\n'}Title: {b('signerTitle')}{'\n'}Date: ____________________
+          </div>
+          <div>
+            <strong>AGREED AND ACCEPTED: {spec.theirRole.toUpperCase()}</strong>{'\n'}{b('company')}{'\n\n\n'}By: ______________________________{'\n'}Name: {b('contactName')}{'\n'}Title: {b('contactTitle')}{'\n'}Date: ____________________
+          </div>
+        </div>
+        <div className="pt-loi-foot">Confidential. For the intended recipient only.</div>
+      </div>
     </div>
   );
 }

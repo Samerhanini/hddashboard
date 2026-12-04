@@ -205,6 +205,8 @@ export function parseCrmContacts(answer: Any): { rows: CrmContactRow[]; more: bo
     title: c.Title || '',
     email: c.Email || '',
     mobile: c.Mobile || c.Phone || '',
+    street: c.Mailing_Street || '',
+    cityStateZip: [[c.Mailing_City, c.Mailing_State].filter(Boolean).join(', '), c.Mailing_Zip].filter(Boolean).join(' '),
   }));
   return { rows, more: !!(root && root.info && root.info.more_records) };
 }
