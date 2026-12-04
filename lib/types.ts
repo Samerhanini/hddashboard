@@ -173,6 +173,9 @@ export interface CrmContactRow {
   title: string;
   email: string;
   mobile: string;
+  /** Mailing street, and city/state/ZIP on one line ("" when the CRM has none). */
+  street?: string;
+  cityStateZip?: string;
 }
 
 export interface AgendaNoteRow {

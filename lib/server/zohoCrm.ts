@@ -6,7 +6,7 @@ import { zohoApiDomain, zohoGet, zohoPost, zohoReady } from './zoho';
 
 // Zoho CRM contact search (datasets.json -> crmContacts). Same Zoho Self Client as Zoho Projects.
 const CRM_VERSION = process.env.ZOHO_CRM_API_VERSION || 'v8';
-const FIELDS = 'Full_Name,First_Name,Last_Name,Email,Phone,Mobile,Account_Name,Title';
+const FIELDS = 'Full_Name,First_Name,Last_Name,Email,Phone,Mobile,Account_Name,Title,Mailing_Street,Mailing_City,Mailing_State,Mailing_Zip';
 
 /** Contacts matching a name, company or email (20 max). `q` is already checked against the crmq rule. */
 export async function searchCrmContacts(q: string): Promise<ApiRows<CrmContactRow>> {

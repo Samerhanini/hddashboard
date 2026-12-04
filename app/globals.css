@@ -396,6 +396,27 @@ body{margin:0;background:var(--color-bg);padding:24px}
 .pt-doc-title{text-align:center;font-weight:var(--cds-font-weight-medium);letter-spacing:.04em}
 .pt-doc-sig{margin-top:24px}
 .pt-doc-h{font-weight:var(--cds-font-weight-medium);margin-top:20px}
+/* Hanini master-template LOIs: always print-like paper, in light and dark themes. */
+.pt-loi{background:#fff;color:#1F2A37;font-family:Helvetica,Arial,sans-serif;font-size:13px;line-height:1.5;padding:40px 48px}
+.pt-loi p{margin:0 0 10px}
+.pt-loi-head{border-bottom:2px solid #1F4D6F;padding-bottom:8px;margin-bottom:28px}
+.pt-loi-logo{display:block;height:34px;width:auto;margin-bottom:18px}
+.pt-loi-addr{font-size:11px;color:#5B6675}
+.pt-loi-h{font-family:Georgia,'Times New Roman',serif;color:#1F4D6F;font-size:17px;margin:16px 0 8px}
+.pt-loi-terms{width:100%;border-collapse:collapse;margin:0 0 16px;font-size:12px}
+.pt-loi-terms th,.pt-loi-terms td{border:1px solid #BFC5CC;padding:6px 9px;vertical-align:top;text-align:left}
+.pt-loi-terms th{width:28%;background:#F2F4F6;font-weight:700}
+.pt-loi-sigs{display:grid;grid-template-columns:1fr 1fr;gap:24px;white-space:pre-line;font-size:12px;margin-top:8px;break-inside:avoid}
+.pt-loi-foot{margin-top:28px;font-size:10px;color:#5B6675}
+.pt-loi-crm{display:flex;flex-direction:column;gap:6px}
+.pt-loi-crm-row{display:flex;gap:var(--cds-gap-sm);flex-wrap:wrap}
+.pt-loi-crm-row input{flex:1;min-width:240px;font:inherit;font-size:var(--cds-font-size-body);color:var(--color-fg);background:var(--color-panel);border:1px solid var(--color-border-line);border-radius:var(--cds-radius);padding:8px 10px}
+@media print{
+  .pt-loi{padding:0;font-size:11pt;max-width:none}
+  .pt-loi,.pt-loi *{-webkit-print-color-adjust:exact;print-color-adjust:exact}
+  .pt-loi-terms tr{break-inside:avoid}
+}
+
 .pt-side-label{display:none;font-size:11px;font-weight:var(--cds-font-weight-medium);letter-spacing:.08em;text-transform:uppercase;color:var(--color-fg-muted);margin:0 0 var(--cds-gap-xs)}
 .pt-sidebar .pt-side-label{display:block}
 .pt-sidebar .pt-tabs{flex-direction:column;align-items:stretch;flex-wrap:nowrap;border-bottom:none;margin-top:0}

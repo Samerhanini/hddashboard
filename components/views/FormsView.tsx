@@ -1,8 +1,14 @@
 'use client';
 
 import { useMemo, useState } from 'react';
+import { useCrmContacts } from '@/lib/hooks';
+import type { CrmContactRow } from '@/lib/types';
+import { RULES } from '@/lib/validate';
+import { LOI_SPECS, allFields, fmtDate as fmtLoiDate, initialValues, loiPlainText, val, type LoiKind, type LoiValues } from './loiTemplates';
 
-type DocKind = 'nda' | 'loi' | 'jv';
+type DocKind = 'nda' | 'loi' | LoiKind;
+const LOI_KINDS: LoiKind[] = ['psa', 'jv', 'lease', 'dev'];
+const isLoiKind = (d: DocKind | null): d is LoiKind => !!d && (LOI_KINDS as string[]).includes(d);
 
 type Block = { kind: 'title' | 'h' | 'p' | 'sig'; text: string };
 
@@ -19,7 +25,6 @@ function fmtDate(iso: string): string {
 
 type NdaFields = { partyA: string; partyB: string; project: string; purpose: string; effectiveDate: string; termYears: string; governingLaw: string };
 type LoiFields = { date: string; buyer: string; seller: string; propertyAddress: string; price: string; earnestMoney: string; dueDiligenceDays: string; closingDate: string; expirationDate: string };
-type JvFields = { date: string; partner: string; partnerShort: string; partnerContact: string; partnerAddress: string; haniniEntity: string; haniniAddress: string; propertyAddress: string; blockLots: string; partnerShare: string; shareTiming: string; buyIn: string; constructionCost: string; partnerIsGc: string; feeSplit: string; contingencies: string };
 
 function ndaDoc(f: NdaFields): Block[] {
   const term = blank(f.termYears);
@@ -63,44 +68,6 @@ function loiDoc(f: LoiFields): Block[] {
   ];
 }
 
-function jvDoc(f: JvFields): Block[] {
-  const p = blank(f.partnerShort || f.partner);
-  const blocks: Block[] = [
-    { kind: 'title', text: 'LETTER OF INTENT TO JOINT VENTURE' },
-    { kind: 'p', text: fmtDate(f.date) },
-    { kind: 'p', text: `${blank(f.partner)}${f.partnerContact.trim() ? `\nAttn: ${f.partnerContact.trim()}` : ''}\n${blank(f.partnerAddress)}` },
-    { kind: 'p', text: `Re: Letter of Intent to Joint Venture, ${blank(f.propertyAddress)}` },
-    { kind: 'p', text: `Dear ${f.partnerContact.trim() ? f.partnerContact.trim().split(',')[0] : blank(f.partner)}:` },
-    { kind: 'p', text: `This letter is an offer only for a joint venture and is not an agreement binding upon any principal members. The terms and conditions set forth within this letter are preliminary and are subject to change at the sole discretion of both ${blank(f.partner)} (“${p}”) and ${blank(f.haniniEntity)} or an affiliated company, collectively, the (“Partners”). The specific terms of this joint venture are for the development of the Property as defined herein (the “Joint Venture Purpose”). The specific terms of the transaction are as found below.` },
-    { kind: 'h', text: 'Proposed Terms' },
-    { kind: 'p', text: `1. Property. ${blank(f.propertyAddress)} (the “Property”)${f.blockLots.trim() ? `, otherwise known as ${f.blockLots.trim()}` : ''}.` },
-    { kind: 'p', text: `2. Partner 1. ${blank(f.partner)} | ${blank(f.partnerAddress)}` },
-    { kind: 'p', text: `3. Partner 2. ${blank(f.haniniEntity)} | ${blank(f.haniniAddress)}` },
-    { kind: 'p', text: `4. Joint Venture Entity. ${blank(f.haniniEntity)} (the “Entity”) holds or will hold the Property for the Joint Venture Purpose and for engaging in all activities and transactions which are necessary for the furtherance of the Joint Venture Purpose. The Entity shall not engage in any other activity except as set forth in this paragraph.` },
-    { kind: 'p', text: '5. Negotiations. The Partners agree to use good faith and their best efforts to conclude a Final Agreement. In the event that a Final Agreement is not signed for any reason, the Partners shall each have the right to terminate the negotiations without liability to the other party. Both Partners agree not to negotiate or enter into discussions with any other person or firm, or solicit or encourage, either directly or indirectly, or furnish information to any other person or firm, with respect to a similar business arrangement, until following any such termination.' },
-    { kind: 'p', text: '6. Partner Shares. The Partners shall each hold a percentage of the total ownership interests of the Entity.' },
-    { kind: 'p', text: `7. ${p} Shares. ${blank(f.partnerShare)}% ownership interest in the Entity${f.shareTiming.trim() ? `, issued ${f.shareTiming.trim()}` : ''}.` },
-    { kind: 'p', text: `8. ${p} Buy-In. ${f.buyIn.trim() ? (/^[\d,.]+$/.test(f.buyIn.trim()) ? `$${f.buyIn.trim()}` : f.buyIn.trim()) : '__________'}` },
-    { kind: 'p', text: '9. Fees. At certain milestones throughout the Joint Venture Purpose, the Project will incur certain fees payable to its vendors. The fees will be payable from the Entity in a distribution equal to the percentage of shares held. Fees will include all fees related to the project except as excluded herein.' },
-  ];
-  let n = 10;
-  if (f.constructionCost.trim()) blocks.push({ kind: 'p', text: `${n++}. Project Construction Costs. $${f.constructionCost.trim()}.` });
-  if (f.partnerIsGc === 'yes') {
-    blocks.push({ kind: 'p', text: `${n++}. Construction Contract. ${p} will be awarded the General Contractor agreement at the signing of the Partnership Agreement. This contract will be a Guaranteed Maximum Price (“GMP”) using the form contract of AIA A102-2017 as is standard practice for lending institutions.` });
-    blocks.push({ kind: 'p', text: `${n++}. Construction Profit Share. As part of the GMP, ${p} will charge the project a fee determined to be market value without special considerations or concessions to the project.${f.feeSplit.trim() ? ` The fee shall be split between the Partners as follows: ${f.feeSplit.trim()}.` : ''}` });
-  }
-  blocks.push(
-    { kind: 'p', text: `${n++}. Contingencies. ${blank(f.contingencies)}` },
-    { kind: 'p', text: `${n++}. Broker. ${blank(f.haniniEntity)} represents that it has not engaged the services of any broker or consultant in this transaction, and shall indemnify ${p} against any such other claim arising herewith in connection with the Joint Venture.` },
-    { kind: 'p', text: `${n++}. Confidentiality. The Partners each will not, and will cause their Representatives not to, disclose to any person or entity or make any public statement of the Joint Venture or of this Letter of Intent without the prior written consent of the other party, except any disclosure required by law, prior to signing of the Partnership Agreement. If a party is required by law to make such disclosure, such party shall notify the other party in advance and furnish to such other party the proposed disclosure.` },
-    { kind: 'p', text: 'The information in this letter is strictly confidential and must not be disclosed to any party other than the intended recipient without the express written consent of the Partners. This document has been prepared for the sole purpose of providing an offer for the proposed Joint Venture of the aforementioned property.' },
-    { kind: 'p', text: 'Agreed and Accepted:' },
-    { kind: 'sig', text: `${blank(f.haniniEntity)}\n\nSignature: _________________________\nName: _________________________\nTitle: _________________________\nDate: _________________________` },
-    { kind: 'sig', text: `${blank(f.partner)}\n\nSignature: _________________________\nName: _________________________\nTitle: _________________________\nDate: _________________________` },
-  );
-  return blocks;
-}
-
 function Field({ label, value, onChange, type = 'text', placeholder }: { label: string; value: string; onChange: (v: string) => void; type?: string; placeholder?: string }) {
   return (
     <label className="pt-form-field">
@@ -110,22 +77,21 @@ function Field({ label, value, onChange, type = 'text', placeholder }: { label: 
   );
 }
 
-/** Forms — create NDA, LOI and JV LOI documents for a task. Fill in the fields, preview, print or copy. */
+/** Forms — NDA, a simple LOI, and the four Hanini master-template LOIs. Fill in the fields (contact from Zoho CRM), preview, print or copy. */
 export default function FormsView({ onBack }: { onBack: () => void }) {
   const [doc, setDoc] = useState<DocKind | null>(null);
   const [copied, setCopied] = useState(false);
   const [nda, setNda] = useState<NdaFields>({ partyA: '', partyB: '', project: '', purpose: '', effectiveDate: today(), termYears: '2', governingLaw: 'State of New Jersey' });
   const [loi, setLoi] = useState<LoiFields>({ date: today(), buyer: '', seller: '', propertyAddress: '', price: '', earnestMoney: '', dueDiligenceDays: '30', closingDate: '', expirationDate: '' });
-  const [jv, setJv] = useState<JvFields>({ date: today(), partner: '', partnerShort: '', partnerContact: '', partnerAddress: '', haniniEntity: '', haniniAddress: '87 Halsey Street, Newark, NJ 07102', propertyAddress: '', blockLots: '', partnerShare: '', shareTiming: '', buyIn: '', constructionCost: '', partnerIsGc: 'yes', feeSplit: '', contingencies: 'None.' });
+  const [lois, setLois] = useState<Record<LoiKind, LoiValues>>(() => ({ psa: initialValues('psa'), jv: initialValues('jv'), lease: initialValues('lease'), dev: initialValues('dev') }));
 
   const blocks: Block[] = useMemo(() => {
     if (doc === 'nda') return ndaDoc(nda);
     if (doc === 'loi') return loiDoc(loi);
-    if (doc === 'jv') return jvDoc(jv);
     return [];
-  }, [doc, nda, loi, jv]);
+  }, [doc, nda, loi]);
 
-  const plainText = useMemo(() => blocks.map((b) => b.text).join('\n\n'), [blocks]);
+  const plainText = useMemo(() => (isLoiKind(doc) ? loiPlainText(doc, lois[doc]) : blocks.map((b) => b.text).join('\n\n')), [blocks, doc, lois]);
 
   const printDoc = () => window.print();
   const copyDoc = async () => {
@@ -150,10 +116,12 @@ export default function FormsView({ onBack }: { onBack: () => void }) {
           <span className="pt-form-card-title">LOI</span>
           <span className="pt-form-card-sub">Letter of intent to purchase</span>
         </button>
-        <button type="button" className={'pt-form-card' + (doc === 'jv' ? ' pt-form-card-on' : '')} onClick={() => setDoc('jv')}>
-          <span className="pt-form-card-title">JV LOI</span>
-          <span className="pt-form-card-sub">Letter of intent to joint venture</span>
-        </button>
+        {LOI_KINDS.map((k) => (
+          <button key={k} type="button" className={'pt-form-card' + (doc === k ? ' pt-form-card-on' : '')} onClick={() => setDoc(k)}>
+            <span className="pt-form-card-title">{LOI_SPECS[k].card}</span>
+            <span className="pt-form-card-sub">{LOI_SPECS[k].cardSub}</span>
+          </button>
+        ))}
       </div>
       {doc === 'nda' && (
         <div className="pt-form-body">
@@ -201,43 +169,126 @@ export default function FormsView({ onBack }: { onBack: () => void }) {
           </div>
         </div>
       )}
-      {doc === 'jv' && (
-        <div className="pt-form-body">
-          <div className="pt-form-fields">
-            <Field label="Date" type="date" value={jv.date} onChange={(v) => setJv({ ...jv, date: v })} />
-            <Field label="Partner (legal name)" value={jv.partner} onChange={(v) => setJv({ ...jv, partner: v })} placeholder="e.g. ABC Construction LLC" />
-            <Field label="Partner short name" value={jv.partnerShort} onChange={(v) => setJv({ ...jv, partnerShort: v })} placeholder="e.g. ABC" />
-            <Field label="Partner contact" value={jv.partnerContact} onChange={(v) => setJv({ ...jv, partnerContact: v })} placeholder="e.g. Jane Smith, Principal" />
-            <Field label="Partner address" value={jv.partnerAddress} onChange={(v) => setJv({ ...jv, partnerAddress: v })} placeholder="e.g. 100 Main St, Newark, NJ 07102" />
-            <Field label="Hanini entity" value={jv.haniniEntity} onChange={(v) => setJv({ ...jv, haniniEntity: v })} placeholder="e.g. 260 Washington St Urban Renewal LLC" />
-            <Field label="Hanini address" value={jv.haniniAddress} onChange={(v) => setJv({ ...jv, haniniAddress: v })} />
-            <Field label="Property address" value={jv.propertyAddress} onChange={(v) => setJv({ ...jv, propertyAddress: v })} placeholder="e.g. 260 Washington St, Newark, NJ 07102" />
-            <Field label="Block / lots" value={jv.blockLots} onChange={(v) => setJv({ ...jv, blockLots: v })} placeholder="e.g. Block 60, Lots 3, 4, 5, 6" />
-            <Field label="Partner ownership (%)" value={jv.partnerShare} onChange={(v) => setJv({ ...jv, partnerShare: v })} placeholder="e.g. 20" />
-            <Field label="Ownership issued when" value={jv.shareTiming} onChange={(v) => setJv({ ...jv, shareTiming: v })} placeholder="e.g. upon completion of the project" />
-            <Field label="Partner buy-in" value={jv.buyIn} onChange={(v) => setJv({ ...jv, buyIn: v })} placeholder="e.g. 2,000,000 or None" />
-            <Field label="Construction cost ($)" value={jv.constructionCost} onChange={(v) => setJv({ ...jv, constructionCost: v })} placeholder="optional, e.g. 25,500,000" />
-            <label className="pt-form-field">
-              <span>Partner is the GC (GMP)</span>
-              <select value={jv.partnerIsGc} onChange={(e) => setJv({ ...jv, partnerIsGc: e.target.value })}>
-                <option value="yes">Yes</option>
-                <option value="no">No</option>
-              </select>
-            </label>
-            <Field label="GC fee split (optional)" value={jv.feeSplit} onChange={(v) => setJv({ ...jv, feeSplit: v })} placeholder="e.g. Partner 80%, Hanini 20%" />
-            <Field label="Contingencies" value={jv.contingencies} onChange={(v) => setJv({ ...jv, contingencies: v })} />
-          </div>
-          <div className="pt-form-actions">
-            <button type="button" className="pt-acc-save" onClick={printDoc}>Print / Save as PDF</button>
-            <button type="button" className="pt-acc-save" onClick={copyDoc}>{copied ? 'Copied' : 'Copy text'}</button>
-          </div>
-          <div className="pt-doc" id="form-doc">
-            {blocks.map((b, i) => (
-              <p key={i} className={b.kind === 'title' ? 'pt-doc-title' : b.kind === 'sig' ? 'pt-doc-sig' : b.kind === 'h' ? 'pt-doc-h' : ''}>{b.text}</p>
+      {isLoiKind(doc) && (
+        <LoiForm
+          kind={doc}
+          values={lois[doc]}
+          onChange={(v) => setLois((all) => ({ ...all, [doc]: v }))}
+          onPrint={printDoc}
+          onCopy={copyDoc}
+          copied={copied}
+        />
+      )}
+    </div>
+  );
+}
+
+/** Zoho CRM search that fills the addressee fields of an LOI. */
+function CrmFill({ onUse }: { onUse: (c: CrmContactRow) => void }) {
+  const [text, setText] = useState('');
+  const [q, setQ] = useState<string | null>(null);
+  const [msg, setMsg] = useState('');
+  const s = useCrmContacts(q);
+  const search = () => {
+    const v = text.trim();
+    if (!RULES.crmq.test(v)) { setMsg('Type at least 2 letters (letters, numbers, spaces, . @ - only).'); return; }
+    setMsg('');
+    setQ(v);
+  };
+  return (
+    <div className="pt-loi-crm">
+      <div className="pt-loi-crm-row">
+        <input value={text} placeholder="Find the contact in Zoho CRM (name, company or email)" onChange={(e) => setText(e.target.value)} onKeyDown={(e) => { if (e.key === 'Enter') search(); }} />
+        <button type="button" className="pt-acc-save" onClick={search}>Search CRM</button>
+      </div>
+      {msg && <div className="pt-empty">{msg}</div>}
+      {q && s.status === 'loading' && <div className="pt-empty">Searching Zoho CRM…</div>}
+      {q && s.status === 'error' && <div className="pt-empty">Zoho CRM search failed: {s.message || 'unknown error'}</div>}
+      {q && s.status === 'ok' && (!s.data.length ? <div className="pt-empty">No Zoho CRM contacts match “{q}”.</div> : (
+        <div className="pt-pick-list">
+          {s.data.map((c) => (
+            <div key={c.id} className="pt-pick-item">
+              <div>
+                <div className="pt-person-name">{c.name}</div>
+                <div className="pt-meet-sum">{[c.title, c.company, c.email, [c.street, c.cityStateZip].filter(Boolean).join(', ')].filter(Boolean).join(' · ')}</div>
+              </div>
+              <button type="button" className="pt-hidden-btn" onClick={() => { onUse(c); setQ(null); setText(''); setMsg('Filled from ' + c.name + '.'); }}>Use</button>
+            </div>
+          ))}
+        </div>
+      ))}
+    </div>
+  );
+}
+
+/** One of the four master-template LOIs: fields, CRM fill, and the letter preview that prints. */
+function LoiForm({ kind, values, onChange, onPrint, onCopy, copied }: { kind: LoiKind; values: LoiValues; onChange: (v: LoiValues) => void; onPrint: () => void; onCopy: () => void; copied: boolean }) {
+  const spec = LOI_SPECS[kind];
+  const fields = allFields(kind);
+  const set = (k: string, v: string) => onChange({ ...values, [k]: v });
+  const useContact = (c: CrmContactRow) => onChange({
+    ...values,
+    contactName: c.name || values.contactName,
+    contactTitle: c.title || values.contactTitle,
+    company: c.company || values.company,
+    email: c.email || values.email,
+    street: c.street || values.street,
+    cityStateZip: c.cityStateZip || values.cityStateZip,
+  });
+  const b = (k: string) => val(values, k) || '__________';
+  const to = [val(values, 'contactName') && `${val(values, 'contactName')}${val(values, 'contactTitle') ? ', ' + val(values, 'contactTitle') : ''}`, b('company'), val(values, 'street'), val(values, 'cityStateZip'), val(values, 'email')].filter(Boolean);
+  return (
+    <div className="pt-form-body">
+      <CrmFill onUse={useContact} />
+      <div className="pt-form-fields">
+        {fields.map((f) => f.type === 'select' ? (
+          <label key={f.key} className="pt-form-field">
+            <span>{f.label}</span>
+            <select value={values[f.key] || ''} onChange={(e) => set(f.key, e.target.value)}>
+              {(f.options || []).map((o) => <option key={o} value={o}>{o}</option>)}
+            </select>
+          </label>
+        ) : (
+          <Field key={f.key} label={f.label + (f.crm ? ' (CRM)' : '')} type={f.type === 'date' ? 'date' : 'text'} value={values[f.key] || ''} placeholder={f.placeholder} onChange={(v) => set(f.key, v)} />
+        ))}
+      </div>
+      <div className="pt-form-actions">
+        <button type="button" className="pt-acc-save" onClick={onPrint}>Print / Save as PDF</button>
+        <button type="button" className="pt-acc-save" onClick={onCopy}>{copied ? 'Copied' : 'Copy text'}</button>
+      </div>
+      <div className="pt-doc pt-loi" id="form-doc">
+        <div className="pt-loi-head">
+          {/* eslint-disable-next-line @next/next/no-img-element */}
+          <img src="/hanini-wordmark.png" alt="hanini" className="pt-loi-logo" />
+          <div className="pt-loi-addr">Hanini Group &nbsp;|&nbsp; 87 Halsey Street, Newark, New Jersey 07102</div>
+        </div>
+        <p>{fmtLoiDate(val(values, 'date'))}</p>
+        <p><strong>VIA EMAIL</strong>{'\n'}{to.join('\n')}</p>
+        <p><strong>Re: {spec.re(values)}</strong></p>
+        <p>Dear {val(values, 'contactName') || '__________'}:</p>
+        <p>{spec.intro(values)}</p>
+        <h3 className="pt-loi-h">Proposed Terms</h3>
+        <table className="pt-loi-terms">
+          <tbody>
+            {spec.terms(values).map(([k, t], i) => (
+              <tr key={k}><th>{i + 1}. {k}</th><td>{t}</td></tr>
             ))}
+          </tbody>
+        </table>
+        <p><strong>Non-Binding.</strong> {spec.nonBinding(values)}</p>
+        <p><strong>Expiration.</strong> This letter expires at 5:00 p.m. Eastern Time on {fmtLoiDate(val(values, 'expires'))} unless {spec.theirRole} signs and returns a copy before then.</p>
+        <p>We look forward to working with you.</p>
+        <p>Sincerely,</p>
+        <div className="pt-loi-sigs">
+          <div>
+            <strong>{spec.ourRole.toUpperCase()}</strong>{'\n'}{b('ourEntity')}{'\n\n\n'}By: ______________________________{'\n'}Name: {b('signerName')}{'\n'}Title: {b('signerTitle')}{'\n'}Date: ____________________
+          </div>
+          <div>
+            <strong>AGREED AND ACCEPTED: {spec.theirRole.toUpperCase()}</strong>{'\n'}{b('company')}{'\n\n\n'}By: ______________________________{'\n'}Name: {b('contactName')}{'\n'}Title: {b('contactTitle')}{'\n'}Date: ____________________
           </div>
         </div>
-      )}
+        <div className="pt-loi-foot">Confidential. For the intended recipient only.</div>
+      </div>
     </div>
   );
 }
