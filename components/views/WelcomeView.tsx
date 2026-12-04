@@ -4,7 +4,7 @@ import { useMemo } from 'react';
 import { useMyTasks } from '@/lib/hooks';
 import type { MyTaskRow } from '@/lib/types';
 
-// Welcome screen (the home button): "Welcome to Hanini Base" and the signed-in
+// Welcome screen (the home button): "Welcome to Hanini Hub" and the signed-in
 // user's open Zoho tasks across all their projects, one card per project.
 // Clicking a task (or a card title) opens that project.
 
@@ -79,7 +79,7 @@ export default function WelcomeView({
 
   return (
     <div className="pt-welcome">
-      <h1 className="pt-welcome-title">Welcome to Hanini Base</h1>
+      <h1 className="pt-welcome-title">Welcome to Hanini Hub</h1>
       <p className="pt-welcome-sub">
         {greeting}, {firstName} &middot; {dateLine}
       </p>
