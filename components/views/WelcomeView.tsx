@@ -1,12 +1,12 @@
 'use client';
 
 import { useMemo } from 'react';
-import { useMyTasks, useTodaySchedule } from '@/lib/hooks';
+import { useMyTasks } from '@/lib/hooks';
 import type { MyTaskRow } from '@/lib/types';
 
-// Welcome screen (the home button): "Welcome to Hanini Base", the signed-in
-// user's open Zoho tasks across all their projects, and today's schedule from
-// their own Google Calendar. Clicking a task opens that project.
+// Welcome screen (the home button): "Welcome to Hanini Base" and the signed-in
+// user's open Zoho tasks across all their projects, one card per project.
+// Clicking a task (or a card title) opens that project.
 
 const TZ = 'America/New_York';
 
@@ -46,7 +46,6 @@ export default function WelcomeView({
   onOpenProject: (projectId: string) => void;
 }) {
   const tasks = useMyTasks();
-  const schedule = useTodaySchedule();
 
   const today = nyDate(new Date());
   const hour = Number(
@@ -97,75 +96,59 @@ export default function WelcomeView({
           <div className="pt-tile-value">{tasks.status === 'ok' ? dueToday : '—'}</div>
           <div className="pt-tile-label">due today</div>
         </div>
-        <div className="pt-card">
-          <div className="pt-tile-value">{schedule.status === 'ok' ? schedule.data.length : '—'}</div>
-          <div className="pt-tile-label">events on your calendar today</div>
-        </div>
       </div>
-      <div className="pt-welcome-grid">
-        <section>
-          <h2 className="pt-h2">Your tasks</h2>
-          {tasks.status === 'loading' && <p className="pt-empty">Loading your tasks…</p>}
-          {tasks.status === 'error' && <p className="pt-empty">Couldn&rsquo;t load your tasks.</p>}
-          {tasks.status === 'ok' && tasks.data.length === 0 && (
-            <p className="pt-empty">
-              {tasks.source === 'sample'
-                ? 'Zoho isn’t connected, so there are no live tasks to show.'
-                : 'No open tasks assigned to you.'}
-            </p>
-          )}
+      <section>
+        <h2 className="pt-h2">Your tasks</h2>
+        {tasks.status === 'loading' && <p className="pt-empty">Loading your tasks…</p>}
+        {tasks.status === 'error' && <p className="pt-empty">Couldn&rsquo;t load your tasks.</p>}
+        {tasks.status === 'ok' && tasks.data.length === 0 && (
+          <p className="pt-empty">
+            {tasks.source === 'sample'
+              ? 'Zoho isn’t connected, so there are no live tasks to show.'
+              : 'No open tasks assigned to you.'}
+          </p>
+        )}
+        <div className="pt-task-cards">
           {groups.map((g) => (
-            <div key={g.project_id}>
-              <div className="pt-welcome-group">
-                {g.project_name} <span>&middot; {g.tasks.length}</span>
-              </div>
-              {g.tasks.map((t) => (
+            <article key={g.project_id} className="pt-task-card">
+              <div className="pt-task-card-head">
                 <button
-                  key={t.id}
                   type="button"
-                  className="pt-welcome-row pt-welcome-link"
-                  onClick={() => onOpenProject(t.project_id)}
+                  className="pt-task-card-title"
+                  onClick={() => onOpenProject(g.project_id)}
                   title={`Open ${g.project_name}`}
                 >
-                  <span className="pt-task-dot" style={{ background: dotColor(t.status) }} title={t.status} />
-                  <span className="pt-welcome-name">{t.task}</span>
-                  <span
-                    className={
-                      'pt-welcome-due' + (t.due && nyDate(t.due) === today ? ' pt-welcome-due-today' : '')
-                    }
-                  >
-                    {t.status === 'In Progress' && !t.due ? 'In progress' : fmtDue(t.due, today)}
-                  </span>
+                  {g.project_name}
                 </button>
-              ))}
-            </div>
+                <span className="pt-task-card-count" title={`${g.tasks.length} open tasks`}>
+                  {g.tasks.length}
+                </span>
+              </div>
+              <div className="pt-task-card-list">
+                {g.tasks.map((t) => (
+                  <button
+                    key={t.id}
+                    type="button"
+                    className="pt-welcome-row pt-welcome-link"
+                    onClick={() => onOpenProject(t.project_id)}
+                    title={`Open ${g.project_name}`}
+                  >
+                    <span className="pt-task-dot" style={{ background: dotColor(t.status) }} title={t.status} />
+                    <span className="pt-welcome-name">{t.task}</span>
+                    <span
+                      className={
+                        'pt-welcome-due' + (t.due && nyDate(t.due) === today ? ' pt-welcome-due-today' : '')
+                      }
+                    >
+                      {t.status === 'In Progress' && !t.due ? 'In progress' : fmtDue(t.due, today)}
+                    </span>
+                  </button>
+                ))}
+              </div>
+            </article>
           ))}
-        </section>
-        <section>
-          <h2 className="pt-h2">Today&rsquo;s schedule</h2>
-          {schedule.status === 'loading' && <p className="pt-empty">Loading today&rsquo;s schedule…</p>}
-          {schedule.status === 'error' && <p className="pt-empty">Couldn&rsquo;t load your calendar.</p>}
-          {schedule.status === 'ok' && schedule.source === 'unavailable' && (
-            <p className="pt-empty">
-              Your calendar isn&rsquo;t connected yet — sign out and sign back in once to connect it.
-            </p>
-          )}
-          {schedule.status === 'ok' && schedule.source !== 'unavailable' && schedule.data.length === 0 && (
-            <p className="pt-empty">Nothing on your calendar today.</p>
-          )}
-          {schedule.data.map((e) => (
-            <div key={e.id} className="pt-welcome-row">
-              <span className="pt-welcome-time">
-                {e.allDay ? 'All day' : `${fmtTime(e.start)} – ${fmtTime(e.end)}`}
-              </span>
-              <span className="pt-welcome-name">
-                {e.summary}
-                {e.location ? <span className="pt-welcome-loc"> · {e.location}</span> : null}
-              </span>
-            </div>
-          ))}
-        </section>
-      </div>
+        </div>
+      </section>
     </div>
   );
 }
