@@ -155,6 +155,58 @@ export function firstProject(projects: ProjectRow[], dept: Dept, hidden: Set<str
   return list.length ? list[0].id : null;
 }
 
+/** Access tiers (Dec 4, 2026): Tier 1 sections. A section covers one or more
+ *  Zoho departments; Development and Design each include their Opportunities
+ *  department. Property Management has no Zoho department — its projects are
+ *  the AppFolio properties page. */
+export type SectionKey = 'development' | 'design' | 'construction' | 'pm' | 'ventures' | 'operations';
+export const TIER1_SECTIONS: { key: SectionKey; label: string; depts: Dept[]; color: string }[] = [
+  { key: 'development', label: 'Development', depts: ['HD', 'HDO'], color: 'var(--dept-hd)' },
+  { key: 'design', label: 'Design', depts: ['BS', 'BSO'], color: 'var(--dept-bs)' },
+  { key: 'construction', label: 'Construction', depts: ['UC'], color: 'var(--dept-uc)' },
+  { key: 'pm', label: 'Property Management', depts: [], color: '#800020' },
+  { key: 'ventures', label: 'Ventures', depts: ['HC'], color: 'var(--dept-hd)' },
+  { key: 'operations', label: 'Operations', depts: ['OP'], color: 'var(--dept-op)' },
+];
+
+/** The Tier 1 section a Zoho department belongs to. */
+export function sectionForDept(d: Dept): SectionKey {
+  if (d === 'BS' || d === 'BSO') return 'design';
+  if (d === 'UC') return 'construction';
+  if (d === 'HC') return 'ventures';
+  if (d === 'OP') return 'operations';
+  return 'development';
+}
+
+/** The primary department of a family: Opportunities fold into their parent (HDO → HD, BSO → BS). */
+export function primaryDept(d: Dept): Dept {
+  if (d === 'HDO') return 'HD';
+  if (d === 'BSO') return 'BS';
+  return d;
+}
+
+/** Departments shown together under one Tier 1 section. */
+export function deptFamily(dept: Dept): Dept[] {
+  if (dept === 'HD') return ['HD', 'HDO'];
+  if (dept === 'BS') return ['BS', 'BSO'];
+  return [dept];
+}
+
+/** deptProjects over a department family (HD includes HDO, BS includes BSO). */
+export function deptFamilyProjects(projects: ProjectRow[], dept: Dept, hidden: Set<string>, which: Which = 'visible'): ProjectRow[] {
+  const fam = deptFamily(dept);
+  return projects
+    .filter((p) => fam.some((d) => rowInDept(p, d)) && p.status !== 'Completed' && p.status !== 'Cancelled' && (which === 'all' ? true : which === 'hidden' ? hidden.has(p.id) : !hidden.has(p.id)))
+    .sort((a, b) => a.name.localeCompare(b.name, undefined, { numeric: true, sensitivity: 'base' }));
+}
+
+/** First visible project of a department family, or the first one at all if every project is hidden. */
+export function firstFamilyProject(projects: ProjectRow[], dept: Dept, hidden: Set<string>): string | null {
+  const vis = deptFamilyProjects(projects, dept, hidden, 'visible');
+  const list = vis.length ? vis : deptFamilyProjects(projects, dept, hidden, 'all');
+  return list.length ? list[0].id : null;
+}
+
 /** Access rules (Settings page): whether a project is visible to a user with this rule.
  * No rule means everything is visible (fail open). A rule lists departments (all their
  * projects are visible) plus extra projects by name or Zoho ID; "All" in either list

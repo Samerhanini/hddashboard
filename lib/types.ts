@@ -33,6 +33,11 @@ export const HDFM_URL = 'https://docs.google.com/spreadsheets/d/1EwP49TOyXo1Ic5O
 export type View = 'overview' | 'agenda' | 'schedule' | 'finance' | 'proforma' | 'resources' | 'meetings';
 export const VIEWS: View[] = ['overview', 'agenda', 'schedule', 'finance', 'proforma', 'resources', 'meetings'];
 
+/** Pages behind the sidebar navigation: Home (welcome), Properties (AppFolio),
+ *  Projects (the project dashboard), Documents (form documents), Settings
+ *  (access, admin only), People (CRM contacts). Home is the landing page. */
+export type Page = 'home' | 'properties' | 'main' | 'documents' | 'settings' | 'people';
+
 export interface ProjectRow {
   id: string;
   name: string;
