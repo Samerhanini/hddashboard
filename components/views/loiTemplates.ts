@@ -58,11 +58,11 @@ const common = (theirRole: string, ourRole: string): FieldDef[] => [
   { key: 'expires', label: 'Offer expires', type: 'date', initial: inDays(14) },
   { key: 'contactName', label: `${theirRole} contact name`, placeholder: 'Pick from CRM or type', crm: true },
   { key: 'contactTitle', label: `${theirRole} contact title`, placeholder: 'e.g. Managing Member', crm: true },
-  { key: 'company', label: `${theirRole} (legal name)`, placeholder: 'e.g. ABC Holdings LLC', crm: true },
+  { key: 'company', label: `${theirRole} legal name`, placeholder: 'e.g. ABC Holdings LLC', crm: true },
   { key: 'street', label: `${theirRole} street address`, crm: true },
   { key: 'cityStateZip', label: `${theirRole} city, state ZIP`, placeholder: 'e.g. Newark, NJ 07102', crm: true },
   { key: 'email', label: `${theirRole} email`, crm: true },
-  { key: 'ourEntity', label: `${ourRole} (Hanini entity)`, placeholder: 'e.g. 744 Broad Urban Renewal LLC' },
+  { key: 'ourEntity', label: 'Hanini entity', placeholder: 'e.g. 744 Broad Urban Renewal LLC' },
   { key: 'signerName', label: 'Hanini signer', initial: 'Samer Hanini' },
   { key: 'signerTitle', label: 'Hanini signer title', initial: 'Managing Member' },
   { key: 'property', label: 'Property address', placeholder: 'e.g. 744 Broad Street, Newark, New Jersey' },
@@ -246,6 +246,31 @@ export const LOI_SPECS: Record<LoiKind, LoiSpec> = {
     ],
   },
 };
+
+/** The three input groups on the Forms page, in order. */
+export type FormSection = 'people' | 'financials' | 'terms';
+export const FORM_SECTIONS: { id: FormSection; title: string }[] = [
+  { id: 'people', title: 'People' },
+  { id: 'financials', title: 'Financials' },
+  { id: 'terms', title: 'Terms' },
+];
+const PEOPLE_KEYS = new Set(['contactName', 'contactTitle', 'company', 'street', 'cityStateZip', 'email', 'ourEntity', 'signerName', 'signerTitle', 'guarantor']);
+const FINANCIAL_KEYS = new Set([
+  'price', 'deposit1', 'deposit2', 'escrowAgent', 'financing',
+  'capital', 'ourPct', 'theirPct', 'constructionCost', 'distributions', 'fees', 'feeSplit',
+  'rentPsf', 'escalation', 'netType', 'freeMonths', 'tiPsf', 'securityMonths',
+  'totalCost', 'equityPct', 'investorPct', 'developerPct', 'predev', 'devFee', 'returns',
+]);
+export const sectionOf = (key: string): FormSection => (PEOPLE_KEYS.has(key) ? 'people' : FINANCIAL_KEYS.has(key) ? 'financials' : 'terms');
+
+/** A form's fields grouped by section; Terms opens with the property and the letter dates. */
+export function fieldsBySection(kind: LoiKind): Record<FormSection, FieldDef[]> {
+  const out: Record<FormSection, FieldDef[]> = { people: [], financials: [], terms: [] };
+  for (const f of allFields(kind)) out[sectionOf(f.key)].push(f);
+  const first = ['property', 'date', 'expires'];
+  out.terms.sort((a, z) => (first.includes(a.key) ? first.indexOf(a.key) : 99) - (first.includes(z.key) ? first.indexOf(z.key) : 99));
+  return out;
+}
 
 export function allFields(kind: LoiKind): FieldDef[] {
   const s = LOI_SPECS[kind];

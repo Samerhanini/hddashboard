@@ -445,6 +445,21 @@ button.pt-welcome-link:hover .pt-welcome-name{text-decoration:underline}
 .pt-form-left .pt-form-fields{grid-template-columns:repeat(auto-fill,minmax(180px,1fr))}
 .pt-form-right{position:sticky;top:12px;max-height:calc(100vh - 24px);overflow:auto;min-width:0}
 .pt-form-right .pt-doc{max-width:820px}
+.pt-form-split{grid-template-columns:minmax(320px,500px) minmax(0,1fr)}
+/* Forms page input groups: People, Financials, Terms (Dec 4, 2026). */
+.pt-fsec{background:var(--color-panel);border:1px solid var(--color-border-line);border-radius:var(--cds-radius);padding:16px 18px 18px;display:flex;flex-direction:column;gap:14px}
+.pt-fsec-h{margin:0;display:flex;align-items:center;gap:10px;font-size:15px;font-weight:600;color:var(--color-fg);letter-spacing:.01em}
+.pt-fsec-n{flex:none;width:24px;height:24px;border-radius:50%;background:#1F4D6F;color:#fff;font-size:12px;font-weight:600;display:inline-flex;align-items:center;justify-content:center}
+.pt-fsec .pt-form-fields{display:flex;flex-wrap:wrap;gap:12px 14px}
+.pt-fsec .pt-form-fields>.pt-form-field{flex:1 1 calc(50% - 7px);min-width:0}
+.pt-fsec .pt-form-fields>.pt-form-field-wide{flex-basis:100%}
+.pt-fsec .pt-form-field{gap:6px;font-size:13px;font-weight:500;color:var(--color-fg)}
+.pt-fsec .pt-form-field input,.pt-fsec .pt-form-field select,.pt-fsec .pt-form-field textarea,.pt-fsec .pt-crm-search input{font:inherit;font-size:14px;font-weight:400;line-height:1.4;color:var(--color-fg);background:var(--color-bg);border:1px solid var(--color-border-line);border-radius:var(--cds-radius);padding:9px 11px;width:100%;box-sizing:border-box}
+.pt-fsec .pt-form-field textarea{resize:vertical;min-height:64px}
+.pt-fsec .pt-form-field input:focus,.pt-fsec .pt-form-field select:focus,.pt-fsec .pt-form-field textarea:focus,.pt-fsec .pt-crm-search input:focus{outline:none;border-color:#1F4D6F;box-shadow:0 0 0 2px rgba(31,77,111,.18)}
+.pt-crm-tag{margin-left:6px;font-style:normal;font-size:10px;font-weight:600;letter-spacing:.04em;color:#1F4D6F;background:rgba(31,77,111,.1);border-radius:4px;padding:1px 5px;vertical-align:1px}
+@media screen{:root[data-theme="dark"] .pt-crm-tag{color:#9fc3e0;background:rgba(159,195,224,.14)}}
+@media (max-width:520px){.pt-fsec .pt-form-fields>.pt-form-field{flex-basis:100%}}
 @media (max-width:1000px){.pt-form-split{grid-template-columns:1fr}.pt-form-right{position:static;max-height:none;overflow:visible}}
 .pt-loi-crm-row{display:flex;gap:var(--cds-gap-sm);flex-wrap:wrap}
 .pt-loi-crm-row input{flex:1;min-width:240px;font:inherit;font-size:var(--cds-font-size-body);color:var(--color-fg);background:var(--color-panel);border:1px solid var(--color-border-line);border-radius:var(--cds-radius);padding:8px 10px}

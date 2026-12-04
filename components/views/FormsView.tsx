@@ -1,10 +1,10 @@
 'use client';
 
-import { useEffect, useMemo, useState } from 'react';
+import { useEffect, useMemo, useState, type ReactNode } from 'react';
 import { useCrmContacts } from '@/lib/hooks';
 import type { CrmContactRow } from '@/lib/types';
 import { RULES } from '@/lib/validate';
-import { LOI_SPECS, allFields, fmtDate as fmtLoiDate, initialValues, loiPlainText, val, type LoiKind, type LoiValues } from './loiTemplates';
+import { FORM_SECTIONS, LOI_SPECS, fieldsBySection, fmtDate as fmtLoiDate, initialValues, loiPlainText, val, type LoiKind, type LoiValues } from './loiTemplates';
 
 type DocKind = 'nda' | LoiKind;
 const LOI_KINDS: LoiKind[] = ['psa', 'jv', 'lease', 'dev'];
@@ -42,12 +42,24 @@ function ndaDoc(f: NdaFields): Block[] {
   ];
 }
 
-function Field({ label, value, onChange, type = 'text', placeholder }: { label: string; value: string; onChange: (v: string) => void; type?: string; placeholder?: string }) {
+function Field({ label, value, onChange, type = 'text', placeholder, long, wide, crm }: { label: string; value: string; onChange: (v: string) => void; type?: string; placeholder?: string; long?: boolean; wide?: boolean; crm?: boolean }) {
   return (
-    <label className="pt-form-field">
-      <span>{label}</span>
-      <input type={type} value={value} placeholder={placeholder} onChange={(e) => onChange(e.target.value)} />
+    <label className={'pt-form-field' + (long || wide ? ' pt-form-field-wide' : '')}>
+      <span>{label}{crm && <em className="pt-crm-tag">CRM</em>}</span>
+      {long
+        ? <textarea rows={3} value={value} placeholder={placeholder} onChange={(e) => onChange(e.target.value)} />
+        : <input type={type} value={value} placeholder={placeholder} onChange={(e) => onChange(e.target.value)} />}
     </label>
+  );
+}
+
+/** One numbered input group (People, Financials, Terms) in the left column. */
+function FormGroup({ n, title, children }: { n: number; title: string; children: ReactNode }) {
+  return (
+    <section className="pt-fsec">
+      <h4 className="pt-fsec-h"><span className="pt-fsec-n">{n}</span>{title}</h4>
+      {children}
+    </section>
   );
 }
 
@@ -125,20 +137,26 @@ function NdaForm({ values, onChange, blocks, onPrint, onCopy, copied }: { values
   return (
     <div className="pt-form-body pt-form-split">
       <div className="pt-form-left">
-        <CrmFill onUse={useContact} />
-        <div className="pt-form-fields">
-          <Field label="Effective date" type="date" value={values.effectiveDate} onChange={set('effectiveDate')} />
-          <Field label="Term (years)" type="number" value={values.termYears} onChange={set('termYears')} />
-          <Field label="Other party (CRM)" value={values.partyB} onChange={set('partyB')} placeholder="e.g. Acme Capital LLC" />
-          <Field label="Other party signer (CRM)" value={values.signerB} onChange={set('signerB')} />
-          <Field label="Other party signer title (CRM)" value={values.titleB} onChange={set('titleB')} />
-          <Field label="Hanini entity" value={values.partyA} onChange={set('partyA')} />
-          <Field label="Hanini signer" value={values.signerA} onChange={set('signerA')} />
-          <Field label="Hanini signer title" value={values.titleA} onChange={set('titleA')} />
-          <Field label="Property / project" value={values.project} onChange={set('project')} placeholder="e.g. 744 Broad Street, Newark" />
-          <Field label="Purpose" value={values.purpose} onChange={set('purpose')} placeholder="e.g. evaluating a potential investment" />
-          <Field label="Governing law" value={values.governingLaw} onChange={set('governingLaw')} />
-        </div>
+        <FormGroup n={1} title="People">
+          <CrmFill onUse={useContact} />
+          <div className="pt-form-fields">
+            <Field label="Other party" crm value={values.partyB} onChange={set('partyB')} placeholder="e.g. Acme Capital LLC" wide />
+            <Field label="Their signer" crm value={values.signerB} onChange={set('signerB')} />
+            <Field label="Their signer's title" crm value={values.titleB} onChange={set('titleB')} />
+            <Field label="Hanini entity" value={values.partyA} onChange={set('partyA')} wide />
+            <Field label="Hanini signer" value={values.signerA} onChange={set('signerA')} />
+            <Field label="Hanini signer's title" value={values.titleA} onChange={set('titleA')} />
+          </div>
+        </FormGroup>
+        <FormGroup n={2} title="Terms">
+          <div className="pt-form-fields">
+            <Field label="Property / project" value={values.project} onChange={set('project')} placeholder="e.g. 744 Broad Street, Newark" wide />
+            <Field label="Purpose" value={values.purpose} onChange={set('purpose')} placeholder="e.g. evaluating a potential investment" wide />
+            <Field label="Effective date" type="date" value={values.effectiveDate} onChange={set('effectiveDate')} />
+            <Field label="Term (years)" type="number" value={values.termYears} onChange={set('termYears')} />
+            <Field label="Governing law" value={values.governingLaw} onChange={set('governingLaw')} wide />
+          </div>
+        </FormGroup>
         <div className="pt-form-actions">
           <button type="button" className="pt-acc-save" onClick={onPrint}>Print / Save as PDF</button>
           <button type="button" className="pt-acc-save" onClick={onCopy}>{copied ? 'Copied' : 'Copy text'}</button>
@@ -226,7 +244,7 @@ function CrmFill({ onUse }: { onUse: (c: CrmContactRow) => void }) {
 /** One of the four master-template LOIs: fields, CRM fill, and the letter preview that prints. */
 function LoiForm({ kind, values, onChange, onPrint, onCopy, copied }: { kind: LoiKind; values: LoiValues; onChange: (v: LoiValues) => void; onPrint: () => void; onCopy: () => void; copied: boolean }) {
   const spec = LOI_SPECS[kind];
-  const fields = allFields(kind);
+  const groups = fieldsBySection(kind);
   const set = (k: string, v: string) => onChange({ ...values, [k]: v });
   const useContact = (c: CrmContactRow) => onChange({
     ...values,
@@ -242,19 +260,33 @@ function LoiForm({ kind, values, onChange, onPrint, onCopy, copied }: { kind: Lo
   return (
     <div className="pt-form-body pt-form-split">
       <div className="pt-form-left">
-      <CrmFill onUse={useContact} />
-      <div className="pt-form-fields">
-        {fields.map((f) => f.type === 'select' ? (
-          <label key={f.key} className="pt-form-field">
-            <span>{f.label}</span>
-            <select value={values[f.key] || ''} onChange={(e) => set(f.key, e.target.value)}>
-              {(f.options || []).map((o) => <option key={o} value={o}>{o}</option>)}
-            </select>
-          </label>
-        ) : (
-          <Field key={f.key} label={f.label + (f.crm ? ' (CRM)' : '')} type={f.type === 'date' ? 'date' : 'text'} value={values[f.key] || ''} placeholder={f.placeholder} onChange={(v) => set(f.key, v)} />
-        ))}
-      </div>
+      {FORM_SECTIONS.map((sec, i) => (
+        <FormGroup key={sec.id} n={i + 1} title={sec.title}>
+          {sec.id === 'people' && <CrmFill onUse={useContact} />}
+          <div className="pt-form-fields">
+            {groups[sec.id].map((f) => f.type === 'select' ? (
+              <label key={f.key} className="pt-form-field">
+                <span>{f.label}</span>
+                <select value={values[f.key] || ''} onChange={(e) => set(f.key, e.target.value)}>
+                  {(f.options || []).map((o) => <option key={o} value={o}>{o}</option>)}
+                </select>
+              </label>
+            ) : (
+              <Field
+                key={f.key}
+                label={f.label}
+                crm={f.crm}
+                type={f.type === 'date' ? 'date' : 'text'}
+                value={values[f.key] || ''}
+                placeholder={f.placeholder}
+                long={(f.initial || '').length > 40}
+                wide={(f.placeholder || '').length > 32 || f.key === 'company' || f.key === 'ourEntity' || f.key === 'property'}
+                onChange={(v) => set(f.key, v)}
+              />
+            ))}
+          </div>
+        </FormGroup>
+      ))}
       <div className="pt-form-actions">
         <button type="button" className="pt-acc-save" onClick={onPrint}>Print / Save as PDF</button>
         <button type="button" className="pt-acc-save" onClick={onCopy}>{copied ? 'Copied' : 'Copy text'}</button>
