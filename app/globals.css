@@ -396,7 +396,9 @@ body{margin:0;background:var(--color-bg);padding:24px}
 .pt-square-portfolio-ax{--sq:#a44a8f}
 .pt-square-portfolio-hr{--sq:#3d9970}
 .pt-square-portfolio-bs{--sq:#800020}
-.pt-topbar .pt-userbar{margin:0}
+.pt-topbar .pt-userbar{margin:0;align-items:stretch}
+.pt-topbar .pt-userbar form{display:flex}
+.pt-topbar .pt-userbar .pt-hidden-btn{display:flex;align-items:center}
 button.pt-welcome-link{background:none;border:none;padding:7px 0;font:inherit;color:inherit;cursor:pointer}
 button.pt-welcome-link:hover .pt-welcome-name{text-decoration:underline}
 .pt-subpage{display:flex;flex-direction:column;gap:var(--cds-gap-md)}
