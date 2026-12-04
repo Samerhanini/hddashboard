@@ -4,7 +4,7 @@ import { useMemo } from 'react';
 import { useMyTasks, useTodaySchedule } from '@/lib/hooks';
 import type { MyTaskRow } from '@/lib/types';
 
-// Welcome screen (the home button): "Welcome to Hanini Group", the signed-in
+// Welcome screen (the home button): "Welcome to Hanini Base", the signed-in
 // user's open Zoho tasks across all their projects, and today's schedule from
 // their own Google Calendar. Clicking a task opens that project.
 
@@ -80,7 +80,7 @@ export default function WelcomeView({
 
   return (
     <div className="pt-welcome">
-      <h1 className="pt-welcome-title">Welcome to Hanini Group</h1>
+      <h1 className="pt-welcome-title">Welcome to Hanini Base</h1>
       <p className="pt-welcome-sub">
         {greeting}, {firstName} &middot; {dateLine}
       </p>
