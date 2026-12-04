@@ -161,14 +161,14 @@ export function firstProject(projects: ProjectRow[], dept: Dept, hidden: Set<str
  *  screen and Asset is the AppFolio properties page — neither has a Zoho
  *  department. */
 export type SectionKey = 'home' | 'dev' | 'design' | 'build' | 'venture' | 'opps' | 'asset';
-export const TIER1_SECTIONS: { key: SectionKey; label: string; depts: Dept[]; color: string }[] = [
-  { key: 'home', label: 'Home', depts: [], color: '#2f6fbd' },
-  { key: 'dev', label: 'Dev', depts: ['HD', 'HDO'], color: 'var(--dept-hd)' },
-  { key: 'design', label: 'Design', depts: ['BS', 'BSO'], color: 'var(--dept-bs)' },
-  { key: 'build', label: 'Build', depts: ['UC'], color: 'var(--dept-uc)' },
-  { key: 'venture', label: 'Venture', depts: ['HC'], color: 'var(--dept-hd)' },
-  { key: 'opps', label: 'Opps', depts: ['OP'], color: 'var(--dept-op)' },
-  { key: 'asset', label: 'Asset', depts: [], color: '#800020' },
+export const TIER1_SECTIONS: { key: SectionKey; label: string; desc: string; depts: Dept[]; color: string }[] = [
+  { key: 'home', label: 'Home', desc: 'Home — your tasks and welcome screen', depts: [], color: '#2f6fbd' },
+  { key: 'dev', label: 'Dev', desc: 'Development — HD projects and Opportunities', depts: ['HD', 'HDO'], color: 'var(--dept-hd)' },
+  { key: 'design', label: 'Design', desc: 'Design — BS projects and Opportunities', depts: ['BS', 'BSO'], color: 'var(--dept-bs)' },
+  { key: 'build', label: 'Build', desc: 'Construction — UC projects', depts: ['UC'], color: 'var(--dept-uc)' },
+  { key: 'asset', label: 'Asset', desc: 'Properties — AppFolio properties', depts: [], color: '#800020' },
+  { key: 'venture', label: 'Venture', desc: 'Ventures — Al Haffar and other ventures', depts: ['HC'], color: 'var(--dept-hd)' },
+  { key: 'opps', label: 'Opps', desc: 'Operations — J26 projects', depts: ['OP'], color: 'var(--dept-op)' },
 ];
 
 /** The Tier 1 section a Zoho department belongs to. */
