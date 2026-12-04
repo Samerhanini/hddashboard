@@ -19,6 +19,8 @@ export interface DatasetState<T> {
   tiers?: string[];
   /** Proforma only: which project the HDFM model is currently set to. */
   proforma?: ApiRows<T>['proforma'];
+  /** People only: how many CRM contacts have no People department section. */
+  unsectioned?: number;
   /** True while a background re-fetch runs (the previous data stays on screen). */
   validating?: boolean;
   refresh: () => void;
@@ -57,5 +59,5 @@ export function useDataset<T>(url: string | null, opts: DatasetOptions = {}): Da
   const errText = error ? (error instanceof Error ? error.message : String(error)) : undefined;
   if (error && !(opts.keepPreviousData && data)) return { status: 'error', data: [], message: errText, refresh };
   if (!data) return { status: 'loading', data: [], refresh };
-  return { status: 'ok', message: errText, data: data.rows, truncated: data.truncated, source: data.source, asOf: data.asOf, exact: data.exact, available: data.available, tiers: data.tiers, proforma: data.proforma, validating: isValidating, refresh };
+  return { status: 'ok', message: errText, data: data.rows, truncated: data.truncated, source: data.source, asOf: data.asOf, exact: data.exact, available: data.available, tiers: data.tiers, proforma: data.proforma, unsectioned: data.unsectioned, validating: isValidating, refresh };
 }

@@ -1,4 +1,5 @@
-import type { ApiRows, CrmContactRow } from '../types';
+import type { ApiRows, CrmContactRow, PeopleSection } from '../types';
+import { PEOPLE_SECTIONS } from '../types';
 import { sampleCrmContacts } from '../fixtures/people';
 import { cached } from './cache';
 import { parseCrmContacts } from './parse/zoho';
@@ -7,6 +8,39 @@ import { zohoApiDomain, zohoGet, zohoPost, zohoReady } from './zoho';
 // Zoho CRM contact search (datasets.json -> crmContacts). Same Zoho Self Client as Zoho Projects.
 const CRM_VERSION = process.env.ZOHO_CRM_API_VERSION || 'v8';
 const FIELDS = 'Full_Name,First_Name,Last_Name,Email,Phone,Mobile,Account_Name,Title,Mailing_Street,Mailing_City,Mailing_State,Mailing_Zip';
+// List fields: everything the People page needs, plus the two grouping fields
+// ("Department new" is the multi-select actually populated in the CRM;
+// "Category" is the 21-value picklist).
+const LIST_FIELDS = `${FIELDS},Department_new,Category`;
+
+/**
+ * "Department new" values (lowercased) that put a contact in each People
+ * department. Grounded in Samer's Nov 16, 2026 contacts review, which
+ * resolved the CRM's codes the same way (UC -> Construction, HD -> Development,
+ * BS -> Design; SK is Skye Property Management). A contact with several values
+ * takes the first matching section in PEOPLE_SECTIONS order.
+ */
+const SECTION_VALUES: Record<PeopleSection, string[]> = {
+  Development: ['development', 'hd'],
+  Design: ['design', 'bs'],
+  Construction: ['construction', 'uc'],
+  'Property Management': ['property management', 'sk'],
+};
+/** "Department new" values that are not one of the four People departments. */
+const EXCLUDED_VALUES = new Set(['hg team', 'ls', 'sa']);
+
+/** Which People department a contact's "Department new" value puts it in, or null. */
+export function sectionForDept(deptNew: string): PeopleSection | null {
+  const values = deptNew
+    .split(';')
+    .map((s) => s.trim().toLowerCase())
+    .filter(Boolean);
+  if (values.some((v) => EXCLUDED_VALUES.has(v))) return null;
+  for (const section of PEOPLE_SECTIONS) {
+    if (values.some((v) => SECTION_VALUES[section].includes(v))) return section;
+  }
+  return null;
+}
 
 /** Contacts matching a name, company or email (20 max). `q` is already checked against the crmq rule. */
 export async function searchCrmContacts(q: string): Promise<ApiRows<CrmContactRow>> {
@@ -33,4 +67,37 @@ export async function createCrmContact(firstName: string, lastName: string): Pro
     throw new Error(`Zoho could not create the contact${rec?.message ? ': ' + rec.message : ''}.`);
   }
   return { id: String(rec.details.id), name: [firstName, lastName].filter(Boolean).join(' ') };
+}
+
+/**
+ * Every CRM contact in one of the four People departments, live from Zoho
+ * (paged through all records, 200 at a time). Contacts with no section —
+ * personal contacts, LS, HG Team, To Sort — are counted in `unsectioned` and
+ * never returned, so personals can never appear on the People page.
+ */
+export async function listCrmContacts(): Promise<ApiRows<CrmContactRow> & { unsectioned: number }> {
+  if (!zohoReady()) return { rows: [], unsectioned: 0, source: 'sample' as const };
+  return cached('zohocrm:all', async () => {
+    const rows: CrmContactRow[] = [];
+    let unsectioned = 0;
+    let page = 1;
+    for (;;) {
+      const ans = await zohoGet(`${await zohoApiDomain()}/crm/${CRM_VERSION}/Contacts`, {
+        fields: LIST_FIELDS,
+        per_page: 200,
+        page,
+      });
+      const { rows: batch, more } = parseCrmContacts(ans);
+      for (const c of batch) {
+        const section = sectionForDept(c.deptNew || '');
+        if (section) rows.push({ ...c, section });
+        else unsectioned += 1;
+      }
+      if (!more) break;
+      page += 1;
+      if (page > 50) break; // safety cap: 10,000 records
+    }
+    rows.sort((a, b) => a.name.localeCompare(b.name));
+    return { rows, unsectioned, source: 'live' as const };
+  });
 }
