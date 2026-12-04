@@ -10,7 +10,6 @@ export default async function Page() {
   return (
     <Dashboard userEmail={session.user.email} userName={session.user.name || ''} userbar={(
       <div className="pt-userbar">
-        <span>{session.user.email}</span>
         <form action={async () => { 'use server'; await signOut({ redirectTo: '/signin' }); }}>
           <button type="submit" className="pt-hidden-btn">Sign out</button>
         </form>
