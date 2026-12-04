@@ -2,7 +2,7 @@
 
 import type {
   AgendaNoteRow, AppfolioLoanRow, AppfolioSpendRow, CrmContactRow, HoursRow, ManualTaskNote, MeetingRow,
-  PhaseRow, ProformaSection, ProjectRateRow, QbArRow, QbSalesRow, RosterRow, TaskRow,
+  MyTaskRow, PhaseRow, ProformaSection, ProjectRateRow, QbArRow, QbSalesRow, RosterRow, TaskRow, TodayEvent,
 } from './types';
 import { useDataset } from './useDataset';
 import { RULES } from './validate';
@@ -47,3 +47,9 @@ export const useProforma = (on = true) =>
 /** crmContacts: Zoho CRM contact search for the Overview contact picker. */
 export const useCrmContacts = (q: string | null) =>
   useDataset<CrmContactRow>(q && RULES.crmq.test(q) ? `/api/crm/contacts?q=${encodeURIComponent(q)}` : null);
+
+/** myTasks: the signed-in user's open Zoho tasks across all their projects (welcome screen). */
+export const useMyTasks = (on = true) => useDataset<MyTaskRow>(on ? '/api/my-tasks' : null);
+
+/** todaySchedule: the signed-in user's calendar events for today (welcome screen). */
+export const useTodaySchedule = (on = true) => useDataset<TodayEvent>(on ? '/api/calendar/today' : null);

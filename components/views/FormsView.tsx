@@ -77,7 +77,7 @@ function Field({ label, value, onChange, type = 'text', placeholder }: { label: 
   );
 }
 
-/** Forms — NDA, a simple LOI, and the four Hanini master-template LOIs. Fill in the fields (contact from Zoho CRM), preview, print or copy. */
+/** Documents — NDA, a simple LOI, and the four Hanini master-template LOIs. Fill in the fields (contact from Zoho CRM), preview, print or copy. */
 export default function FormsView({ onBack }: { onBack: () => void }) {
   const [doc, setDoc] = useState<DocKind | null>(null);
   const [copied, setCopied] = useState(false);
@@ -105,7 +105,7 @@ export default function FormsView({ onBack }: { onBack: () => void }) {
   return (
     <div className="pt-subpage">
       <button type="button" className="pt-back" onClick={onBack}>← Dashboard</button>
-      <h2 className="pt-subpage-title">Forms</h2>
+      <h2 className="pt-subpage-title">Documents</h2>
       <p className="pt-subpage-note">Pick a document, fill in the details, and print it or copy the text. These are starting templates — have counsel review them before use.</p>
       <div className="pt-form-cards">
         <button type="button" className={'pt-form-card' + (doc === 'nda' ? ' pt-form-card-on' : '')} onClick={() => setDoc('nda')}>
