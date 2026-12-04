@@ -1,6 +1,6 @@
 'use client';
 
-import { useMemo, useState } from 'react';
+import { useEffect, useMemo, useState } from 'react';
 import { useCrmContacts } from '@/lib/hooks';
 import type { CrmContactRow } from '@/lib/types';
 import { RULES } from '@/lib/validate';
@@ -124,7 +124,8 @@ export default function FormsView({ onBack }: { onBack: () => void }) {
         ))}
       </div>
       {doc === 'nda' && (
-        <div className="pt-form-body">
+        <div className="pt-form-body pt-form-split">
+          <div className="pt-form-left">
           <div className="pt-form-fields">
             <Field label="First party" value={nda.partyA} onChange={(v) => setNda({ ...nda, partyA: v })} placeholder="e.g. Hanini Group" />
             <Field label="Second party" value={nda.partyB} onChange={(v) => setNda({ ...nda, partyB: v })} placeholder="e.g. Acme Capital" />
@@ -138,15 +139,19 @@ export default function FormsView({ onBack }: { onBack: () => void }) {
             <button type="button" className="pt-acc-save" onClick={printDoc}>Print / Save as PDF</button>
             <button type="button" className="pt-acc-save" onClick={copyDoc}>{copied ? 'Copied' : 'Copy text'}</button>
           </div>
+          </div>
+          <div className="pt-form-right">
           <div className="pt-doc" id="form-doc">
             {blocks.map((b, i) => (
               <p key={i} className={b.kind === 'title' ? 'pt-doc-title' : b.kind === 'sig' ? 'pt-doc-sig' : ''}>{b.text}</p>
             ))}
           </div>
+          </div>
         </div>
       )}
       {doc === 'loi' && (
-        <div className="pt-form-body">
+        <div className="pt-form-body pt-form-split">
+          <div className="pt-form-left">
           <div className="pt-form-fields">
             <Field label="Date" type="date" value={loi.date} onChange={(v) => setLoi({ ...loi, date: v })} />
             <Field label="Buyer" value={loi.buyer} onChange={(v) => setLoi({ ...loi, buyer: v })} placeholder="e.g. Hanini Group" />
@@ -162,10 +167,13 @@ export default function FormsView({ onBack }: { onBack: () => void }) {
             <button type="button" className="pt-acc-save" onClick={printDoc}>Print / Save as PDF</button>
             <button type="button" className="pt-acc-save" onClick={copyDoc}>{copied ? 'Copied' : 'Copy text'}</button>
           </div>
+          </div>
+          <div className="pt-form-right">
           <div className="pt-doc" id="form-doc">
             {blocks.map((b, i) => (
               <p key={i} className={b.kind === 'title' ? 'pt-doc-title' : b.kind === 'sig' ? 'pt-doc-sig' : ''}>{b.text}</p>
             ))}
+          </div>
           </div>
         </div>
       )}
@@ -183,40 +191,57 @@ export default function FormsView({ onBack }: { onBack: () => void }) {
   );
 }
 
-/** Zoho CRM search that fills the addressee fields of an LOI. */
+/** Zoho CRM type-ahead: matches show as you type (after a short pause); pick one to fill the addressee fields. */
 function CrmFill({ onUse }: { onUse: (c: CrmContactRow) => void }) {
   const [text, setText] = useState('');
   const [q, setQ] = useState<string | null>(null);
   const [msg, setMsg] = useState('');
-  const s = useCrmContacts(q);
-  const search = () => {
+  const [open, setOpen] = useState(false);
+  useEffect(() => {
     const v = text.trim();
-    if (!RULES.crmq.test(v)) { setMsg('Type at least 2 letters (letters, numbers, spaces, . @ - only).'); return; }
-    setMsg('');
-    setQ(v);
-  };
+    if (!v) { setQ(null); return; }
+    if (!RULES.crmq.test(v)) { setQ(null); return; }
+    const t = setTimeout(() => setQ(v), 300);
+    return () => clearTimeout(t);
+  }, [text]);
+  const s = useCrmContacts(q);
+  const pick = (c: CrmContactRow) => { onUse(c); setOpen(false); setQ(null); setText(''); setMsg('Filled from ' + c.name + '.'); };
+  const typed = text.trim();
+  const tooShort = typed.length > 0 && !RULES.crmq.test(typed);
   return (
     <div className="pt-loi-crm">
-      <div className="pt-loi-crm-row">
-        <input value={text} placeholder="Find the contact in Zoho CRM (name, company or email)" onChange={(e) => setText(e.target.value)} onKeyDown={(e) => { if (e.key === 'Enter') search(); }} />
-        <button type="button" className="pt-acc-save" onClick={search}>Search CRM</button>
+      <span className="pt-loi-crm-label">Contact from Zoho CRM</span>
+      <div className="pt-crm-search">
+        <input
+          type="search"
+          value={text}
+          placeholder="Start typing a name, company or email"
+          autoComplete="off"
+          onChange={(e) => { setText(e.target.value); setOpen(true); setMsg(''); }}
+          onFocus={() => setOpen(true)}
+          onBlur={() => setTimeout(() => setOpen(false), 150)}
+          onKeyDown={(e) => {
+            if (e.key === 'Escape') setOpen(false);
+            if (e.key === 'Enter' && q && s.status === 'ok' && s.data.length) { e.preventDefault(); pick(s.data[0]); }
+          }}
+        />
+        {open && typed && (
+          <div className="pt-crm-drop">
+            {tooShort && <div className="pt-empty">Keep typing (2+ letters; letters, numbers, spaces, . @ - only).</div>}
+            {!tooShort && (q !== typed || s.status === 'loading') && <div className="pt-empty">Searching Zoho CRM…</div>}
+            {!tooShort && q === typed && s.status === 'error' && <div className="pt-empty">Zoho CRM search failed: {s.message || 'unknown error'}</div>}
+            {!tooShort && q === typed && s.status === 'ok' && (!s.data.length ? <div className="pt-empty">No Zoho CRM contacts match “{q}”.</div> : (
+              s.data.map((c) => (
+                <button key={c.id} type="button" className="pt-crm-opt" onMouseDown={(e) => e.preventDefault()} onClick={() => pick(c)}>
+                  <span className="pt-person-name">{c.name}</span>
+                  <span className="pt-meet-sum">{[c.title, c.company, c.email, [c.street, c.cityStateZip].filter(Boolean).join(', ')].filter(Boolean).join(' · ')}</span>
+                </button>
+              ))
+            ))}
+          </div>
+        )}
       </div>
       {msg && <div className="pt-empty">{msg}</div>}
-      {q && s.status === 'loading' && <div className="pt-empty">Searching Zoho CRM…</div>}
-      {q && s.status === 'error' && <div className="pt-empty">Zoho CRM search failed: {s.message || 'unknown error'}</div>}
-      {q && s.status === 'ok' && (!s.data.length ? <div className="pt-empty">No Zoho CRM contacts match “{q}”.</div> : (
-        <div className="pt-pick-list">
-          {s.data.map((c) => (
-            <div key={c.id} className="pt-pick-item">
-              <div>
-                <div className="pt-person-name">{c.name}</div>
-                <div className="pt-meet-sum">{[c.title, c.company, c.email, [c.street, c.cityStateZip].filter(Boolean).join(', ')].filter(Boolean).join(' · ')}</div>
-              </div>
-              <button type="button" className="pt-hidden-btn" onClick={() => { onUse(c); setQ(null); setText(''); setMsg('Filled from ' + c.name + '.'); }}>Use</button>
-            </div>
-          ))}
-        </div>
-      ))}
     </div>
   );
 }
@@ -238,7 +263,8 @@ function LoiForm({ kind, values, onChange, onPrint, onCopy, copied }: { kind: Lo
   const b = (k: string) => val(values, k) || '__________';
   const to = [val(values, 'contactName') && `${val(values, 'contactName')}${val(values, 'contactTitle') ? ', ' + val(values, 'contactTitle') : ''}`, b('company'), val(values, 'street'), val(values, 'cityStateZip'), val(values, 'email')].filter(Boolean);
   return (
-    <div className="pt-form-body">
+    <div className="pt-form-body pt-form-split">
+      <div className="pt-form-left">
       <CrmFill onUse={useContact} />
       <div className="pt-form-fields">
         {fields.map((f) => f.type === 'select' ? (
@@ -256,6 +282,8 @@ function LoiForm({ kind, values, onChange, onPrint, onCopy, copied }: { kind: Lo
         <button type="button" className="pt-acc-save" onClick={onPrint}>Print / Save as PDF</button>
         <button type="button" className="pt-acc-save" onClick={onCopy}>{copied ? 'Copied' : 'Copy text'}</button>
       </div>
+      </div>
+      <div className="pt-form-right">
       <div className="pt-doc pt-loi" id="form-doc">
         <div className="pt-loi-head">
           {/* eslint-disable-next-line @next/next/no-img-element */}
@@ -288,6 +316,7 @@ function LoiForm({ kind, values, onChange, onPrint, onCopy, copied }: { kind: Lo
           </div>
         </div>
         <div className="pt-loi-foot">Confidential. For the intended recipient only.</div>
+      </div>
       </div>
     </div>
   );
