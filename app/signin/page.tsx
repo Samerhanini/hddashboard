@@ -2,7 +2,7 @@ import type { Metadata } from 'next';
 import { redirect } from 'next/navigation';
 import { ALLOWED_DOMAIN, auth, authConfigured, signIn } from '@/auth';
 
-export const metadata: Metadata = { title: 'Sign in · Projects & Tasks' };
+export const metadata: Metadata = { title: 'Sign in · Hanini Base' };
 
 /** Only same-site paths are allowed as the place to return to after signing in. */
 function safeReturn(v: string | string[] | undefined): string {
@@ -24,7 +24,7 @@ export default async function SignInPage({ searchParams }: { searchParams: Promi
   return (
     <main className="pt-signin">
       <div className="pt-card pt-signin-card">
-        <h1 className="pt-signin-title">Projects &amp; Tasks</h1>
+        <h1 className="pt-signin-title">Hanini Base</h1>
         <p className="pt-sub">HD - Active · HD - Opportunities · UC - Active · BS - Active · BS - Opportunities · Hanini Consulting · OP</p>
         {!authConfigured ? (
           <p className="pt-notice">Sign-in isn’t set up yet. The site stays locked until the Google sign-in settings are added.</p>
