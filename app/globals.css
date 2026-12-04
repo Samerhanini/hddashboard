@@ -400,6 +400,8 @@ body{margin:0;background:var(--color-bg);padding:24px}
  * buttons, four per row. The tiers stack in one .pt-tiers column with a
  * tight 6px gap (the sidebar's own 24px gap used to sit between every row). */
 .pt-tiers{display:flex;flex-direction:column;gap:6px}
+/* Tier titles: small elegant caps — 10px, wide tracking, muted. */
+.pt-tier-title{font-size:10px;font-weight:500;letter-spacing:.14em;text-transform:uppercase;color:var(--color-fg-muted);margin:0}
 .pt-tier-btns{display:flex;flex-wrap:wrap;gap:6px}
 .pt-tier-sep{border-top:3px solid var(--color-border-line)}
 .pt-square-tier-home{--sq:#2f6fbd}
