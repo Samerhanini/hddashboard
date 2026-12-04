@@ -156,39 +156,41 @@ export function firstProject(projects: ProjectRow[], dept: Dept, hidden: Set<str
 }
 
 /** Access tiers (Dec 4, 2026): Tier 1 sections. A section covers one or more
- *  Zoho departments; Development and Design each include their Opportunities
- *  department. Property Management has no Zoho department — its projects are
- *  the AppFolio properties page. */
-export type SectionKey = 'development' | 'design' | 'construction' | 'pm' | 'ventures' | 'operations';
+ *  Zoho departments; Opps is the two Opportunities departments together.
+ *  Home is the welcome screen and Asset is the AppFolio properties page —
+ *  neither has a Zoho department. Operations (OP) has no button: it is only
+ *  reachable from a task card or a #OP link, so it stays a valid section key
+ *  with no button. */
+export type SectionKey = 'home' | 'dev' | 'design' | 'build' | 'venture' | 'opps' | 'asset' | 'operations';
 export const TIER1_SECTIONS: { key: SectionKey; label: string; depts: Dept[]; color: string }[] = [
-  { key: 'development', label: 'Development', depts: ['HD', 'HDO'], color: 'var(--dept-hd)' },
-  { key: 'design', label: 'Design', depts: ['BS', 'BSO'], color: 'var(--dept-bs)' },
-  { key: 'construction', label: 'Construction', depts: ['UC'], color: 'var(--dept-uc)' },
-  { key: 'pm', label: 'Property Management', depts: [], color: '#800020' },
-  { key: 'ventures', label: 'Ventures', depts: ['HC'], color: 'var(--dept-hd)' },
-  { key: 'operations', label: 'Operations', depts: ['OP'], color: 'var(--dept-op)' },
+  { key: 'home', label: 'Home', depts: [], color: '#2f6fbd' },
+  { key: 'dev', label: 'Dev', depts: ['HD'], color: 'var(--dept-hd)' },
+  { key: 'design', label: 'Design', depts: ['BS'], color: 'var(--dept-bs)' },
+  { key: 'build', label: 'Build', depts: ['UC'], color: 'var(--dept-uc)' },
+  { key: 'venture', label: 'Venture', depts: ['HC'], color: 'var(--dept-hd)' },
+  { key: 'opps', label: 'Opps', depts: ['HDO', 'BSO'], color: '#a44a8f' },
+  { key: 'asset', label: 'Asset', depts: [], color: '#800020' },
 ];
 
 /** The Tier 1 section a Zoho department belongs to. */
 export function sectionForDept(d: Dept): SectionKey {
-  if (d === 'BS' || d === 'BSO') return 'design';
-  if (d === 'UC') return 'construction';
-  if (d === 'HC') return 'ventures';
+  if (d === 'BS') return 'design';
+  if (d === 'UC') return 'build';
+  if (d === 'HC') return 'venture';
+  if (d === 'HDO' || d === 'BSO') return 'opps';
   if (d === 'OP') return 'operations';
-  return 'development';
+  return 'dev';
 }
 
-/** The primary department of a family: Opportunities fold into their parent (HDO → HD, BSO → BS). */
+/** The primary department of a family: BSO folds into HDO under Opps. */
 export function primaryDept(d: Dept): Dept {
-  if (d === 'HDO') return 'HD';
-  if (d === 'BSO') return 'BS';
+  if (d === 'BSO') return 'HDO';
   return d;
 }
 
-/** Departments shown together under one Tier 1 section. */
+/** Departments shown together under one Tier 1 section (Opps = HDO + BSO). */
 export function deptFamily(dept: Dept): Dept[] {
-  if (dept === 'HD') return ['HD', 'HDO'];
-  if (dept === 'BS') return ['BS', 'BSO'];
+  if (dept === 'HDO' || dept === 'BSO') return ['HDO', 'BSO'];
   return [dept];
 }
 
