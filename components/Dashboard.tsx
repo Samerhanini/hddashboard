@@ -41,9 +41,9 @@ export default function Dashboard({ userbar, userEmail, userName }: { userbar?: 
   const projects = useDataset<ProjectRow>('/api/projects');
   const [dept, setDept] = useState<Dept>('HD');
   // The Tier 1 section (access tier) the sidebar is showing. The department is
-  // the section's primary department; Development shows HD + HDO, Design shows
-  // BS + BSO (see deptFamily in lib/rules.ts).
-  const [section, setSection] = useState<SectionKey>('development');
+  // the section's primary department; Opps shows HDO + BSO (see deptFamily in
+  // lib/rules.ts). Home and Asset have no department.
+  const [section, setSection] = useState<SectionKey>('home');
   const [view, setView] = useState<View>('schedule');
   const [projectId, setProjectId] = useState<string | null>(null);
   const [hidden, setHiddenSet] = useState<Set<string>>(() => new Set());
@@ -105,11 +105,12 @@ export default function Dashboard({ userbar, userEmail, userName }: { userbar?: 
   const project = useMemo(() => rows.find((p) => p.id === projectId) || null, [rows, projectId]);
 
   // Tier 1: picking a section filters the projects to that section's
-  // departments. Property Management has no Zoho department — it shows the
-  // AppFolio properties page.
+  // departments. Home is the welcome screen; Asset has no Zoho department —
+  // it shows the AppFolio properties page.
   const selectSection = useCallback((key: SectionKey) => {
     setSection(key);
-    if (key === 'pm') { setPage('properties'); return; }
+    if (key === 'home') { setPage('home'); return; }
+    if (key === 'asset') { setPage('properties'); return; }
     const primary = TIER1_SECTIONS.find((s) => s.key === key)!.depts[0];
     setDept(primary);
     setProjectId(firstFamilyProject(rows, primary, hidden));
@@ -129,10 +130,14 @@ export default function Dashboard({ userbar, userEmail, userName }: { userbar?: 
     setPage('main');
   }, [rows]);
 
-  // Tier 3 Projects: the Properties page when in Property Management, else the Projects workspace.
+  // Tier 3 Projects: the Properties page when in Asset, else the Projects workspace.
+  // From Home it also moves the sidebar into Dev (the default department).
   const goProjects = useCallback(() => {
-    if (section === 'pm') setPage('properties');
-    else setPage('main');
+    if (section === 'asset') setPage('properties');
+    else {
+      if (section === 'home') setSection('dev');
+      setPage('main');
+    }
   }, [section]);
   const goHome = useCallback(() => setPage('home'), []);
   const goPeople = useCallback(() => setPage('people'), []);
@@ -174,11 +179,6 @@ export default function Dashboard({ userbar, userEmail, userName }: { userbar?: 
       <div className="pt-wrap">
         {navOpen && (
           <aside className="pt-sidebar">
-            <div className="pt-quick-links">
-              <button type="button" className={'pt-square pt-square-home' + (page === 'home' ? ' pt-square-on' : '')} aria-label="Home" title="Home" onClick={() => setPage('home')}>
-                <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true"><path d="M3 9l9-7 9 7v11a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2z" /><path d="M9 22V12h6v10" /></svg>
-              </button>
-            </div>
             <TierNav />
             {page === 'main' && <ProjectBrowser />}
           </aside>
