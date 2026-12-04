@@ -68,6 +68,24 @@ export interface TaskRow {
   milestone_id: string;
 }
 
+/** One open Zoho task assigned to the signed-in user, for the welcome screen (all projects). */
+export interface MyTaskRow extends TaskRow {
+  project_name: string;
+}
+
+/** One Google Calendar event on the signed-in user's calendar today, for the welcome screen. */
+export interface TodayEvent {
+  id: string;
+  summary: string;
+  /** RFC3339 dateTime, or a YYYY-MM-DD date for an all-day event. */
+  start: string;
+  /** RFC3339 dateTime, or the exclusive end date for an all-day event. */
+  end: string;
+  allDay: boolean;
+  location: string;
+  calendar: string;
+}
+
 export interface PhaseRow {
   id: string;
   project_id: string;
@@ -243,8 +261,10 @@ export interface AppfolioLoanRow {
 export interface ApiRows<T> {
   rows: T[];
   truncated?: boolean;
-  /** 'sample' while credentials aren't set, 'live' once they are, 'snapshot' for static files. */
-  source: 'sample' | 'live' | 'snapshot';
+  /** 'sample' while credentials aren't set, 'live' once they are, 'snapshot' for static files,
+   * 'unavailable' when the data needs something the user hasn't granted yet (e.g. the welcome
+   * screen's calendar before the next sign-in). */
+  source: 'sample' | 'live' | 'snapshot' | 'unavailable';
   asOf?: string;
   /**
    * Hours only: true when rows come from Zoho time logs (each person's own
