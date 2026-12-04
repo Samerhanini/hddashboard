@@ -1,12 +1,15 @@
 'use client';
 
 import { createContext, useContext } from 'react';
-import type { Dept, ProjectRow, View } from '@/lib/types';
+import type { Dept, Page, ProjectRow, View } from '@/lib/types';
+import type { SectionKey } from '@/lib/rules';
 import type { DatasetState } from '@/lib/useDataset';
 
 /** Shared page state. Replaces dash.params() / dash.setParams() from the original. */
 export interface DashboardState {
   dept: Dept;
+  /** The Tier 1 section the sidebar is showing (the access tier a user is in). */
+  section: SectionKey;
   view: View;
   projectId: string | null;
   /** Building key of the current project (ptBldgOf), used by the Meetings view. */
@@ -17,12 +20,19 @@ export interface DashboardState {
   showHidden: boolean;
   /** Portfolio filter from the Project sheet's Portfolio column (null = all portfolios). */
   portfolio: string | null;
-  selectDept: (d: Dept) => void;
+  /** The page the sidebar navigation is showing. */
+  page: Page;
+  selectSection: (s: SectionKey) => void;
   selectProject: (id: string) => void;
   selectView: (v: View) => void;
   setHidden: (id: string, hide: boolean) => void;
   setPortfolio: (c: string | null) => void;
   toggleShowHidden: () => void;
+  goHome: () => void;
+  /** Tier 3 Projects: the Properties page when in Property Management, else the Projects workspace. */
+  goProjects: () => void;
+  goDocuments: () => void;
+  goPeople: () => void;
 }
 
 export const DashboardContext = createContext<DashboardState | null>(null);
