@@ -284,12 +284,12 @@ export function initialValues(kind: LoiKind): LoiValues {
 }
 
 /** The whole letter as plain text, for "Copy text". */
-export function loiPlainText(kind: LoiKind, v: LoiValues): string {
+export function loiPlainText(kind: LoiKind, v: LoiValues, brandName = 'Hanini Group'): string {
   const s = LOI_SPECS[kind];
   const to = [val(v, 'contactName') && `${val(v, 'contactName')}${val(v, 'contactTitle') ? ', ' + val(v, 'contactTitle') : ''}`, b(v, 'company'), val(v, 'street'), val(v, 'cityStateZip'), val(v, 'email')].filter(Boolean).join('\n');
   const terms = s.terms(v).map(([k, t], i) => `${i + 1}. ${k}. ${t}`).join('\n\n');
   return [
-    'HANINI GROUP\n87 Halsey Street, Newark, New Jersey 07102',
+    `${brandName.toUpperCase()}\n87 Halsey Street, Newark, New Jersey 07102`,
     fmtDate(val(v, 'date')),
     'VIA EMAIL\n' + to,
     'Re: ' + s.re(v),
