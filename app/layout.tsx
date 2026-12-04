@@ -2,10 +2,10 @@ import type { Metadata, Viewport } from 'next';
 import './globals.css';
 
 export const metadata: Metadata = {
-  title: 'Hanini Base',
-  description: 'Hanini Base — projects, schedules, finance, meetings and weekly agendas.',
-  applicationName: 'Hanini Base',
-  appleWebApp: { title: 'Hanini Base' },
+  title: 'Hanini Hub',
+  description: 'Hanini Hub — projects, schedules, finance, meetings and weekly agendas.',
+  applicationName: 'Hanini Hub',
+  appleWebApp: { title: 'Hanini Hub' },
   robots: { index: false, follow: false },
 };
 
