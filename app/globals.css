@@ -342,7 +342,9 @@ body{margin:0;background:var(--color-bg);padding:24px}
 /* ---- left sidebar layout (Nov 27, 2026): full-height left nav (clients, departments, projects); views start right of it ---- */
 .pt-wrap{flex-direction:row;align-items:flex-start}
 .pt-sidebar{position:sticky;top:0;max-height:100vh;overflow-y:auto;width:224px;flex:none;display:flex;flex-direction:column;gap:var(--cds-gap-lg)}
-.pt-main{flex:1;min-width:0;display:flex;flex-direction:column;gap:var(--cds-gap-lg)}
+.pt-main{flex:1;min-width:0;display:flex;flex-direction:column;gap:var(--cds-gap-lg);max-width:1280px}
+/* Shared content width cap for every page (Dec 4, 2026): the main column never
+   grows past 1280px, so all pages line up at the same width. */
 /* ---- hamburger button (Dec 2, 2026): toggles the left menu; lives in the main area so it stays reachable when the menu is hidden ---- */
 .pt-topbar{display:flex;align-items:stretch;gap:var(--cds-gap-sm)}
 .pt-topbar .pt-views{flex:1;min-width:0}
@@ -364,7 +366,6 @@ body{margin:0;background:var(--color-bg);padding:24px}
 .pt-square-people{--sq:#0f766e}
 
 /* ---- welcome screen (home page, Dec 4, 2026) ---- */
-.pt-welcome{max-width:960px}
 .pt-welcome-title{font-family:var(--font-anthropic-serif);font-weight:400;font-size:2rem;margin:0}
 .pt-welcome-sub{color:var(--color-fg-muted);margin:6px 0 16px;font-size:var(--cds-font-size-body)}
 .pt-welcome-stats{display:grid;grid-template-columns:repeat(auto-fit,minmax(140px,1fr));gap:var(--cds-gap-md);margin-bottom:var(--cds-gap-lg)}
