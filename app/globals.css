@@ -425,6 +425,7 @@ button.pt-welcome-link:hover .pt-welcome-name{text-decoration:underline}
 .pt-loi-logo{display:block;height:34px;width:auto;margin-bottom:18px}
 .pt-loi-addr{font-size:11px;color:#5B6675}
 .pt-loi-h{font-family:Georgia,'Times New Roman',serif;color:#1F4D6F;font-size:17px;margin:16px 0 8px}
+.pt-loi-title{text-align:center;margin:0 0 16px}
 .pt-loi-terms{width:100%;border-collapse:collapse;margin:0 0 16px;font-size:12px}
 .pt-loi-terms th,.pt-loi-terms td{border:1px solid #BFC5CC;padding:6px 9px;vertical-align:top;text-align:left}
 .pt-loi-terms th{width:28%;background:#F2F4F6;font-weight:700}
