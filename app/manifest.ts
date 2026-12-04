@@ -4,9 +4,9 @@ import type { MetadataRoute } from 'next';
 // Next.js serves this at /manifest.webmanifest and links it automatically.
 export default function manifest(): MetadataRoute.Manifest {
   return {
-    name: 'Hanini Base',
-    short_name: 'Hanini Base',
-    description: 'Hanini Base — projects, schedules, finance, meetings and weekly agendas.',
+    name: 'Hanini Hub',
+    short_name: 'Hanini Hub',
+    description: 'Hanini Hub — projects, schedules, finance, meetings and weekly agendas.',
     start_url: '/',
     display: 'standalone',
     background_color: '#faf9f7',
