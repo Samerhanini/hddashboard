@@ -396,20 +396,21 @@ body{margin:0;background:var(--color-bg);padding:24px}
 .pt-square-portfolio-ax{--sq:#a44a8f}
 .pt-square-portfolio-hr{--sq:#3d9970}
 .pt-square-portfolio-bs{--sq:#800020}
-/* Tier 1: six section buttons, four per row. (Named pt-nav-tier1: pt-tier1 is
-   the People tab's role-group <details>.) minmax(0,1fr) + min-width:0 so the
-   long labels wrap inside their column instead of pushing the 4th button off
-   the 224px sidebar. */
-.pt-nav-tier1{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:4px;margin-bottom:var(--cds-gap-md)}
-.pt-tier1-btn{font:inherit;font-size:10px;font-weight:600;line-height:1.2;color:var(--sq,var(--color-fg-muted));background:color-mix(in srgb, var(--sq,var(--color-fg-muted)) 12%, var(--color-panel));border:1px solid var(--color-border-line);border-radius:var(--cds-radius);cursor:pointer;padding:5px 1px;min-height:40px;min-width:0;overflow-wrap:break-word;display:flex;align-items:center;justify-content:center;text-align:center}
-.pt-tier1-btn:hover{border-color:var(--sq,var(--color-fg-muted))}
-.pt-tier1-btn-on{color:var(--sq,var(--color-fg));border-color:var(--sq,var(--color-fg));box-shadow:inset 0 0 0 1px var(--sq,var(--color-fg))}
-.pt-tier1-development{--sq:var(--dept-hd)}
-.pt-tier1-design{--sq:var(--dept-bs)}
-.pt-tier1-construction{--sq:var(--dept-uc)}
-.pt-tier1-pm{--sq:#800020}
-.pt-tier1-ventures{--sq:var(--dept-hd)}
-.pt-tier1-operations{--sq:var(--dept-op)}
+/* Access tiers (Dec 4, 2026): all three tiers use the same 48px square
+ * buttons, four per row. Tier 1 labels are short names, so they use a
+ * smaller font than the two-letter portfolio squares. */
+.pt-tier-btns{display:flex;flex-wrap:wrap;gap:6px}
+.pt-tier-btns .pt-square{font-size:11px;font-weight:600}
+.pt-tier-sep{border-top:3px solid var(--color-border-line)}
+.pt-square-tier-home{--sq:#2f6fbd}
+.pt-square-tier-dev{--sq:var(--dept-hd)}
+.pt-square-tier-design{--sq:var(--dept-bs)}
+.pt-square-tier-build{--sq:var(--dept-uc)}
+.pt-square-tier-venture{--sq:var(--dept-hd)}
+.pt-square-tier-opps{--sq:var(--dept-op)}
+.pt-square-tier-asset{--sq:#800020}
+.pt-square-blank{background:transparent;border-style:dashed;cursor:default}
+.pt-square-blank:hover{border-color:var(--color-border-line)}
 .pt-topbar .pt-userbar{margin:0;align-items:stretch}
 .pt-topbar .pt-userbar form{display:flex}
 .pt-topbar .pt-userbar .pt-hidden-btn{display:flex;align-items:center}
