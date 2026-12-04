@@ -1,12 +1,12 @@
 'use client';
 
 import { useCallback, useEffect, useMemo, useState, type ReactNode } from 'react';
-import { DEPTS, VIEWS, ADMIN_EMAIL, type AccessRule, type Dept, type ProjectRow, type View } from '@/lib/types';
-import { bldgOf, portfolioMatches, deptProjects, firstProject, projectVisible } from '@/lib/rules';
+import { DEPTS, VIEWS, ADMIN_EMAIL, type AccessRule, type Dept, type Page, type ProjectRow, type View } from '@/lib/types';
+import { bldgOf, portfolioMatches, deptFamilyProjects, firstFamilyProject, primaryDept, projectVisible, rowDept, sectionForDept, TIER1_SECTIONS, type SectionKey } from '@/lib/rules';
 import { useDataset } from '@/lib/useDataset';
 import { DashboardContext, type DashboardState } from './DashboardContext';
-import DeptTabs from './DeptTabs';
 import ProjectBrowser from './ProjectBrowser';
+import TierNav from './TierNav';
 import ThemeToggle from './ThemeToggle';
 import ViewNav from './ViewNav';
 import ViewSections from './ViewSections';
@@ -40,17 +40,16 @@ function deptFromHash(): Dept | null {
 export default function Dashboard({ userbar, userEmail, userName }: { userbar?: ReactNode; userEmail: string; userName: string }) {
   const projects = useDataset<ProjectRow>('/api/projects');
   const [dept, setDept] = useState<Dept>('HD');
+  // The Tier 1 section (access tier) the sidebar is showing. The department is
+  // the section's primary department; Development shows HD + HDO, Design shows
+  // BS + BSO (see deptFamily in lib/rules.ts).
+  const [section, setSection] = useState<SectionKey>('development');
   const [view, setView] = useState<View>('schedule');
   const [projectId, setProjectId] = useState<string | null>(null);
   const [hidden, setHiddenSet] = useState<Set<string>>(() => new Set());
   const [showHidden, setShowHidden] = useState(false);
   const [portfolio, setPortfolio] = useState<string | null>(null);
   const [navOpen, setNavOpen] = useState(true);
-  // Pages behind the top squares, in square order: Home (welcome), Properties
-  // (AppFolio), Projects (the project dashboard), Documents (form documents),
-  // Settings (access, admin only). Home is the landing page. People is the
-  // second row's first square: all CRM contacts by department and category.
-  type Page = 'home' | 'properties' | 'main' | 'documents' | 'settings' | 'people';
   const [page, setPage] = useState<Page>('home');
   // Where Documents/Settings return to (home, properties, main or people).
   const [prevPage, setPrevPage] = useState<'home' | 'properties' | 'main' | 'people'>('main');
@@ -72,8 +71,8 @@ export default function Dashboard({ userbar, userEmail, userName }: { userbar?: 
     try { localStorage.removeItem('pt-completed-projects'); } catch { /* storage blocked */ }
     setView(readView());
     const h = deptFromHash();
-    if (h) setDept(h);
-    const onHash = () => { const d = deptFromHash(); if (d) { setDept(d); setProjectId(null); } };
+    if (h) { setDept(h); setSection(sectionForDept(h)); }
+    const onHash = () => { const d = deptFromHash(); if (d) { setDept(d); setSection(sectionForDept(d)); setProjectId(null); } };
     window.addEventListener('hashchange', onHash);
     return () => window.removeEventListener('hashchange', onHash);
   }, []);
@@ -91,10 +90,11 @@ export default function Dashboard({ userbar, userEmail, userName }: { userbar?: 
     [projects.data, myRule, isAdmin],
   );
 
-  // ptKeepProjectInDept: keep the selected project inside the current department (and portfolio filter).
+  // ptKeepProjectInDept: keep the selected project inside the current section's
+  // department family (and portfolio filter).
   useEffect(() => {
     if (projects.status !== 'ok') return;
-    const list = deptProjects(rows, dept, hidden, 'all').filter((p) => portfolioMatches(p, portfolio));
+    const list = deptFamilyProjects(rows, dept, hidden, 'all').filter((p) => portfolioMatches(p, portfolio));
     if (!list.length) { if (projectId !== null) setProjectId(null); return; }
     if (!projectId || !list.some((p) => p.id === projectId)) {
       const first = list.find((p) => !hidden.has(p.id)) || list[0];
@@ -104,19 +104,39 @@ export default function Dashboard({ userbar, userEmail, userName }: { userbar?: 
 
   const project = useMemo(() => rows.find((p) => p.id === projectId) || null, [rows, projectId]);
 
-  const selectDept = useCallback((d: Dept) => {
-    setDept(d);
-    setProjectId(firstProject(rows, d, hidden));
+  // Tier 1: picking a section filters the projects to that section's
+  // departments. Property Management has no Zoho department — it shows the
+  // AppFolio properties page.
+  const selectSection = useCallback((key: SectionKey) => {
+    setSection(key);
+    if (key === 'pm') { setPage('properties'); return; }
+    const primary = TIER1_SECTIONS.find((s) => s.key === key)!.depts[0];
+    setDept(primary);
+    setProjectId(firstFamilyProject(rows, primary, hidden));
     setShowHidden(false);
-    history.replaceState(null, '', '#' + d);
+    history.replaceState(null, '', '#' + primary);
     window.scrollTo({ top: 0 });
     setPage('main');
   }, [rows, hidden]);
 
+  // Opening a project (e.g. from a task card on Home) also moves the sidebar
+  // to that project's Tier 1 section, so the selection is never yanked away.
   const selectProject = useCallback((id: string) => {
+    const row = rows.find((p) => p.id === id);
+    const d = row ? rowDept(row) : null;
+    if (d) { setDept(primaryDept(d)); setSection(sectionForDept(d)); }
     setProjectId(id);
     setPage('main');
-  }, []);
+  }, [rows]);
+
+  // Tier 3 Projects: the Properties page when in Property Management, else the Projects workspace.
+  const goProjects = useCallback(() => {
+    if (section === 'pm') setPage('properties');
+    else setPage('main');
+  }, [section]);
+  const goHome = useCallback(() => setPage('home'), []);
+  const goPeople = useCallback(() => setPage('people'), []);
+  const goDocuments = useCallback(() => toggleAux('documents'), [toggleAux]);
 
   const selectView = useCallback((v: View) => {
     setView(v);
@@ -136,16 +156,17 @@ export default function Dashboard({ userbar, userEmail, userName }: { userbar?: 
     setHiddenSet(nextHidden);
     try { localStorage.setItem(HIDDEN_KEY, JSON.stringify([...nextHidden])); } catch { /* storage blocked */ }
     if (hide && id === projectId) {
-      const vis = deptProjects(rows, dept, nextHidden, 'visible').filter((p) => portfolioMatches(p, portfolio));
+      const vis = deptFamilyProjects(rows, dept, nextHidden, 'visible').filter((p) => portfolioMatches(p, portfolio));
       if (vis.length) setProjectId(vis[0].id);
     }
   }, [rows, dept, projectId, hidden, portfolio]);
 
   const state: DashboardState = {
-    dept, view, projectId, project, projects: { ...projects, data: rows }, hidden, showHidden, portfolio,
+    dept, section, view, projectId, project, projects: { ...projects, data: rows }, hidden, showHidden, portfolio, page,
     bldg: project ? bldgOf(project.name) : null,
-    selectDept, selectProject, selectView, setHidden, setPortfolio,
+    selectSection, selectProject, selectView, setHidden, setPortfolio,
     toggleShowHidden: () => { setShowHidden((s) => !s); },
+    goHome, goProjects, goDocuments, goPeople,
   };
 
   return (
@@ -157,32 +178,9 @@ export default function Dashboard({ userbar, userEmail, userName }: { userbar?: 
               <button type="button" className={'pt-square pt-square-home' + (page === 'home' ? ' pt-square-on' : '')} aria-label="Home" title="Home" onClick={() => setPage('home')}>
                 <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true"><path d="M3 9l9-7 9 7v11a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2z" /><path d="M9 22V12h6v10" /></svg>
               </button>
-              <button type="button" className={'pt-square pt-square-properties' + (page === 'properties' ? ' pt-square-on' : '')} aria-label="Properties" title="Properties" onClick={() => setPage('properties')}>
-                <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true"><path d="M3 21h18M5 21V7l7-4 7 4v14" /><path d="M9 21v-4h6v4M9 10h.01M15 10h.01M9 14h.01M15 14h.01" /></svg>
-              </button>
-              <button type="button" className={'pt-square pt-square-projects' + (page === 'main' ? ' pt-square-on' : '')} aria-label="Projects" title="Projects" onClick={() => setPage('main')}>
-                <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true"><rect x="3" y="3" width="7" height="7" rx="1" /><rect x="14" y="3" width="7" height="7" rx="1" /><rect x="3" y="14" width="7" height="7" rx="1" /><rect x="14" y="14" width="7" height="7" rx="1" /></svg>
-              </button>
-              <button type="button" className={'pt-square pt-square-documents' + (page === 'documents' ? ' pt-square-on' : '')} aria-label="Documents" title="Documents" onClick={() => toggleAux('documents')}>
-                <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true"><path d="M14 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V8Z" /><path d="M14 2v6h6M9 13h6M9 17h6" /></svg>
-              </button>
-              {isAdmin && (
-                <button type="button" className={'pt-square pt-square-settings' + (page === 'settings' ? ' pt-square-on' : '')} aria-label="Settings" title="Settings" onClick={() => toggleAux('settings')}>
-                  <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true"><circle cx="12" cy="12" r="3" /><path d="M19.4 15a1.7 1.7 0 0 0 .34 1.87l.06.06a2 2 0 1 1-2.83 2.83l-.06-.06a1.7 1.7 0 0 0-1.87-.34 1.7 1.7 0 0 0-1 1.55V21a2 2 0 1 1-4 0v-.09a1.7 1.7 0 0 0-1-1.55 1.7 1.7 0 0 0-1.87.34l-.06.06a2 2 0 1 1-2.83-2.83l.06-.06a1.7 1.7 0 0 0 .34-1.87 1.7 1.7 0 0 0-1.55-1H3a2 2 0 1 1 0-4h.09a1.7 1.7 0 0 0 1.55-1 1.7 1.7 0 0 0-.34-1.87l-.06-.06a2 2 0 1 1 2.83-2.83l.06.06a1.7 1.7 0 0 0 1.87.34h.01a1.7 1.7 0 0 0 1-1.55V3a2 2 0 1 1 4 0v.09a1.7 1.7 0 0 0 1 1.55h.01a1.7 1.7 0 0 0 1.87-.34l.06-.06a2 2 0 1 1 2.83 2.83l-.06.06a1.7 1.7 0 0 0-.34 1.87v.01a1.7 1.7 0 0 0 1.55 1H21a2 2 0 1 1 0 4h-.09a1.7 1.7 0 0 0-1.55 1Z" /></svg>
-                </button>
-              )}
             </div>
-            <div className="pt-quick-links">
-              <button type="button" className={'pt-square pt-square-people' + (page === 'people' ? ' pt-square-on' : '')} aria-label="People" title="People" onClick={() => setPage('people')}>
-                <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true"><path d="M20 21v-2a4 4 0 0 0-4-4H8a4 4 0 0 0-4 4v2" /><circle cx="12" cy="7" r="4" /></svg>
-              </button>
-            </div>
-            {page === 'main' && (
-              <>
-                <DeptTabs />
-                <ProjectBrowser />
-              </>
-            )}
+            <TierNav />
+            {page === 'main' && <ProjectBrowser />}
           </aside>
         )}
         <div className="pt-main">
