@@ -1,7 +1,34 @@
 'use client';
 
 import { PORTFOLIO_BUTTONS, TIER1_SECTIONS } from '@/lib/rules';
+import type { SectionKey } from '@/lib/rules';
 import { useDashboard } from './DashboardContext';
+
+/** One icon per Tier 1 section (same 24×24 stroke style as the Tier 3 icons).
+ *  The section name/description shows on hover via the button's title. */
+const TIER1_ICONS: Record<SectionKey, React.ReactNode> = {
+  home: (
+    <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true"><path d="M3 9l9-7 9 7v11a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2Z" /><path d="M9 22V12h6v10" /></svg>
+  ),
+  dev: (
+    <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true"><path d="M12 2 2 7l10 5 10-5-10-5Z" /><path d="m2 17 10 5 10-5" /><path d="m2 12 10 5 10-5" /></svg>
+  ),
+  design: (
+    <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true"><path d="m12 19 7-7 3 3-7 7-3-3Z" /><path d="m18 13-1.5-7.5L2 2l3.5 14.5L13 18l5-5Z" /><path d="m2 2 7.586 7.586" /><circle cx="11" cy="11" r="2" /></svg>
+  ),
+  build: (
+    <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true"><path d="M14.7 6.3a1 1 0 0 0 0 1.4l1.6 1.6a1 1 0 0 0 1.4 0l3.77-3.77a6 6 0 0 1-7.94 7.94l-6.91 6.91a2.12 2.12 0 0 1-3-3l6.91-6.91a6 6 0 0 1 7.94-7.94l-3.76 3.76Z" /></svg>
+  ),
+  asset: (
+    <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true"><path d="M6 22V4a2 2 0 0 1 2-2h8a2 2 0 0 1 2 2v18Z" /><path d="M2 22h20" /><path d="M9 6h1M14 6h1M9 10h1M14 10h1M9 14h1M14 14h1M10 22v-4h4v4" /></svg>
+  ),
+  venture: (
+    <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true"><circle cx="12" cy="12" r="10" /><path d="m16.24 7.76-2.12 6.36-6.36 2.12 2.12-6.36 6.36-2.12Z" /></svg>
+  ),
+  opps: (
+    <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true"><path d="M4 21v-7M4 10V3M12 21v-9M12 8V3M20 21v-5M20 12V3M1 14h6M9 8h6M17 16h6" /></svg>
+  ),
+};
 
 /** The sidebar's three access tiers (Dec 4, 2026): all three use the same
  *  48px square buttons. Tier 1 has 8 squares (7 sections + 1 blank for later),
@@ -18,13 +45,13 @@ export default function TierNav() {
     ).length;
 
   return (
-    <>
+    <div className="pt-tiers">
       <div className="pt-tier-btns" role="tablist" aria-label="Section">
         {TIER1_SECTIONS.map((s) => (
           <button key={s.key} type="button" role="tab" aria-selected={section === s.key}
             className={'pt-square pt-square-tier-' + s.key + (section === s.key ? ' pt-square-on' : '')}
-            aria-label={s.label} title={s.label} onClick={() => selectSection(s.key)}>
-            {s.label}
+            aria-label={s.label} title={s.desc} onClick={() => selectSection(s.key)}>
+            {TIER1_ICONS[s.key]}
           </button>
         ))}
         <span className="pt-square pt-square-blank" aria-hidden="true" />
@@ -61,6 +88,6 @@ export default function TierNav() {
         </button>
         <span className="pt-square pt-square-blank" aria-hidden="true" />
       </div>
-    </>
+    </div>
   );
 }
