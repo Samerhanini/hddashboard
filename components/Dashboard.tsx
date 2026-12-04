@@ -12,6 +12,8 @@ import ViewNav from './ViewNav';
 import ViewSections from './ViewSections';
 import SettingsView from './views/SettingsView';
 import FormsView from './views/FormsView';
+import WelcomeView from './views/WelcomeView';
+import PropertiesView from './views/PropertiesView';
 
 // Per-browser settings, same keys as the original so the behaviour matches.
 const HIDDEN_KEY = 'pt-hidden-projects';
@@ -34,7 +36,7 @@ function deptFromHash(): Dept | null {
   return (DEPTS as string[]).includes(h) ? (h as Dept) : null;
 }
 
-export default function Dashboard({ userbar, userEmail }: { userbar?: ReactNode; userEmail: string }) {
+export default function Dashboard({ userbar, userEmail, userName }: { userbar?: ReactNode; userEmail: string; userName: string }) {
   const projects = useDataset<ProjectRow>('/api/projects');
   const [dept, setDept] = useState<Dept>('HD');
   const [view, setView] = useState<View>('schedule');
@@ -43,7 +45,22 @@ export default function Dashboard({ userbar, userEmail }: { userbar?: ReactNode;
   const [showHidden, setShowHidden] = useState(false);
   const [portfolio, setPortfolio] = useState<string | null>(null);
   const [navOpen, setNavOpen] = useState(true);
-  const [page, setPage] = useState<'main' | 'settings' | 'forms'>('main');
+  // Pages behind the top squares, in square order: Home (welcome), Properties
+  // (AppFolio), Projects (the project dashboard), Documents (form documents),
+  // Settings (access, admin only). Home is the landing page.
+  type Page = 'home' | 'properties' | 'main' | 'documents' | 'settings';
+  const [page, setPage] = useState<Page>('home');
+  // Where Documents/Settings return to (home, properties or main).
+  const [prevPage, setPrevPage] = useState<'home' | 'properties' | 'main'>('main');
+  const openAux = useCallback((p: 'documents' | 'settings') => {
+    setPrevPage((cur) => (page === 'documents' || page === 'settings' ? cur : page));
+    setPage(p);
+  }, [page]);
+  const closeAux = useCallback(() => setPage(prevPage), [prevPage]);
+  const toggleAux = useCallback((p: 'documents' | 'settings') => {
+    if (page === p) setPage(prevPage);
+    else openAux(p);
+  }, [page, prevPage, openAux]);
 
   // Browser-only state is read after mount so the server render and first client render agree.
   useEffect(() => {
@@ -91,10 +108,12 @@ export default function Dashboard({ userbar, userEmail }: { userbar?: ReactNode;
     setShowHidden(false);
     history.replaceState(null, '', '#' + d);
     window.scrollTo({ top: 0 });
+    setPage('main');
   }, [rows, hidden]);
 
   const selectProject = useCallback((id: string) => {
     setProjectId(id);
+    setPage('main');
   }, []);
 
   const selectView = useCallback((v: View) => {
@@ -133,17 +152,23 @@ export default function Dashboard({ userbar, userEmail }: { userbar?: ReactNode;
         {navOpen && (
           <aside className="pt-sidebar">
             <div className="pt-quick-links">
-              <button type="button" className={'pt-square pt-square-home' + (page === 'main' ? ' pt-square-on' : '')} aria-label="Dashboard" title="Dashboard" onClick={() => setPage('main')}>
+              <button type="button" className={'pt-square pt-square-home' + (page === 'home' ? ' pt-square-on' : '')} aria-label="Home" title="Home" onClick={() => setPage('home')}>
                 <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true"><path d="M3 9l9-7 9 7v11a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2z" /><path d="M9 22V12h6v10" /></svg>
               </button>
+              <button type="button" className={'pt-square pt-square-properties' + (page === 'properties' ? ' pt-square-on' : '')} aria-label="Properties" title="Properties" onClick={() => setPage('properties')}>
+                <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true"><path d="M3 21h18M5 21V7l7-4 7 4v14" /><path d="M9 21v-4h6v4M9 10h.01M15 10h.01M9 14h.01M15 14h.01" /></svg>
+              </button>
+              <button type="button" className={'pt-square pt-square-projects' + (page === 'main' ? ' pt-square-on' : '')} aria-label="Projects" title="Projects" onClick={() => setPage('main')}>
+                <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true"><rect x="3" y="3" width="7" height="7" rx="1" /><rect x="14" y="3" width="7" height="7" rx="1" /><rect x="3" y="14" width="7" height="7" rx="1" /><rect x="14" y="14" width="7" height="7" rx="1" /></svg>
+              </button>
+              <button type="button" className={'pt-square pt-square-documents' + (page === 'documents' ? ' pt-square-on' : '')} aria-label="Documents" title="Documents" onClick={() => toggleAux('documents')}>
+                <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true"><path d="M14 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V8Z" /><path d="M14 2v6h6M9 13h6M9 17h6" /></svg>
+              </button>
               {isAdmin && (
-                <button type="button" className={'pt-square pt-square-settings' + (page === 'settings' ? ' pt-square-on' : '')} aria-label="Settings" title="Settings" onClick={() => setPage(page === 'settings' ? 'main' : 'settings')}>
+                <button type="button" className={'pt-square pt-square-settings' + (page === 'settings' ? ' pt-square-on' : '')} aria-label="Settings" title="Settings" onClick={() => toggleAux('settings')}>
                   <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true"><circle cx="12" cy="12" r="3" /><path d="M19.4 15a1.7 1.7 0 0 0 .34 1.87l.06.06a2 2 0 1 1-2.83 2.83l-.06-.06a1.7 1.7 0 0 0-1.87-.34 1.7 1.7 0 0 0-1 1.55V21a2 2 0 1 1-4 0v-.09a1.7 1.7 0 0 0-1-1.55 1.7 1.7 0 0 0-1.87.34l-.06.06a2 2 0 1 1-2.83-2.83l.06-.06a1.7 1.7 0 0 0 .34-1.87 1.7 1.7 0 0 0-1.55-1H3a2 2 0 1 1 0-4h.09a1.7 1.7 0 0 0 1.55-1 1.7 1.7 0 0 0-.34-1.87l-.06-.06a2 2 0 1 1 2.83-2.83l.06.06a1.7 1.7 0 0 0 1.87.34h.01a1.7 1.7 0 0 0 1-1.55V3a2 2 0 1 1 4 0v.09a1.7 1.7 0 0 0 1 1.55h.01a1.7 1.7 0 0 0 1.87-.34l.06-.06a2 2 0 1 1 2.83 2.83l-.06.06a1.7 1.7 0 0 0-.34 1.87v.01a1.7 1.7 0 0 0 1.55 1H21a2 2 0 1 1 0 4h-.09a1.7 1.7 0 0 0-1.55 1Z" /></svg>
                 </button>
               )}
-              <button type="button" className={'pt-square pt-square-forms' + (page === 'forms' ? ' pt-square-on' : '')} aria-label="Forms" title="Forms" onClick={() => setPage(page === 'forms' ? 'main' : 'forms')}>
-                <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true"><path d="M14 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V8Z" /><path d="M14 2v6h6M9 13h6M9 17h6" /></svg>
-              </button>
             </div>
             {userbar}
             <DeptTabs />
@@ -151,24 +176,30 @@ export default function Dashboard({ userbar, userEmail }: { userbar?: ReactNode;
           </aside>
         )}
         <div className="pt-main">
+          {(page === 'main' || page === 'home' || page === 'properties') && (
+            <div className="pt-topbar">
+              <button type="button" className="pt-nav-toggle" aria-label={navOpen ? 'Hide menu' : 'Show menu'} aria-expanded={navOpen} onClick={toggleNav}>
+                <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" aria-hidden="true"><path d="M4 7h16M4 12h16M4 17h16" /></svg>
+              </button>
+              {page === 'main' && <ViewNav />}
+              <ThemeToggle />
+            </div>
+          )}
           {page === 'main' ? (
             <>
-              <div className="pt-topbar">
-                <button type="button" className="pt-nav-toggle" aria-label={navOpen ? 'Hide menu' : 'Show menu'} aria-expanded={navOpen} onClick={toggleNav}>
-                  <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" aria-hidden="true"><path d="M4 7h16M4 12h16M4 17h16" /></svg>
-                </button>
-                <ViewNav />
-                <ThemeToggle />
-              </div>
               {projects.source === 'sample' && (
                 <p className="pt-notice">Showing sample data. Live Zoho projects appear once the Zoho credentials are set.</p>
               )}
               <ViewSections />
             </>
+          ) : page === 'home' ? (
+            <WelcomeView userName={userName} onOpenProject={selectProject} />
+          ) : page === 'properties' ? (
+            <PropertiesView />
           ) : page === 'settings' ? (
-            <SettingsView onBack={() => setPage('main')} />
+            <SettingsView onBack={closeAux} />
           ) : (
-            <FormsView onBack={() => setPage('main')} />
+            <FormsView onBack={closeAux} />
           )}
         </div>
       </div>
