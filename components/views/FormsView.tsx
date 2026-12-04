@@ -4,7 +4,9 @@ import { useEffect, useMemo, useState, type ReactNode } from 'react';
 import { useCrmContacts } from '@/lib/hooks';
 import type { CrmContactRow } from '@/lib/types';
 import { RULES } from '@/lib/validate';
-import { FORM_SECTIONS, LOI_SPECS, fieldsBySection, fmtDate as fmtLoiDate, initialValues, loiPlainText, val, type LoiKind, type LoiValues } from './loiTemplates';
+import { BRANDS, DEFAULT_BRAND, brandById, brandVars, type Brand, type BrandId } from './brands';
+import { NDA_FILL_FIELDS, fillFromText, loiFillFields, type FillField } from './pasteFill';
+import { FORM_SECTIONS, LOI_SPECS, allFields, fieldsBySection, fmtDate as fmtLoiDate, initialValues, loiPlainText, val, type LoiKind, type LoiValues } from './loiTemplates';
 
 type DocKind = 'nda' | LoiKind;
 const LOI_KINDS: LoiKind[] = ['psa', 'jv', 'lease', 'dev'];
@@ -53,6 +55,69 @@ function Field({ label, value, onChange, type = 'text', placeholder, long, wide,
   );
 }
 
+/** The letterhead at the top of the preview: the chosen brand's logo, name and office address. */
+function Letterhead({ brand }: { brand: Brand }) {
+  return (
+    <div className="pt-loi-head">
+      {/* eslint-disable-next-line @next/next/no-img-element */}
+      <img src={brand.logo} alt={brand.name} className="pt-loi-logo" style={{ height: brand.logoHeight, marginBottom: brand.tagline ? 4 : 18 }} />
+      {brand.tagline && <div className="pt-loi-tagline">{brand.tagline}</div>}
+      <div className="pt-loi-addr">{brand.name} &nbsp;|&nbsp; 87 Halsey Street, Newark, New Jersey 07102</div>
+    </div>
+  );
+}
+
+/** Row of brand buttons, each colored from its logo. */
+function BrandPicker({ value, onChange }: { value: BrandId; onChange: (id: BrandId) => void }) {
+  return (
+    <div className="pt-brands">
+      <h3 className="pt-brands-h">Brand theme</h3>
+      <div className="pt-brands-row" role="radiogroup" aria-label="Brand theme">
+        {BRANDS.map((b) => (
+          <button
+            key={b.id}
+            type="button"
+            role="radio"
+            aria-checked={value === b.id}
+            className={'pt-brand' + (value === b.id ? ' pt-brand-on' : '')}
+            style={brandVars(b)}
+            onClick={() => onChange(b.id)}
+          >
+            <span className="pt-brand-sw" aria-hidden><i style={{ background: b.ink }} /><i style={{ background: b.accent }} /></span>
+            <span className="pt-brand-name">{b.name}</span>
+          </button>
+        ))}
+      </div>
+    </div>
+  );
+}
+
+const BRAND_KEY = 'forms.brand';
+
+/** Paste an email, term sheet or notes; fills the fields it can recognize and says which. */
+function PasteFill({ fields, onFill }: { fields: FillField[]; onFill: (values: Record<string, string>) => void }) {
+  const [text, setText] = useState('');
+  const [note, setNote] = useState('');
+  const run = () => {
+    const { values, filled } = fillFromText(text, fields);
+    if (!filled.length) { setNote('Nothing recognized. Try lines like “Purchase price: $12,500,000”.'); return; }
+    onFill(values);
+    const names = filled.map((k) => fields.find((f) => f.key === k)?.label || k);
+    setNote(`Filled ${filled.length} field${filled.length === 1 ? '' : 's'}: ${names.join(', ')}. Check them before you print.`);
+  };
+  return (
+    <section className="pt-fsec pt-paste">
+      <h4 className="pt-fsec-h">Fill from text</h4>
+      <textarea rows={4} value={text} placeholder="Paste deal terms from an email or notes, e.g. “Seller: ABC Holdings LLC, purchase price $12.5M, 60 days due diligence”" onChange={(e) => { setText(e.target.value); setNote(''); }} />
+      <div className="pt-paste-actions">
+        <button type="button" className="pt-acc-save" disabled={!text.trim()} onClick={run}>Fill the form</button>
+        {text && <button type="button" className="pt-paste-clear" onClick={() => { setText(''); setNote(''); }}>Clear</button>}
+      </div>
+      {note && <p className="pt-paste-note">{note}</p>}
+    </section>
+  );
+}
+
 /** One numbered input group (People, Financials, Terms) in the left column. */
 function FormGroup({ n, title, children }: { n: number; title: string; children: ReactNode }) {
   return (
@@ -64,9 +129,19 @@ function FormGroup({ n, title, children }: { n: number; title: string; children:
 }
 
 /** Documents — NDA, a simple LOI, and the four Hanini master-template LOIs. Fill in the fields (contact from Zoho CRM), preview, print or copy. */
-export default function FormsView({ onBack }: { onBack: () => void }) {
+// eslint-disable-next-line @typescript-eslint/no-unused-vars
+export default function FormsView(_props: { onBack?: () => void }) {
   const [doc, setDoc] = useState<DocKind | null>(null);
   const [copied, setCopied] = useState(false);
+  const [brandId, setBrandId] = useState<BrandId>(DEFAULT_BRAND);
+  useEffect(() => {
+    try { const saved = window.localStorage.getItem(BRAND_KEY); if (saved) setBrandId(brandById(saved).id); } catch { /* storage unavailable */ }
+  }, []);
+  const pickBrand = (id: BrandId) => {
+    setBrandId(id);
+    try { window.localStorage.setItem(BRAND_KEY, id); } catch { /* storage unavailable */ }
+  };
+  const brand = brandById(brandId);
   const [nda, setNda] = useState<NdaFields>({ partyA: 'Hanini Group', signerA: 'Samer Hanini', titleA: 'Managing Member', partyB: '', signerB: '', titleB: '', project: '', purpose: '', effectiveDate: today(), termYears: '2', governingLaw: 'State of New Jersey' });
   const [lois, setLois] = useState<Record<LoiKind, LoiValues>>(() => ({ psa: initialValues('psa'), jv: initialValues('jv'), lease: initialValues('lease'), dev: initialValues('dev') }));
 
@@ -75,7 +150,7 @@ export default function FormsView({ onBack }: { onBack: () => void }) {
     return [];
   }, [doc, nda]);
 
-  const plainText = useMemo(() => (isLoiKind(doc) ? loiPlainText(doc, lois[doc]) : ndaPlainText(nda, blocks)), [blocks, doc, lois]);
+  const plainText = useMemo(() => (isLoiKind(doc) ? loiPlainText(doc, lois[doc], brand.name) : ndaPlainText(nda, blocks)), [blocks, doc, lois, brand.name]);
 
   const printDoc = () => window.print();
   const copyDoc = async () => {
@@ -87,8 +162,7 @@ export default function FormsView({ onBack }: { onBack: () => void }) {
   };
 
   return (
-    <div className="pt-subpage">
-      <button type="button" className="pt-back" onClick={onBack}>← Dashboard</button>
+    <div className="pt-subpage" style={brandVars(brand)}>
       <h2 className="pt-subpage-title">Documents</h2>
       <p className="pt-subpage-note">Pick a document, fill in the details, and print it or copy the text. These are starting templates — have counsel review them before use.</p>
       <div className="pt-form-cards">
@@ -103,11 +177,13 @@ export default function FormsView({ onBack }: { onBack: () => void }) {
           </button>
         ))}
       </div>
+      <BrandPicker value={brandId} onChange={pickBrand} />
       {doc === 'nda' && (
-        <NdaForm values={nda} onChange={setNda} blocks={blocks} onPrint={printDoc} onCopy={copyDoc} copied={copied} />
+        <NdaForm brand={brand} values={nda} onChange={setNda} blocks={blocks} onPrint={printDoc} onCopy={copyDoc} copied={copied} />
       )}
       {isLoiKind(doc) && (
         <LoiForm
+          brand={brand}
           kind={doc}
           values={lois[doc]}
           onChange={(v) => setLois((all) => ({ ...all, [doc]: v }))}
@@ -126,7 +202,7 @@ function ndaPlainText(f: NdaFields, blocks: Block[]): string {
 }
 
 /** The NDA on the same Hanini letterhead and layout as the LOI forms: inputs and CRM search on the left, the agreement on the right. */
-function NdaForm({ values, onChange, blocks, onPrint, onCopy, copied }: { values: NdaFields; onChange: (v: NdaFields) => void; blocks: Block[]; onPrint: () => void; onCopy: () => void; copied: boolean }) {
+function NdaForm({ brand, values, onChange, blocks, onPrint, onCopy, copied }: { brand: Brand; values: NdaFields; onChange: (v: NdaFields) => void; blocks: Block[]; onPrint: () => void; onCopy: () => void; copied: boolean }) {
   const set = (k: keyof NdaFields) => (v: string) => onChange({ ...values, [k]: v });
   const useContact = (c: CrmContactRow) => onChange({
     ...values,
@@ -137,6 +213,7 @@ function NdaForm({ values, onChange, blocks, onPrint, onCopy, copied }: { values
   return (
     <div className="pt-form-body pt-form-split">
       <div className="pt-form-left">
+        <PasteFill fields={NDA_FILL_FIELDS} onFill={(v) => onChange({ ...values, ...v })} />
         <FormGroup n={1} title="People">
           <CrmFill onUse={useContact} />
           <div className="pt-form-fields">
@@ -164,11 +241,7 @@ function NdaForm({ values, onChange, blocks, onPrint, onCopy, copied }: { values
       </div>
       <div className="pt-form-right">
         <div className="pt-doc pt-loi" id="form-doc">
-          <div className="pt-loi-head">
-            {/* eslint-disable-next-line @next/next/no-img-element */}
-            <img src="/hanini-wordmark.png" alt="hanini" className="pt-loi-logo" />
-            <div className="pt-loi-addr">Hanini Group &nbsp;|&nbsp; 87 Halsey Street, Newark, New Jersey 07102</div>
-          </div>
+          <Letterhead brand={brand} />
           <h3 className="pt-loi-h pt-loi-title">Mutual Non-Disclosure Agreement</h3>
           {blocks.map((b, i) => <p key={i}>{b.text}</p>)}
           <div className="pt-loi-sigs">
@@ -242,9 +315,10 @@ function CrmFill({ onUse }: { onUse: (c: CrmContactRow) => void }) {
 }
 
 /** One of the four master-template LOIs: fields, CRM fill, and the letter preview that prints. */
-function LoiForm({ kind, values, onChange, onPrint, onCopy, copied }: { kind: LoiKind; values: LoiValues; onChange: (v: LoiValues) => void; onPrint: () => void; onCopy: () => void; copied: boolean }) {
+function LoiForm({ brand, kind, values, onChange, onPrint, onCopy, copied }: { brand: Brand; kind: LoiKind; values: LoiValues; onChange: (v: LoiValues) => void; onPrint: () => void; onCopy: () => void; copied: boolean }) {
   const spec = LOI_SPECS[kind];
   const groups = fieldsBySection(kind);
+  const fillFields = useMemo(() => loiFillFields(allFields(kind), spec.theirRole, spec.ourRole), [kind, spec.theirRole, spec.ourRole]);
   const set = (k: string, v: string) => onChange({ ...values, [k]: v });
   const useContact = (c: CrmContactRow) => onChange({
     ...values,
@@ -260,6 +334,7 @@ function LoiForm({ kind, values, onChange, onPrint, onCopy, copied }: { kind: Lo
   return (
     <div className="pt-form-body pt-form-split">
       <div className="pt-form-left">
+      <PasteFill fields={fillFields} onFill={(v) => onChange({ ...values, ...v })} />
       {FORM_SECTIONS.map((sec, i) => (
         <FormGroup key={sec.id} n={i + 1} title={sec.title}>
           {sec.id === 'people' && <CrmFill onUse={useContact} />}
@@ -294,11 +369,7 @@ function LoiForm({ kind, values, onChange, onPrint, onCopy, copied }: { kind: Lo
       </div>
       <div className="pt-form-right">
       <div className="pt-doc pt-loi" id="form-doc">
-        <div className="pt-loi-head">
-          {/* eslint-disable-next-line @next/next/no-img-element */}
-          <img src="/hanini-wordmark.png" alt="hanini" className="pt-loi-logo" />
-          <div className="pt-loi-addr">Hanini Group &nbsp;|&nbsp; 87 Halsey Street, Newark, New Jersey 07102</div>
-        </div>
+        <Letterhead brand={brand} />
         <p>{fmtLoiDate(val(values, 'date'))}</p>
         <p><strong>VIA EMAIL</strong>{'\n'}{to.join('\n')}</p>
         <p><strong>Re: {spec.re(values)}</strong></p>
