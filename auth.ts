@@ -9,11 +9,73 @@ export const ALLOWED_DOMAIN = (process.env.AUTH_ALLOWED_DOMAIN || 'hanini.com').
 /** True once the Google sign-in credentials are set. Until then nobody can sign in, so the site stays locked. */
 export const authConfigured = !!(process.env.AUTH_SECRET && process.env.AUTH_GOOGLE_ID && process.env.AUTH_GOOGLE_SECRET);
 
+/**
+ * The welcome screen reads the signed-in user's own Google Calendar, so sign-in
+ * also requests read-only calendar access (offline, so a refresh token is issued
+ * on the first consent and the calendar keeps working between sign-ins). The
+ * access token lives in the encrypted JWT session and is only read server-side
+ * (lib/server/googleCalendar.ts); the app never calls useSession, so it never
+ * reaches browser JavaScript.
+ */
+declare module 'next-auth' {
+  interface Session {
+    accessToken?: string;
+  }
+}
+
+declare module '@auth/core/jwt' {
+  interface JWT {
+    accessToken?: string;
+    refreshToken?: string;
+    /** Access-token expiry, epoch ms. */
+    accessTokenExpires?: number;
+  }
+}
+
+const CALENDAR_SCOPE = 'https://www.googleapis.com/auth/calendar.readonly';
+
+async function refreshAccessToken(token: { refreshToken?: string }): Promise<{
+  accessToken?: string;
+  accessTokenExpires?: number;
+  refreshToken?: string;
+} | null> {
+  if (!token.refreshToken) return null;
+  try {
+    const res = await fetch('https://oauth2.googleapis.com/token', {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/x-www-form-urlencoded' },
+      body: new URLSearchParams({
+        client_id: process.env.AUTH_GOOGLE_ID || '',
+        client_secret: process.env.AUTH_GOOGLE_SECRET || '',
+        grant_type: 'refresh_token',
+        refresh_token: token.refreshToken,
+      }),
+    });
+    const body = (await res.json().catch(() => ({}))) as Record<string, unknown>;
+    if (!res.ok || typeof body.access_token !== 'string') return null;
+    return {
+      accessToken: body.access_token,
+      accessTokenExpires:
+        Date.now() + (typeof body.expires_in === 'number' ? body.expires_in : 3600) * 1000,
+      refreshToken: typeof body.refresh_token === 'string' ? body.refresh_token : undefined,
+    };
+  } catch {
+    return null;
+  }
+}
+
 export const { handlers, auth, signIn, signOut } = NextAuth({
   providers: [
     Google({
       // `hd` makes Google's account chooser show only accounts on our domain; the signIn check below enforces it.
-      authorization: { params: { hd: ALLOWED_DOMAIN, prompt: 'select_account' } },
+      authorization: {
+        params: {
+          hd: ALLOWED_DOMAIN,
+          prompt: 'select_account',
+          scope: `openid email profile ${CALENDAR_SCOPE}`,
+          access_type: 'offline',
+        },
+      },
     }),
   ],
   pages: { signIn: '/signin', error: '/signin' },
@@ -24,6 +86,31 @@ export const { handlers, auth, signIn, signOut } = NextAuth({
       const email = String(profile.email || '').toLowerCase();
       const hd = String((profile as { hd?: string }).hd || '').toLowerCase();
       return profile.email_verified === true && email.endsWith('@' + ALLOWED_DOMAIN) && hd === ALLOWED_DOMAIN;
+    },
+    async jwt({ token, account }) {
+      if (account) {
+        // Fresh sign-in: store the tokens Google just issued.
+        token.accessToken = account.access_token;
+        if (account.refresh_token) token.refreshToken = account.refresh_token;
+        token.accessTokenExpires = account.expires_at ? account.expires_at * 1000 : 0;
+        return token;
+      }
+      // Still valid: nothing to do.
+      if (token.accessToken && token.accessTokenExpires && Date.now() < token.accessTokenExpires - 60_000) {
+        return token;
+      }
+      // Expired (or signed in before the calendar scope existed): refresh if we can.
+      // Without a refresh token the calendar stays unavailable until the next sign-in.
+      const next = await refreshAccessToken(token);
+      if (!next) return token;
+      token.accessToken = next.accessToken;
+      token.accessTokenExpires = next.accessTokenExpires;
+      if (next.refreshToken) token.refreshToken = next.refreshToken;
+      return token;
+    },
+    async session({ session, token }) {
+      session.accessToken = token.accessToken;
+      return session;
     },
   },
 });
