@@ -34,9 +34,10 @@ export default function DeptTabs() {
           <div className="pt-portfolio-btns" role="tablist" aria-label="Portfolio">
             {PORTFOLIO_BUTTONS.map((b) => (
               <button key={b.key} type="button" role="tab" aria-selected={portfolio === b.key}
-                className={'pt-tab pt-portfolio-btn' + (portfolio === b.key ? ' pt-tab-on' : '')}
-                title={b.values.join(' + ')} onClick={() => setPortfolio(portfolio === b.key ? null : b.key)}>
-                {b.label} <span>&middot; {portfolioCount(b.values)}</span>
+                className={'pt-square pt-square-portfolio-' + b.key.toLowerCase() + (portfolio === b.key ? ' pt-square-on' : '')}
+                aria-label={b.values.join(' and ')} title={`${b.values.join(' + ')} · ${portfolioCount(b.values)} projects`}
+                onClick={() => setPortfolio(portfolio === b.key ? null : b.key)}>
+                {b.label}
               </button>
             ))}
           </div>
