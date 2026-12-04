@@ -156,26 +156,28 @@ export function firstProject(projects: ProjectRow[], dept: Dept, hidden: Set<str
 }
 
 /** Access tiers (Dec 4, 2026): Tier 1 sections. A section covers one or more
- *  Zoho departments; Development and Design each include their Opportunities
- *  department. Property Management has no Zoho department — its projects are
- *  the AppFolio properties page. */
-export type SectionKey = 'development' | 'design' | 'construction' | 'pm' | 'ventures' | 'operations';
+ *  Zoho departments; Dev includes HD's Opportunities and Design includes
+ *  BS's. Opps is Operations (the OP / J26 projects). Home is the welcome
+ *  screen and Asset is the AppFolio properties page — neither has a Zoho
+ *  department. */
+export type SectionKey = 'home' | 'dev' | 'design' | 'build' | 'venture' | 'opps' | 'asset';
 export const TIER1_SECTIONS: { key: SectionKey; label: string; depts: Dept[]; color: string }[] = [
-  { key: 'development', label: 'Development', depts: ['HD', 'HDO'], color: 'var(--dept-hd)' },
+  { key: 'home', label: 'Home', depts: [], color: '#2f6fbd' },
+  { key: 'dev', label: 'Dev', depts: ['HD', 'HDO'], color: 'var(--dept-hd)' },
   { key: 'design', label: 'Design', depts: ['BS', 'BSO'], color: 'var(--dept-bs)' },
-  { key: 'construction', label: 'Construction', depts: ['UC'], color: 'var(--dept-uc)' },
-  { key: 'pm', label: 'Property Management', depts: [], color: '#800020' },
-  { key: 'ventures', label: 'Ventures', depts: ['HC'], color: 'var(--dept-hd)' },
-  { key: 'operations', label: 'Operations', depts: ['OP'], color: 'var(--dept-op)' },
+  { key: 'build', label: 'Build', depts: ['UC'], color: 'var(--dept-uc)' },
+  { key: 'venture', label: 'Venture', depts: ['HC'], color: 'var(--dept-hd)' },
+  { key: 'opps', label: 'Opps', depts: ['OP'], color: 'var(--dept-op)' },
+  { key: 'asset', label: 'Asset', depts: [], color: '#800020' },
 ];
 
 /** The Tier 1 section a Zoho department belongs to. */
 export function sectionForDept(d: Dept): SectionKey {
   if (d === 'BS' || d === 'BSO') return 'design';
-  if (d === 'UC') return 'construction';
-  if (d === 'HC') return 'ventures';
-  if (d === 'OP') return 'operations';
-  return 'development';
+  if (d === 'UC') return 'build';
+  if (d === 'HC') return 'venture';
+  if (d === 'OP') return 'opps';
+  return 'dev';
 }
 
 /** The primary department of a family: Opportunities fold into their parent (HDO → HD, BSO → BS). */
