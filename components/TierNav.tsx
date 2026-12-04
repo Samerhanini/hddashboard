@@ -46,6 +46,7 @@ export default function TierNav() {
 
   return (
     <div className="pt-tiers">
+      <div className="pt-tier-title">Department</div>
       <div className="pt-tier-btns" role="tablist" aria-label="Section">
         {TIER1_SECTIONS.map((s) => (
           <button key={s.key} type="button" role="tab" aria-selected={section === s.key}
@@ -57,6 +58,7 @@ export default function TierNav() {
         <span className="pt-square pt-square-blank" aria-hidden="true" />
       </div>
       <div className="pt-tier-sep" aria-hidden="true" />
+      <div className="pt-tier-title">Portfolio</div>
       {projects.data.length > 0 && (
         <div className="pt-portfolio-btns" role="tablist" aria-label="Portfolio">
           {PORTFOLIO_BUTTONS.map((b) => (
@@ -70,6 +72,7 @@ export default function TierNav() {
         </div>
       )}
       <div className="pt-tier-sep" aria-hidden="true" />
+      <div className="pt-tier-title">Views</div>
       <div className="pt-tier-btns" role="tablist" aria-label="Destination">
         <button type="button" role="tab" aria-selected={page === 'main' || page === 'properties'}
           className={'pt-square pt-square-projects' + (page === 'main' || page === 'properties' ? ' pt-square-on' : '')}
