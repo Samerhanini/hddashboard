@@ -416,6 +416,7 @@ body{margin:0;background:var(--color-bg);padding:24px}
 .pt-square-tier-venture{--sq:var(--dept-hd)}
 .pt-square-tier-opps{--sq:var(--dept-op)}
 .pt-square-tier-asset{--sq:#800020}
+.pt-square-tier-settings{--sq:#d9822b}
 .pt-square-blank{background:transparent;border-style:dashed;cursor:default}
 .pt-square-blank:hover{border-color:var(--color-border-line)}
 .pt-topbar .pt-userbar{margin:0;align-items:stretch}
