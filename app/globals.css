@@ -40,6 +40,13 @@ body{margin:0;background:var(--color-bg);padding:24px}
 .pt-warn{color:var(--color-warn)}
 .pt-grid2{display:grid;grid-template-columns:repeat(auto-fit,minmax(300px,1fr));gap:var(--cds-gap-md)}
 .pt-h2{font-size:var(--cds-font-size-heading);font-weight:var(--cds-font-weight-medium);margin:0 0 var(--cds-gap-xs)}
+.pt-h3{font-size:var(--cds-font-size-body);font-weight:var(--cds-font-weight-medium);margin:var(--cds-gap-md) 0 var(--cds-gap-xs)}
+/* SK P&L (Dec 5 2026): section headers, subtotal rows, and the NOI / Net Income key rows. */
+.pt-pl-head td{font-weight:var(--cds-font-weight-medium)}
+.pt-pl-total td{font-weight:var(--cds-font-weight-medium)}
+.pt-pl-key td{font-weight:700;border-top:1px solid var(--color-border-line)}
+/* SK Work Orders: urgent priority stands out. */
+.pt-wo-urgent{color:#d93025;font-weight:var(--cds-font-weight-medium)}
 .pt-sub{font-size:var(--cds-font-size-caption);color:var(--color-fg-muted);margin:0 0 var(--cds-gap-md)}
 .pt-tip{position:absolute;pointer-events:none;background:var(--cds-surface-popover);border:1px solid var(--cds-border);box-shadow:var(--cds-shadow-popover);border-radius:var(--cds-radius);padding:var(--cds-pad-sm);font-size:var(--cds-font-size-caption);max-width:240px;z-index:5;line-height:1.4}
 .pt-tip .pt-tip-muted{color:var(--cds-text-secondary)}

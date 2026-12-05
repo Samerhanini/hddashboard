@@ -1,7 +1,7 @@
 'use client';
 
 import { useCallback, useEffect, useMemo, useState, type ReactNode } from 'react';
-import { canEditRole, canManageAccessRole, DEPTS, VIEWS, ADMIN_EMAIL, type AccessLevel, type AccessRule, type Dept, type Page, type ProjectRow, type View } from '@/lib/types';
+import { canEditRole, canManageAccessRole, DEPTS, VIEWS, ADMIN_EMAIL, type AccessLevel, type AccessRule, type Dept, type Page, type ProjectRow, type SkView, type View } from '@/lib/types';
 import { bldgOf, PORTFOLIO_BUTTONS, portfolioMatches, deptFamilyProjects, firstFamilyProject, primaryDept, projectVisible, rowDept, sectionForDept, SK_PORTFOLIO_BUTTONS, TIER1_SECTIONS, type SectionKey } from '@/lib/rules';
 import { useDataset } from '@/lib/useDataset';
 import { DashboardContext, type DashboardState } from './DashboardContext';
@@ -15,6 +15,10 @@ import SettingsView from './views/SettingsView';
 import FormsView from './views/FormsView';
 import WelcomeView from './views/WelcomeView';
 import PropertiesView from './views/PropertiesView';
+import SkPnLView from './views/SkPnLView';
+import SkLeasingView from './views/SkLeasingView';
+import SkWorkOrdersView from './views/SkWorkOrdersView';
+import SkViewNav from './SkViewNav';
 import PeopleView from './views/PeopleView';
 
 // Per-browser settings, same keys as the original so the behaviour matches.
@@ -46,6 +50,8 @@ export default function Dashboard({ userbar, userEmail, userName }: { userbar?: 
   // BS + BSO (see deptFamily in lib/rules.ts). Home and Asset have no department.
   const [section, setSection] = useState<SectionKey>('home');
   const [view, setView] = useState<View>('schedule');
+  // The SK view on the Properties page: Overview, P&L, Leasing, Work Orders.
+  const [skView, setSkView] = useState<SkView>('overview');
   const [projectId, setProjectId] = useState<string | null>(null);
   const [hidden, setHiddenSet] = useState<Set<string>>(() => new Set());
   const [showHidden, setShowHidden] = useState(false);
@@ -172,6 +178,8 @@ export default function Dashboard({ userbar, userEmail, userName }: { userbar?: 
     try { localStorage.setItem(VIEW_KEY, v); } catch { /* storage blocked */ }
   }, []);
 
+  const selectSkView = useCallback((v: SkView) => setSkView(v), []);
+
   const toggleNav = useCallback(() => {
     const next = !navOpen;
     setNavOpen(next);
@@ -191,9 +199,9 @@ export default function Dashboard({ userbar, userEmail, userName }: { userbar?: 
   }, [rows, dept, projectId, hidden, portfolio]);
 
   const state: DashboardState = {
-    dept, section, view, projectId, project, projects: { ...projects, data: rows }, hidden, showHidden, portfolio, selectedProperty, isAdmin, role: myRole, canEdit, canManageAccess, page,
+    dept, section, view, skView, projectId, project, projects: { ...projects, data: rows }, hidden, showHidden, portfolio, selectedProperty, isAdmin, role: myRole, canEdit, canManageAccess, page,
     bldg: project ? bldgOf(project.name) : null,
-    selectSection, selectProject, selectProperty, selectView, setHidden, setPortfolio,
+    selectSection, selectProject, selectProperty, selectView, selectSkView, setHidden, setPortfolio,
     toggleShowHidden: () => { setShowHidden((s) => !s); },
     goHome, goProjects, goDocuments, goSettings, goPeople,
   };
@@ -216,6 +224,7 @@ export default function Dashboard({ userbar, userEmail, userName }: { userbar?: 
               </button>
               <ThemeToggle />
               {page === 'main' && <ViewNav />}
+              {page === 'properties' && <SkViewNav />}
               {page === 'home' && userbar}
             </div>
           )}
@@ -229,7 +238,7 @@ export default function Dashboard({ userbar, userEmail, userName }: { userbar?: 
           ) : page === 'home' ? (
             <WelcomeView userName={userName} onOpenProject={selectProject} />
           ) : page === 'properties' ? (
-            <PropertiesView />
+            skView === 'pnl' ? <SkPnLView /> : skView === 'leasing' ? <SkLeasingView /> : skView === 'work-orders' ? <SkWorkOrdersView /> : <PropertiesView />
           ) : page === 'people' ? (
             <PeopleView />
           ) : page === 'settings' ? (

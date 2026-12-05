@@ -1,0 +1,149 @@
+{
+ "as_of": "2026-12-05",
+ "rows": [
+  {
+   "property": "10 Commerce Newark LLC",
+   "unit": "8I",
+   "tenant": "Hu, Yiyao",
+   "move_in": "03/01/2026",
+   "lease_expires": "12/31/2026",
+   "rent": 2550.0
+  },
+  {
+   "property": "24 Commerce Newark LLC",
+   "unit": "Suite 1427",
+   "tenant": "Ilori CPA, LLC",
+   "move_in": "04/30/2016",
+   "lease_expires": "04/30/2026",
+   "rent": 1004.67
+  },
+  {
+   "property": "39 Lincoln LLC",
+   "unit": "1A",
+   "tenant": "GRAY, DEBORAH",
+   "move_in": "04/01/2025",
+   "lease_expires": "03/31/2026",
+   "rent": 1300.0
+  },
+  {
+   "property": "39 Lincoln LLC",
+   "unit": "4C",
+   "tenant": "Thomas, Jasmine",
+   "move_in": "02/15/2023",
+   "lease_expires": "06/30/2026",
+   "rent": 1850.0
+  },
+  {
+   "property": "39 Lincoln LLC",
+   "unit": "3D",
+   "tenant": "Ajibade, Wale",
+   "move_in": "10/01/2019",
+   "lease_expires": "09/30/2026",
+   "rent": 1200.0
+  },
+  {
+   "property": "39 Lincoln LLC",
+   "unit": "3C",
+   "tenant": "Mcintosh, Antonia",
+   "move_in": "11/01/2025",
+   "lease_expires": "10/31/2026",
+   "rent": 1093.0
+  },
+  {
+   "property": "603 Kennedy Blvd LLC",
+   "unit": "605",
+   "tenant": "Lumbera Inc",
+   "move_in": "02/01/2023",
+   "lease_expires": "01/31/2026",
+   "rent": 1857.63
+  },
+  {
+   "property": "91 Halsey LLC",
+   "unit": "203",
+   "tenant": "Spencer, Susanna",
+   "move_in": "05/01/2021",
+   "lease_expires": "06/30/2026",
+   "rent": 2700.0
+  },
+  {
+   "property": "91 Halsey LLC",
+   "unit": "301",
+   "tenant": "Thomas, Robert A.",
+   "move_in": "12/16/2011",
+   "lease_expires": "06/30/2026",
+   "rent": 1040.0
+  },
+  {
+   "property": "Clinton Street Lofts LLC",
+   "unit": "3D",
+   "tenant": "ismail, Ibrahim",
+   "move_in": "05/03/2024",
+   "lease_expires": "04/30/2026",
+   "rent": 2326.5
+  },
+  {
+   "property": "Clinton Street Lofts LLC",
+   "unit": "2A",
+   "tenant": "Lawrence, Donnell",
+   "move_in": "03/18/2022",
+   "lease_expires": "06/30/2026",
+   "rent": 1599.6
+  },
+  {
+   "property": "Clinton Street Lofts LLC",
+   "unit": "9G",
+   "tenant": "Elliott, Marvette",
+   "move_in": "11/01/2020",
+   "lease_expires": "07/31/2026",
+   "rent": 1609.92
+  },
+  {
+   "property": "Clinton Street Lofts LLC",
+   "unit": "8G",
+   "tenant": "Wingate III, Preston",
+   "move_in": "05/01/2022",
+   "lease_expires": "12/31/2026",
+   "rent": 1896.3
+  },
+  {
+   "property": "Clinton Street Lofts LLC",
+   "unit": "8E",
+   "tenant": "Lopez, Carla",
+   "move_in": "01/15/2025",
+   "lease_expires": "12/31/2026",
+   "rent": 1800.0
+  },
+  {
+   "property": "Clinton Street Lofts LLC",
+   "unit": "7B",
+   "tenant": "Kantorowitz, Daniel",
+   "move_in": "05/01/2020",
+   "lease_expires": "12/31/2026",
+   "rent": 2167.2
+  },
+  {
+   "property": "Clinton Street Lofts LLC",
+   "unit": "2D",
+   "tenant": "Robinson, Evita",
+   "move_in": "08/01/2016",
+   "lease_expires": "12/31/2026",
+   "rent": 1868.58
+  },
+  {
+   "property": "Fulton Commons LLC (17 Fulton)",
+   "unit": "4",
+   "tenant": "Lee, Elaine",
+   "move_in": "03/01/2021",
+   "lease_expires": "12/31/2026",
+   "rent": 1577.72
+  },
+  {
+   "property": "Fulton Commons LLC (19 Fulton)",
+   "unit": "1",
+   "tenant": "Montalvo, Amber",
+   "move_in": "01/01/2026",
+   "lease_expires": "12/31/2026",
+   "rent": 1750.0
+  }
+ ]
+}

@@ -31,6 +31,9 @@ export const ROLES_MATRIX_URL = 'https://docs.google.com/spreadsheets/d/1UYTc4oa
 export const HDFM_URL = 'https://docs.google.com/spreadsheets/d/1EwP49TOyXo1Ic5OfBhBWCVbSycX00ZP_Dg1lkd2lB5Y/';
 
 export type View = 'overview' | 'agenda' | 'schedule' | 'finance' | 'proforma' | 'resources' | 'meetings';
+
+/** The four views on the Properties (SK) page: Overview, P&L, Leasing, Work Orders. */
+export type SkView = 'overview' | 'pnl' | 'leasing' | 'work-orders';
 export const VIEWS: View[] = ['overview', 'agenda', 'schedule', 'finance', 'proforma', 'resources', 'meetings'];
 
 /** Pages behind the sidebar navigation: Home (welcome), Properties (AppFolio),
@@ -312,6 +315,57 @@ export interface AppfolioLoanRow {
 export interface PropertyPortfolioRow {
   property: string;
   portfolio: string;
+}
+
+/** One row of the AppFolio Income Statement (Date Range) snapshot: the P&L.
+ * The statement is consolidated across all properties + corporate entities,
+ * YTD. level is the hierarchy depth (leading spaces / 4); rows with a null
+ * amount are section headers; is_total marks subtotal / headline rows. */
+export interface AppfolioIncomeStatementRow {
+  name: string;
+  amount: number | null;
+  level: number;
+  is_total: boolean;
+}
+
+/** One unit row of the AppFolio Rent Roll snapshot. */
+export interface AppfolioRentRollRow {
+  property: string;
+  unit: string;
+  beds_baths: string;
+  tenant: string;
+  status: string;
+  sqft: string;
+  rent: number | null;
+  deposit: number | null;
+  lease_from: string;
+  lease_to: string;
+  move_in: string;
+  move_out: string;
+  past_due: number | null;
+}
+
+/** One row of the AppFolio Lease Expiration Detail snapshot. */
+export interface AppfolioLeaseExpirationRow {
+  property: string;
+  unit: string;
+  tenant: string;
+  move_in: string;
+  lease_expires: string;
+  rent: number | null;
+}
+
+/** One row of the AppFolio Work Order snapshot. */
+export interface AppfolioWorkOrderRow {
+  property: string;
+  priority: string;
+  job: string;
+  status: string;
+  unit: string;
+  created_at: string;
+  scheduled_start: string;
+  scheduled_end: string;
+  completed_on: string;
 }
 
 /** What every /api/* read route returns. */

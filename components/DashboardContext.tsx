@@ -1,7 +1,7 @@
 'use client';
 
 import { createContext, useContext } from 'react';
-import type { AccessLevel, Dept, Page, ProjectRow, View } from '@/lib/types';
+import type { AccessLevel, Dept, Page, ProjectRow, SkView, View } from '@/lib/types';
 import type { SectionKey } from '@/lib/rules';
 import type { DatasetState } from '@/lib/useDataset';
 
@@ -11,6 +11,8 @@ export interface DashboardState {
   /** The Tier 1 section the sidebar is showing (the access tier a user is in). */
   section: SectionKey;
   view: View;
+  /** The SK view on the Properties page: Overview, P&L, Leasing, Work Orders. */
+  skView: SkView;
   projectId: string | null;
   /** Building key of the current project (ptBldgOf), used by the Meetings view. */
   bldg: string | null;
@@ -36,6 +38,7 @@ export interface DashboardState {
   selectProject: (id: string) => void;
   selectProperty: (name: string | null) => void;
   selectView: (v: View) => void;
+  selectSkView: (v: SkView) => void;
   setHidden: (id: string, hide: boolean) => void;
   setPortfolio: (c: string | null) => void;
   toggleShowHidden: () => void;
