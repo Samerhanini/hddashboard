@@ -2,7 +2,7 @@
 // appfolio_*.json fields listed in reference/datasets.json. Customer and property names line up with
 // the sample projects so the matching rules (ptQbMatch, ptAfMatch) find them.
 
-import type { AppfolioLoanRow, AppfolioSpendRow, QbArRow, QbSalesRow } from '../types';
+import type { AppfolioIncomeStatementRow, AppfolioLeaseExpirationRow, AppfolioLoanRow, AppfolioRentRollRow, AppfolioSpendRow, AppfolioWorkOrderRow, QbArRow, QbSalesRow } from '../types';
 
 // QuickBooks names UC jobs like "153 Halsey J04" (building number, street, job number).
 export const sampleQbSales: QbSalesRow[] = [
@@ -30,4 +30,31 @@ export const sampleAfSpend: AppfolioSpendRow[] = [
 export const sampleAfLoans: AppfolioLoanRow[] = [
   { loan_id: 'sample-loan-1', lender: 'Sample Community Bank', street: '609 Broad St', bldg_num: 609, street_abbr: 'BRO', balance: 7450000, interest_rate: 6.875, monthly_payment: 48932.17, maturity_date: '2028-04-01' },
   { loan_id: 'sample-loan-2', lender: 'Sample Bridge Lender', street: '609 Broad St', bldg_num: 609, street_abbr: 'BRO', balance: 1200000, interest_rate: 9.5, monthly_payment: 9500, maturity_date: '2027-02-15' },
+];
+
+// SK views (Dec 5 2026): sample rows shaped like the appfolio_*.json snapshots,
+// used only while those files are missing.
+export const sampleAfIncomeStatement: AppfolioIncomeStatementRow[] = [
+  { name: 'Operating Income & Expense', amount: null, level: 0, is_total: false },
+  { name: 'Income', amount: null, level: 1, is_total: false },
+  { name: 'Rent - Residential', amount: 120000, level: 4, is_total: false },
+  { name: 'Total REVENUE', amount: 120000, level: 3, is_total: true },
+  { name: 'Total Operating Income', amount: 120000, level: 1, is_total: true },
+  { name: 'Total Operating Expense', amount: 80000, level: 1, is_total: true },
+  { name: 'NOI - Net Operating Income', amount: 40000, level: 1, is_total: true },
+  { name: 'Net Income', amount: 25000, level: 1, is_total: true },
+];
+
+export const sampleAfRentRoll: AppfolioRentRollRow[] = [
+  { property: '609 Broad Street', unit: '1A', beds_baths: '2/1', tenant: 'Sample Tenant', status: 'Current', sqft: '900', rent: 1800, deposit: 1800, lease_from: '01/01/2026', lease_to: '12/31/2026', move_in: '01/01/2026', move_out: '', past_due: 0 },
+  { property: '609 Broad Street', unit: '1B', beds_baths: '1/1', tenant: '', status: 'Vacant-Unrented', sqft: '650', rent: null, deposit: 0, lease_from: '', lease_to: '', move_in: '', move_out: '', past_due: null },
+];
+
+export const sampleAfLeases: AppfolioLeaseExpirationRow[] = [
+  { property: '609 Broad Street', unit: '1A', tenant: 'Sample Tenant', move_in: '01/01/2026', lease_expires: '12/31/2026', rent: 1800 },
+];
+
+export const sampleAfWorkOrders: AppfolioWorkOrderRow[] = [
+  { property: '609 Broad Street', priority: 'Normal', job: 'Sample repair', status: 'Scheduled', unit: '1A', created_at: '12/01/2026', scheduled_start: '12/05/2026 at 10:00 AM', scheduled_end: '12/05/2026 at 11:00 AM', completed_on: '' },
+  { property: '609 Broad Street', priority: 'Urgent', job: 'Sample completed fix', status: 'Completed', unit: '1B', created_at: '11/20/2026', scheduled_start: '', scheduled_end: '', completed_on: '12/02/2026' },
 ];
