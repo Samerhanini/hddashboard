@@ -226,7 +226,9 @@ export function firstFamilyProject(projects: ProjectRow[], dept: Dept, hidden: S
 /** Access rules (Settings page): whether a project is visible to a user with this rule.
  * No rule means everything is visible (fail open). A rule lists departments (all their
  * projects are visible) plus extra projects by name or Zoho ID; "All" in either list
- * means everything. */
+ * means everything. VN is the Tier 1 name for Ventures, whose Zoho department is HC,
+ * so a ticked VN opens HC projects; SK is the Properties page and is checked by
+ * canSeeProperties below, not here (no Zoho project carries department SK). */
 export function projectVisible(p: ProjectRow, rule: AccessRule | null): boolean {
   if (!rule) return true;
   // Access level decides what the row's restrictions mean (Dec 5, 2026).
@@ -241,11 +243,26 @@ export function projectVisible(p: ProjectRow, rule: AccessRule | null): boolean 
   }
   const depts = split(rule.departments).map((d) => d.toUpperCase());
   if (depts.includes('ALL') || projs.includes('ALL')) return true;
+  // VN (Ventures) is the Tier 1 name for the HC department.
+  if (depts.includes('VN')) depts.push('HC');
   const d = rowDept(p);
   if (d && depts.includes(d)) return true;
   const name = String(p.name || '').toUpperCase();
   if (projs.includes(name) || projs.includes(String(p.id || '').toUpperCase())) return true;
   return false;
+}
+
+/** Whether a user with this access rule may open the Properties (SK) page.
+ * No rule means yes (fail open); Super Admin / Admin always yes; otherwise
+ * only when the SK department is ticked (or "All"). The Properties page is
+ * not a project list, so an SK tick opens it at every level, Interns included. */
+export function canSeeProperties(rule: AccessRule | null): boolean {
+  if (!rule) return true;
+  if (rule.role === 'super-admin' || rule.role === 'admin') return true;
+  const split = (s: string) => String(s || '').split(',').map((x) => x.trim().toUpperCase()).filter(Boolean);
+  const depts = split(rule.departments);
+  const projs = split(rule.projects);
+  return depts.includes('ALL') || projs.includes('ALL') || depts.includes('SK');
 }
 
 /** ptQbMatch: "UC153...-J04..." -> the QuickBooks customer starting "153 " and containing "J04". */
