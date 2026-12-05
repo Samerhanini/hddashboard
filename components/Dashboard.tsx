@@ -2,7 +2,7 @@
 
 import { useCallback, useEffect, useMemo, useState, type ReactNode } from 'react';
 import { canEditRole, canManageAccessRole, DEPTS, VIEWS, ADMIN_EMAIL, type AccessLevel, type AccessRule, type Dept, type Page, type ProjectRow, type SkView, type View } from '@/lib/types';
-import { bldgOf, PORTFOLIO_BUTTONS, portfolioMatches, deptFamilyProjects, firstFamilyProject, primaryDept, projectVisible, rowDept, sectionForDept, SK_PORTFOLIO_BUTTONS, TIER1_SECTIONS, type SectionKey } from '@/lib/rules';
+import { bldgOf, PORTFOLIO_BUTTONS, portfolioMatches, deptFamilyProjects, firstFamilyProject, primaryDept, projectVisible, rowDept, sectionForDept, canSeeProperties as canSeePropertiesRule, SK_PORTFOLIO_BUTTONS, TIER1_SECTIONS, type SectionKey } from '@/lib/rules';
 import { useDataset } from '@/lib/useDataset';
 import { DashboardContext, type DashboardState } from './DashboardContext';
 import ProjectBrowser from './ProjectBrowser';
@@ -99,6 +99,9 @@ export default function Dashboard({ userbar, userEmail, userName }: { userbar?: 
   const myRole: AccessLevel | null = isAdmin ? 'super-admin' : (myRule ? myRule.role : null);
   const canEdit = canEditRole(myRole);
   const canManageAccess = canManageAccessRole(myRole);
+  // SK (Properties page) access (Dec 5, 2026): no rule, Super Admin / Admin,
+  // or an SK tick on the Settings page. Samer is Super Admin, so always true for him.
+  const canSeeProperties = isAdmin || canSeePropertiesRule(myRule);
   const rows = useMemo(
     () => (isAdmin ? projects.data : projects.data.filter((p) => projectVisible(p, myRule))),
     [projects.data, myRule, isAdmin],
@@ -134,6 +137,8 @@ export default function Dashboard({ userbar, userEmail, userName }: { userbar?: 
   // departments. Home is the welcome screen; Asset has no Zoho department —
   // it shows the AppFolio properties page.
   const selectSection = useCallback((key: SectionKey) => {
+    // No SK tick means no Properties page — ignore the tap.
+    if (key === 'asset' && !canSeeProperties) return;
     setSection(key);
     if (key === 'home') { setPage('home'); return; }
     if (key === 'asset') { setPage('properties'); return; }
@@ -144,7 +149,7 @@ export default function Dashboard({ userbar, userEmail, userName }: { userbar?: 
     history.replaceState(null, '', '#' + primary);
     window.scrollTo({ top: 0 });
     setPage('main');
-  }, [rows, hidden]);
+  }, [rows, hidden, canSeeProperties]);
 
   // Opening a project (e.g. from a task card on Home) also moves the sidebar
   // to that project's Tier 1 section, so the selection is never yanked away.
@@ -199,7 +204,7 @@ export default function Dashboard({ userbar, userEmail, userName }: { userbar?: 
   }, [rows, dept, projectId, hidden, portfolio]);
 
   const state: DashboardState = {
-    dept, section, view, skView, projectId, project, projects: { ...projects, data: rows }, hidden, showHidden, portfolio, selectedProperty, isAdmin, role: myRole, canEdit, canManageAccess, page,
+    dept, section, view, skView, projectId, project, projects: { ...projects, data: rows }, hidden, showHidden, portfolio, selectedProperty, isAdmin, role: myRole, canEdit, canManageAccess, canSeeProperties, page,
     bldg: project ? bldgOf(project.name) : null,
     selectSection, selectProject, selectProperty, selectView, selectSkView, setHidden, setPortfolio,
     toggleShowHidden: () => { setShowHidden((s) => !s); },
@@ -238,7 +243,12 @@ export default function Dashboard({ userbar, userEmail, userName }: { userbar?: 
           ) : page === 'home' ? (
             <WelcomeView userName={userName} onOpenProject={selectProject} />
           ) : page === 'properties' ? (
-            skView === 'pnl' ? <SkPnLView /> : skView === 'leasing' ? <SkLeasingView /> : skView === 'work-orders' ? <SkWorkOrdersView /> : <PropertiesView />
+            !canSeeProperties ? (
+              <>
+                <h2 className="pt-h2">Properties</h2>
+                <p className="pt-empty">You don&rsquo;t have access to Properties. Ask Samer to tick SK for you on the Settings page.</p>
+              </>
+            ) : skView === 'pnl' ? <SkPnLView /> : skView === 'leasing' ? <SkLeasingView /> : skView === 'work-orders' ? <SkWorkOrdersView /> : <PropertiesView />
           ) : page === 'people' ? (
             <PeopleView />
           ) : page === 'settings' ? (
