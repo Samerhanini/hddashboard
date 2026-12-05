@@ -4,6 +4,8 @@ import type { Dept, View } from '@/lib/types';
 import { useDashboard } from './DashboardContext';
 import AgendaView from './views/AgendaView';
 import { AppFolioCard, QuickBooksCard } from './views/FinanceView';
+import LegalView from './views/LegalView';
+import MediaView from './views/MediaView';
 import MeetingsView from './views/MeetingsView';
 import OverviewView from './views/OverviewView';
 import ProformaView from './views/ProformaView';
@@ -30,6 +32,8 @@ const SECTIONS: SectionDef[] = [
   { id: 'project-meetings', view: 'meetings', Component: MeetingsView },
   { id: 'project-agenda', view: 'agenda', Component: AgendaView },
   { id: 'project-proforma', view: 'proforma', Component: ProformaView },
+  { id: 'project-legal', view: 'legal', Component: LegalView },
+  { id: 'project-media', view: 'media', Component: MediaView },
 ];
 
 /** ptApplyView: show only the sections of the current view, respecting the per-department limits. */
