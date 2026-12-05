@@ -85,7 +85,8 @@ export default function SettingsView({ onBack }: { onBack: () => void }) {
       <h2 className="pt-subpage-title">Settings — access</h2>
       <p className="pt-subpage-note">
         Choose what each person can see. A person with no row here sees everything. Once a row exists,
-        they see only the departments ticked plus the projects listed — and nothing else. You always see
+        they see only the departments ticked plus the projects listed — and nothing else. Leave a person’s
+        Projects blank for none; “All” means every project. You always see
         everything. Changes take effect when they reload the dashboard. Departments and projects are saved
         to the Access tab of the Roles Matrix sheet, so you can edit them there too.
       </p>
@@ -120,7 +121,6 @@ export default function SettingsView({ onBack }: { onBack: () => void }) {
                     <datalist id="pt-project-names">
                       {projectNames.map((n) => <option key={n} value={n} />)}
                     </datalist>
-                    <div className="pt-acc-hint">Leave blank for none. “All” means every project.</div>
                   </td>
                   <td>
                     <button type="button" className="pt-acc-save" disabled={saving === d.email} onClick={() => save(d)}>
