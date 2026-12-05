@@ -22,6 +22,8 @@ export interface DashboardState {
   portfolio: string | null;
   /** Property picked in the sidebar T4 list on the Properties page (null = all properties). */
   selectedProperty: string | null;
+  /** True for Samer — the only one who sees the Settings square and page. */
+  isAdmin: boolean;
   /** The page the sidebar navigation is showing. */
   page: Page;
   selectSection: (s: SectionKey) => void;
@@ -35,6 +37,7 @@ export interface DashboardState {
   /** Tier 3 Projects: the Properties page when in Property Management, else the Projects workspace. */
   goProjects: () => void;
   goDocuments: () => void;
+  goSettings: () => void;
   goPeople: () => void;
 }
 

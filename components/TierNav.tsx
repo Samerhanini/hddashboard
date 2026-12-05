@@ -11,13 +11,19 @@ const HOME_ICON = (
   <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true"><path d="M3 9l9-7 9 7v11a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2Z" /><path d="M9 22V12h6v10" /></svg>
 );
 
+/** The Settings gear (Dec 5, 2026): moved here from the topbar into the empty 8th Tier 1 square. */
+const SETTINGS_ICON = (
+  <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true"><circle cx="12" cy="12" r="3" /><path d="M19.4 15a1.7 1.7 0 0 0 .34 1.87l.06.06a2 2 0 1 1-2.83 2.83l-.06-.06a1.7 1.7 0 0 0-1.87-.34 1.7 1.7 0 0 0-1 1.55V21a2 2 0 1 1-4 0v-.09a1.7 1.7 0 0 0-1-1.55 1.7 1.7 0 0 0-1.87.34l-.06.06a2 2 0 1 1-2.83-2.83l-.06-.06a1.7 1.7 0 0 0 .34-1.87 1.7 1.7 0 0 0-1.55-1H3a2 2 0 1 1 0-4h.09a1.7 1.7 0 0 0 1.55-1 1.7 1.7 0 0 0-.34-1.87l-.06-.06a2 2 0 1 1 2.83-2.83l.06.06a1.7 1.7 0 0 0 1.87.34h.01a1.7 1.7 0 0 0 1-1.55V3a2 2 0 1 1 4 0v.09a1.7 1.7 0 0 0 1 1.55h.01a1.7 1.7 0 0 0 1.87-.34l.06-.06a2 2 0 1 1 2.83 2.83l-.06.06a1.7 1.7 0 0 0-.34 1.87v.01a1.7 1.7 0 0 0 1.55 1H21a2 2 0 1 1 0 4h-.09a1.7 1.7 0 0 0-1.55 1Z" /></svg>
+);
+
 /** The sidebar's three access tiers (Dec 4, 2026): all three use the same
- *  48px square buttons. Tier 1 has 8 squares (7 sections + 1 blank for later),
- *  Tier 2 the 4 portfolios, Tier 3 the 3 destinations + 1 blank. Thick lines
+ *  48px square buttons. Tier 1 has 8 squares (7 sections + Settings, admin
+ *  only — other users still see a blank 8th square), Tier 2 the 4 portfolios,
+ *  Tier 3 the 3 destinations + 1 blank. Thick lines
  *  separate the tiers; there are no tier labels. Project tiles still render
  *  below this, on the Projects page only. */
 export default function TierNav() {
-  const { section, selectSection, portfolio, setPortfolio, projects, page, goProjects, goDocuments, goPeople } = useDashboard();
+  const { section, selectSection, portfolio, setPortfolio, projects, page, isAdmin, goProjects, goDocuments, goSettings, goPeople } = useDashboard();
   const pp = usePropertyPortfolios();
 
   // Projects in a portfolio button's group, excluding Completed/Cancelled (same as the tiles).
@@ -43,7 +49,15 @@ export default function TierNav() {
             {s.key === 'home' ? HOME_ICON : s.label}
           </button>
         ))}
-        <span className="pt-square pt-square-blank" aria-hidden="true" />
+        {isAdmin ? (
+          <button type="button" role="tab" aria-selected={page === 'settings'}
+            className={'pt-square pt-square-tier-settings' + (page === 'settings' ? ' pt-square-on' : '')}
+            aria-label="Settings" title="Settings" onClick={goSettings}>
+            {SETTINGS_ICON}
+          </button>
+        ) : (
+          <span className="pt-square pt-square-blank" aria-hidden="true" />
+        )}
       </div>
       <div className="pt-tier-sep" aria-hidden="true" />
       <div className="pt-tier-title">Portfolio</div>
