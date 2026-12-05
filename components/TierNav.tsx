@@ -1,6 +1,7 @@
 'use client';
 
-import { PORTFOLIO_BUTTONS, TIER1_SECTIONS } from '@/lib/rules';
+import { usePropertyPortfolios } from '@/lib/hooks';
+import { PORTFOLIO_BUTTONS, SK_PORTFOLIO_BUTTONS, TIER1_SECTIONS } from '@/lib/rules';
 import { useDashboard } from './DashboardContext';
 
 /** Tier 1 shows department-code letters, not icons (Dec 5, 2026): HD, BS, UC,
@@ -17,12 +18,20 @@ const HOME_ICON = (
  *  below this, on the Projects page only. */
 export default function TierNav() {
   const { section, selectSection, portfolio, setPortfolio, projects, page, goProjects, goDocuments, goPeople } = useDashboard();
+  const pp = usePropertyPortfolios();
 
   // Projects in a portfolio button's group, excluding Completed/Cancelled (same as the tiles).
   const portfolioCount = (values: string[]): number =>
     projects.data.filter(
       (p) => values.includes((p.portfolio || '').trim()) && p.status !== 'Completed' && p.status !== 'Cancelled',
     ).length;
+
+  // On the Properties page (SK section) the portfolio row switches to the portfolios Samer marked
+  // on the Properties tab of the Roles Matrix sheet: All, HG, HR, 3D.
+  const skMode = section === 'asset';
+  const portfolioButtons = skMode ? SK_PORTFOLIO_BUTTONS : PORTFOLIO_BUTTONS;
+  const skCount = (values: string[]): number =>
+    pp.data.filter((r) => values.includes(r.portfolio)).length;
 
   return (
     <div className="pt-tiers">
@@ -42,14 +51,17 @@ export default function TierNav() {
         <div className="pt-portfolio-btns" role="tablist" aria-label="Portfolio">
           <button type="button" role="tab" aria-selected={portfolio === null}
             className={'pt-square pt-square-portfolio-all' + (portfolio === null ? ' pt-square-on' : '')}
-            aria-label="All portfolios" title={`All · ${projects.data.filter((p) => p.status !== 'Completed' && p.status !== 'Cancelled').length} projects`}
+            aria-label="All portfolios" title={skMode ? 'All portfolios' : `All · ${projects.data.filter((p) => p.status !== 'Completed' && p.status !== 'Cancelled').length} projects`}
             onClick={() => setPortfolio(null)}>
             All
           </button>
-          {PORTFOLIO_BUTTONS.map((b) => (
+          {portfolioButtons.map((b) => (
             <button key={b.key} type="button" role="tab" aria-selected={portfolio === b.key}
               className={'pt-square pt-square-portfolio-' + b.key.toLowerCase() + (portfolio === b.key ? ' pt-square-on' : '')}
-              aria-label={b.values.join(' and ')} title={`${b.values.join(' + ')} · ${portfolioCount(b.values)} projects`}
+              aria-label={b.values.join(' and ')}
+              title={skMode
+                ? (pp.status === 'ok' ? `${b.values.join(' + ')} · ${skCount(b.values)} properties` : b.values.join(' + '))
+                : `${b.values.join(' + ')} · ${portfolioCount(b.values)} projects`}
               onClick={() => setPortfolio(portfolio === b.key ? null : b.key)}>
               {b.label}
             </button>
@@ -57,7 +69,7 @@ export default function TierNav() {
         </div>
       )}
       <div className="pt-tier-sep" aria-hidden="true" />
-      <div className="pt-tier-title">Views</div>
+      <div className="pt-tier-title">Master Views</div>
       <div className="pt-tier-btns" role="tablist" aria-label="Destination">
         <button type="button" role="tab" aria-selected={page === 'main' || page === 'properties'}
           className={'pt-square pt-square-projects' + (page === 'main' || page === 'properties' ? ' pt-square-on' : '')}

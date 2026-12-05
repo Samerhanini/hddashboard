@@ -2,7 +2,7 @@
 
 import { useCallback, useEffect, useMemo, useState, type ReactNode } from 'react';
 import { DEPTS, VIEWS, ADMIN_EMAIL, type AccessRule, type Dept, type Page, type ProjectRow, type View } from '@/lib/types';
-import { bldgOf, portfolioMatches, deptFamilyProjects, firstFamilyProject, primaryDept, projectVisible, rowDept, sectionForDept, TIER1_SECTIONS, type SectionKey } from '@/lib/rules';
+import { bldgOf, PORTFOLIO_BUTTONS, portfolioMatches, deptFamilyProjects, firstFamilyProject, primaryDept, projectVisible, rowDept, sectionForDept, SK_PORTFOLIO_BUTTONS, TIER1_SECTIONS, type SectionKey } from '@/lib/rules';
 import { useDataset } from '@/lib/useDataset';
 import { DashboardContext, type DashboardState } from './DashboardContext';
 import ProjectBrowser from './ProjectBrowser';
@@ -101,6 +101,18 @@ export default function Dashboard({ userbar, userEmail, userName }: { userbar?: 
       setProjectId(first.id);
     }
   }, [projects.status, rows, dept, hidden, projectId, portfolio]);
+
+  // A portfolio picked in one context is meaningless in the other: AX (Axria)
+  // would filter every property out on the Properties page, and 3D would filter
+  // every project out on the Projects page. Clear it on switching contexts.
+  useEffect(() => {
+    if (!portfolio) return;
+    const sk = section === 'asset' || page === 'properties';
+    const valid = sk
+      ? SK_PORTFOLIO_BUTTONS.some((b) => b.key === portfolio)
+      : PORTFOLIO_BUTTONS.some((b) => b.key === portfolio);
+    if (!valid) setPortfolio(null);
+  }, [section, page, portfolio]);
 
   const project = useMemo(() => rows.find((p) => p.id === projectId) || null, [rows, projectId]);
 

@@ -1,7 +1,8 @@
 'use client';
 
 import { useMemo, useState } from 'react';
-import { useAfLoans, useAfSpend } from '@/lib/hooks';
+import { useAfLoans, useAfSpend, usePropertyPortfolios } from '@/lib/hooks';
+import { useDashboard } from '../DashboardContext';
 
 // Properties — every property in AppFolio (from the AppFolio snapshots), with
 // spend and the loans on each one. Loans join to a property by building number
@@ -17,9 +18,18 @@ function fmtMaturity(iso: string | null): string {
 }
 
 export default function PropertiesView() {
+  const { portfolio } = useDashboard();
   const s = useAfSpend();
   const l = useAfLoans();
+  const pp = usePropertyPortfolios();
   const [q, setQ] = useState('');
+
+  // Portfolio per property, from the Properties tab of the Roles Matrix sheet.
+  const portfolioByProperty = useMemo(() => {
+    const m = new Map<string, string>();
+    for (const r of pp.data) m.set(r.property.toUpperCase(), r.portfolio);
+    return m;
+  }, [pp.data]);
 
   const loansByKey = useMemo(() => {
     const m = new Map<string, typeof l.data>();
@@ -40,6 +50,7 @@ export default function PropertiesView() {
         return { ...p, loans: loansByKey.get(k) || [] };
       })
       .filter((p) => {
+        if (portfolio && (portfolioByProperty.get(p.property.toUpperCase()) || '') !== portfolio) return false;
         if (!needle) return true;
         const hay = [p.property, p.street, p.city, ...p.loans.map((x) => x.lender)]
           .join(' ')
@@ -47,7 +58,7 @@ export default function PropertiesView() {
         return hay.includes(needle);
       })
       .sort((a, b) => a.property.localeCompare(b.property));
-  }, [s.data, loansByKey, q]);
+  }, [s.data, loansByKey, q, portfolio, portfolioByProperty]);
 
   const loading = s.status === 'loading' || l.status === 'loading';
   const error = s.status === 'error' || l.status === 'error';
@@ -76,6 +87,7 @@ export default function PropertiesView() {
         <>
           <p className="pt-sub">
             Showing {rows.length} of {s.data.length} properties
+            {portfolio ? ` · ${portfolio}` : ''}
           </p>
           <div className="pt-table-wrap">
             <table className="pt-table">
