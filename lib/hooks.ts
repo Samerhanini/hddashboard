@@ -2,7 +2,7 @@
 
 import type {
   AgendaNoteRow, AppfolioLoanRow, AppfolioSpendRow, CrmContactRow, HoursRow, ManualTaskNote, MeetingRow,
-  MyTaskRow, PhaseRow, ProformaSection, ProjectRateRow, QbArRow, QbSalesRow, RosterRow, TaskRow, TodayEvent,
+  MyTaskRow, PhaseRow, ProformaSection, ProjectRateRow, PropertyPortfolioRow, QbArRow, QbSalesRow, RosterRow, TaskRow, TodayEvent,
 } from './types';
 import { useDataset } from './useDataset';
 import { RULES } from './validate';
@@ -30,6 +30,7 @@ export const useQbSales = (on = true) => useDataset<QbSalesRow>(on ? '/api/quick
 export const useQbAr = (on = true) => useDataset<QbArRow>(on ? '/api/quickbooks/ar' : null);
 export const useAfSpend = (on = true) => useDataset<AppfolioSpendRow>(on ? '/api/appfolio/spend' : null);
 export const useAfLoans = (on = true) => useDataset<AppfolioLoanRow>(on ? '/api/appfolio/loans' : null);
+export const usePropertyPortfolios = (on = true) => useDataset<PropertyPortfolioRow>(on ? '/api/property-portfolios' : null);
 
 /** meetings: Gemini notes whose title contains the building key ('none' when the project has no usable key). */
 export const useMeetings = (bldg: string | null) =>

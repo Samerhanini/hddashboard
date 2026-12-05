@@ -132,6 +132,14 @@ export const PORTFOLIO_BUTTONS: { key: string; label: string; values: string[] }
 ];
 // BS (Kirk + JK) has no button — those projects show under All (Dec 4, 2026).
 
+/** The portfolio buttons shown on the Properties page (SK section): the values Samer marked on the
+ *  Properties tab of the Roles Matrix sheet. Each button matches that exact sheet value. */
+export const SK_PORTFOLIO_BUTTONS: { key: string; label: string; values: string[] }[] = [
+  { key: 'HG', label: 'HG', values: ['HG'] },
+  { key: 'HR', label: 'HR', values: ['HR'] },
+  { key: '3D', label: '3D', values: ['3D'] },
+];
+
 /** True when the row belongs to the selected portfolio button (null = all portfolios). */
 export function portfolioMatches(p: ProjectRow, portfolio: string | null): boolean {
   if (!portfolio) return true;

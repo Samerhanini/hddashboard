@@ -274,6 +274,12 @@ export interface AppfolioLoanRow {
   maturity_date: string | null;
 }
 
+/** One row of the "Properties" tab of the Project Roles Matrix sheet: the portfolio Samer marked for a property. */
+export interface PropertyPortfolioRow {
+  property: string;
+  portfolio: string;
+}
+
 /** What every /api/* read route returns. */
 export interface ApiRows<T> {
   rows: T[];
