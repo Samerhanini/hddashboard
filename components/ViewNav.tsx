@@ -1,6 +1,6 @@
 'use client';
 
-import type { View } from '@/lib/types';
+import { OP_HIDDEN_VIEWS, type View } from '@/lib/types';
 import { useDashboard } from './DashboardContext';
 
 const svgProps = {
@@ -19,12 +19,14 @@ const ITEMS: { view: View; label: string; icon: React.ReactNode }[] = [
   { view: 'meetings', label: 'Meetings', icon: <svg {...svgProps}><rect x="3" y="6" width="12" height="12" rx="2" /><path d="M15 10.5l6-3.5v10l-6-3.5" /></svg> },
 ];
 
-/** The seven view buttons. */
+/** The seven view buttons — minus People, Agenda, Schedule and Proforma in OP,
+ * where only Finance, Resources and Meetings apply. */
 export default function ViewNav() {
-  const { view, selectView } = useDashboard();
+  const { view, selectView, dept } = useDashboard();
+  const items = dept === 'OP' ? ITEMS.filter((it) => !OP_HIDDEN_VIEWS.includes(it.view)) : ITEMS;
   return (
     <nav className="pt-views" role="tablist" aria-label="Project view" id="project-views">
-      {ITEMS.map((it) => {
+      {items.map((it) => {
         const on = it.view === view;
         return (
           <button key={it.view} type="button" role="tab" aria-selected={on}
