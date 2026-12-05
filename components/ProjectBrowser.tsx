@@ -1,7 +1,8 @@
 'use client';
 
+import { useState } from 'react';
 import { format } from 'd3';
-import { afMatch, deptBadgeInverted, portfolioMatches, deptFamilyProjects, homeDeptOf, projectBadge, qbMatch, rowDept, tileTitle } from '@/lib/rules';
+import { afMatch, deptBadgeInverted, isOpportunityProject, portfolioMatches, deptFamilyProjects, homeDeptOf, projectBadge, qbMatch, rowDept, tileTitle } from '@/lib/rules';
 import { DEPT_COLORS, ROLES_MATRIX_URL } from '@/lib/types';
 import { useAfLoans, useAfSpend, useQbAr, useQbSales } from '@/lib/hooks';
 import type { ProjectRow } from '@/lib/types';
@@ -12,14 +13,17 @@ const fmtNum = format(',');
 /** Project tiles with hide/unhide (projectIcons + hiddenToggle in the original). */
 export default function ProjectBrowser() {
   const { dept, projects, projectId, hidden, showHidden, selectProject, setHidden, toggleShowHidden, hasFinance, portfolio } = useDashboardWithFinance();
-  const hiddenCount = projects.status === 'ok' ? deptFamilyProjects(projects.data, dept, hidden, 'hidden').filter((p) => portfolioMatches(p, portfolio)).length : 0;
+  // Category filter (Dec 5, 2026): Active (default) or Opportunities, within the department shown.
+  const [cat, setCat] = useState<'active' | 'opps'>('active');
+  const inCat = (p: ProjectRow) => cat === 'opps' ? isOpportunityProject(p) : (p.status === 'Active' && !isOpportunityProject(p));
+  const hiddenCount = projects.status === 'ok' ? deptFamilyProjects(projects.data, dept, hidden, 'hidden').filter((p) => portfolioMatches(p, portfolio) && inCat(p)).length : 0;
 
   let body: React.ReactNode = null;
   if (projects.status === 'error') body = <div className="pt-empty">Failed to load</div>;
   else if (projects.status === 'ok') {
-    const list = deptFamilyProjects(projects.data, dept, hidden, showHidden ? 'hidden' : 'visible').filter((p) => portfolioMatches(p, portfolio));
+    const list = deptFamilyProjects(projects.data, dept, hidden, showHidden ? 'hidden' : 'visible').filter((p) => portfolioMatches(p, portfolio) && inCat(p));
     if (!list.length) {
-      body = <div className="pt-empty">{showHidden ? `No hidden projects in ${dept}.` : `No projects to show in ${dept}.`}</div>;
+      body = <div className="pt-empty">{showHidden ? `No hidden ${cat === 'opps' ? 'opportunities' : 'active projects'} in ${dept}.` : `No ${cat === 'opps' ? 'opportunities' : 'active projects'} to show in ${dept}.`}</div>;
     } else {
       body = list.map((p) => {
         const on = p.id === projectId;
@@ -62,6 +66,12 @@ export default function ProjectBrowser() {
         {dept === 'OP' && (
           <a className="pt-hidden-btn" href={ROLES_MATRIX_URL} target="_blank" rel="noreferrer">Project Roles Matrix ↗</a>
         )}
+      </div>
+      <div className="pt-cat-bar" role="tablist" aria-label="Project category">
+        <button type="button" role="tab" aria-selected={cat === 'active'}
+          className={'pt-cat' + (cat === 'active' ? ' pt-cat-on' : '')} onClick={() => setCat('active')}>Active</button>
+        <button type="button" role="tab" aria-selected={cat === 'opps'}
+          className={'pt-cat' + (cat === 'opps' ? ' pt-cat-on' : '')} onClick={() => setCat('opps')}>Opportunities</button>
       </div>
       {dept === 'OP' && (
         <div style={{ display: 'flex', flexWrap: 'wrap', gap: '4px 14px', fontSize: 12, color: 'var(--color-fg-muted)', margin: '2px 0 8px' }}>
