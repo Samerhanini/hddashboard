@@ -4,6 +4,8 @@ export type BrandId = 'group' | 'development' | 'consulting' | 'brick' | 'urbanc
 export type Brand = {
   id: BrandId;
   name: string;
+  /** Two-letter initials shown on the Tier 6 square button. */
+  short: string;
   /** Logo shown on the letterhead (served from /public). */
   logo: string;
   /** Logo height on the letterhead, in px. */
@@ -17,12 +19,12 @@ export type Brand = {
 };
 
 export const BRANDS: Brand[] = [
-  { id: 'development', name: 'Hanini Development', logo: '/hanini-wordmark.png', logoHeight: 34, tagline: 'DEVELOPMENT', ink: '#1F4E6E', accent: '#1F4E6E' },
-  { id: 'group', name: 'Hanini Group', logo: '/hanini-wordmark.png', logoHeight: 34, ink: '#1F4E6E', accent: '#1F4E6E' },
-  { id: 'consulting', name: 'Hanini Consulting', logo: '/hanini-wordmark.png', logoHeight: 34, tagline: 'CONSULTING', ink: '#1F4E6E', accent: '#1F4E6E' },
-  { id: 'brick', name: 'Brick Studios', logo: '/brands/brick-studios.png', logoHeight: 52, ink: '#AA3232', accent: '#AA3232' },
-  { id: 'urbancore', name: 'UrbanCore Builders', logo: '/brands/urbancore.png', logoHeight: 52, ink: '#092D65', accent: '#F16136' },
-  { id: 'skye', name: 'Skye Management', logo: '/brands/skye.png', logoHeight: 44, ink: '#7A797A', accent: '#EE8327' },
+  { id: 'development', name: 'Hanini Development', short: 'HD', logo: '/hanini-wordmark.png', logoHeight: 34, tagline: 'DEVELOPMENT', ink: '#1F4E6E', accent: '#1F4E6E' },
+  { id: 'group', name: 'Hanini Group', short: 'HG', logo: '/hanini-wordmark.png', logoHeight: 34, ink: '#1F4E6E', accent: '#1F4E6E' },
+  { id: 'consulting', name: 'Hanini Consulting', short: 'HC', logo: '/hanini-wordmark.png', logoHeight: 34, tagline: 'CONSULTING', ink: '#1F4E6E', accent: '#1F4E6E' },
+  { id: 'brick', name: 'Brick Studios', short: 'BS', logo: '/brands/brick-studios.png', logoHeight: 52, ink: '#AA3232', accent: '#AA3232' },
+  { id: 'urbancore', name: 'UrbanCore Builders', short: 'UC', logo: '/brands/urbancore.png', logoHeight: 52, ink: '#092D65', accent: '#F16136' },
+  { id: 'skye', name: 'Skye Management', short: 'SK', logo: '/brands/skye.png', logoHeight: 44, ink: '#7A797A', accent: '#EE8327' },
 ];
 
 export const DEFAULT_BRAND: BrandId = 'group';

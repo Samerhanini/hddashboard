@@ -371,7 +371,7 @@ body{margin:0;background:var(--color-bg);padding:24px}
 .pt-square-home{--sq:#2f6fbd}
 .pt-square-properties{--sq:#800020}
 .pt-square-projects{--sq:#a44a8f}
-.pt-square-documents{--sq:#3d9970}
+.pt-square-legal{--sq:#3d9970}
 .pt-square-settings{--sq:#d9822b}
 .pt-square-people{--sq:#0f766e}
 
@@ -478,11 +478,7 @@ button.pt-welcome-link:hover .pt-welcome-name{text-decoration:underline}
 .pt-brands{margin-top:var(--cds-gap-md,16px)}
 .pt-brands-h{font-size:var(--cds-font-size-caption);font-weight:600;letter-spacing:.06em;text-transform:uppercase;color:var(--color-fg-muted);margin:0 0 8px}
 .pt-brands-row{display:flex;gap:8px;flex-wrap:wrap}
-.pt-brand{display:inline-flex;align-items:center;gap:8px;font:inherit;font-size:var(--cds-font-size-body,13px);color:var(--color-fg);background:color-mix(in srgb,var(--brand-accent) 8%,var(--color-panel));border:1px solid color-mix(in srgb,var(--brand-accent) 45%,var(--color-border-line));border-left:4px solid var(--brand-accent);border-radius:var(--cds-radius);padding:8px 12px;cursor:pointer}
-.pt-brand:hover{border-color:var(--brand-accent)}
-.pt-brand-on{background:var(--brand-ink);border-color:var(--brand-ink);border-left-color:var(--brand-accent);color:#fff;font-weight:600}
-.pt-brand-sw{display:inline-flex;gap:2px}
-.pt-brand-sw i{display:block;width:10px;height:10px;border-radius:50%;box-shadow:0 0 0 1px rgba(255,255,255,.6)}
+.pt-brands-row .pt-square{font-size:15px;font-weight:600}
 .pt-loi-h{font-family:Georgia,'Times New Roman',serif;color:var(--brand-ink,#1F4D6F);font-size:17px;margin:16px 0 8px}
 .pt-loi-title{text-align:center;margin:0 0 16px}
 .pt-loi-terms{width:100%;border-collapse:collapse;margin:0 0 16px;font-size:12px}
