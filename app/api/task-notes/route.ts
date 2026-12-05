@@ -1,4 +1,6 @@
 import { NextResponse, type NextRequest } from 'next/server';
+import { auth } from '@/auth';
+import { canEditForEmail } from '@/lib/server/access';
 import { loadTaskNotes, saveTaskNote } from '@/lib/server/taskNotes';
 import { badInput, rowsResponse } from '@/lib/server/respond';
 import { requireSession } from '@/lib/server/session';
@@ -20,6 +22,11 @@ const str = (v: unknown, max: number): v is string => typeof v === 'string' && v
 export async function POST(req: NextRequest) {
   const denied = await requireSession();
   if (denied) return denied;
+  // Read-only levels (Associate, Intern) can't save notes — or post to Zoho.
+  const session = await auth();
+  if (!(await canEditForEmail(session?.user?.email))) {
+    return NextResponse.json({ error: 'forbidden', message: 'Your access level is read-only.' }, { status: 403 });
+  }
   let b: Record<string, unknown> | null = null;
   try { const j = await req.json(); b = j && typeof j === 'object' ? j : null; } catch { b = null; }
   if (!b || !str(b.project_id, 40) || !b.project_id.trim() || !str(b.task_id, 40) || !b.task_id.trim()
