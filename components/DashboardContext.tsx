@@ -32,6 +32,8 @@ export interface DashboardState {
   canEdit: boolean;
   /** True when the user may open Settings and change access (Super Admin or Admin). */
   canManageAccess: boolean;
+  /** True when the user may open the Properties (SK) page: no rule, Super Admin / Admin, or an SK tick. */
+  canSeeProperties: boolean;
   /** The page the sidebar navigation is showing. */
   page: Page;
   selectSection: (s: SectionKey) => void;

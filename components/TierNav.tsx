@@ -23,7 +23,7 @@ const SETTINGS_ICON = (
  *  separate the tiers; there are no tier labels. Project tiles still render
  *  below this, on the Projects page only. */
 export default function TierNav() {
-  const { section, selectSection, portfolio, setPortfolio, projects, page, canManageAccess, goProjects, goDocuments, goSettings, goPeople } = useDashboard();
+  const { section, selectSection, portfolio, setPortfolio, projects, page, canManageAccess, canSeeProperties, goProjects, goDocuments, goSettings, goPeople } = useDashboard();
   const pp = usePropertyPortfolios();
 
   // Projects in a portfolio button's group, excluding Completed/Cancelled (same as the tiles).
@@ -43,11 +43,16 @@ export default function TierNav() {
     <div className="pt-tiers">
       <div className="pt-tier-btns" role="tablist" aria-label="Section">
         {TIER1_SECTIONS.map((s) => (
-          <button key={s.key} type="button" role="tab" aria-selected={section === s.key}
-            className={'pt-square pt-square-tier-' + s.key + (section === s.key ? ' pt-square-on' : '')}
-            aria-label={s.label} title={s.desc} onClick={() => selectSection(s.key)}>
-            {s.key === 'home' ? HOME_ICON : s.label}
-          </button>
+          // SK (Properties) is hidden without an SK tick on the Settings page.
+          s.key === 'asset' && !canSeeProperties ? (
+            <span key={s.key} className="pt-square pt-square-blank" aria-hidden="true" />
+          ) : (
+            <button key={s.key} type="button" role="tab" aria-selected={section === s.key}
+              className={'pt-square pt-square-tier-' + s.key + (section === s.key ? ' pt-square-on' : '')}
+              aria-label={s.label} title={s.desc} onClick={() => selectSection(s.key)}>
+              {s.key === 'home' ? HOME_ICON : s.label}
+            </button>
+          )
         ))}
         {canManageAccess ? (
           <button type="button" role="tab" aria-selected={page === 'settings'}
