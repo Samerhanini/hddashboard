@@ -1,0 +1,1349 @@
+{
+ "as_of": "2026-12-05",
+ "rows": [
+  {
+   "name": "Operating Income & Expense",
+   "amount": null,
+   "level": 0,
+   "is_total": false
+  },
+  {
+   "name": "Income",
+   "amount": null,
+   "level": 1,
+   "is_total": false
+  },
+  {
+   "name": "REVENUE",
+   "amount": null,
+   "level": 2,
+   "is_total": false
+  },
+  {
+   "name": "TENANT RENT REVENUE",
+   "amount": null,
+   "level": 3,
+   "is_total": false
+  },
+  {
+   "name": "Rent - Residential",
+   "amount": 4669323.69,
+   "level": 4,
+   "is_total": false
+  },
+  {
+   "name": "Rent - Office",
+   "amount": 2319211.65,
+   "level": 4,
+   "is_total": false
+  },
+  {
+   "name": "Rent - Retail",
+   "amount": 2294523.33,
+   "level": 4,
+   "is_total": false
+  },
+  {
+   "name": "Prepaid Rent",
+   "amount": -22298.19,
+   "level": 4,
+   "is_total": false
+  },
+  {
+   "name": "Less: Concessions - Residential",
+   "amount": -261955.62,
+   "level": 4,
+   "is_total": false
+  },
+  {
+   "name": "Less: Concessions - Commercial",
+   "amount": -236012.62,
+   "level": 4,
+   "is_total": false
+  },
+  {
+   "name": "Rent - Voucher",
+   "amount": 63471.0,
+   "level": 4,
+   "is_total": false
+  },
+  {
+   "name": "Rent - Storage",
+   "amount": 25732.73,
+   "level": 4,
+   "is_total": false
+  },
+  {
+   "name": "Rent - Parking",
+   "amount": 8403.23,
+   "level": 4,
+   "is_total": false
+  },
+  {
+   "name": "Total TENANT RENT REVENUE",
+   "amount": 8860399.2,
+   "level": 3,
+   "is_total": true
+  },
+  {
+   "name": "OTHER TENANT REVENUE",
+   "amount": null,
+   "level": 3,
+   "is_total": false
+  },
+  {
+   "name": "Tenant Charges - Legal Fees",
+   "amount": 15252.83,
+   "level": 4,
+   "is_total": false
+  },
+  {
+   "name": "Tenant Charges - Opex",
+   "amount": 72475.8,
+   "level": 4,
+   "is_total": false
+  },
+  {
+   "name": "Tenant Charges - Sewer & Water",
+   "amount": 20013.3,
+   "level": 4,
+   "is_total": false
+  },
+  {
+   "name": "Tenant Charges -Tax",
+   "amount": 58261.73,
+   "level": 4,
+   "is_total": false
+  },
+  {
+   "name": "Tenant Cleaning Fee",
+   "amount": -700.0,
+   "level": 4,
+   "is_total": false
+  },
+  {
+   "name": "Tenant Damages Fee",
+   "amount": 10411.78,
+   "level": 4,
+   "is_total": false
+  },
+  {
+   "name": "Tenant Internet",
+   "amount": 2761.61,
+   "level": 4,
+   "is_total": false
+  },
+  {
+   "name": "Tenant Key Fees",
+   "amount": 125.0,
+   "level": 4,
+   "is_total": false
+  },
+  {
+   "name": "Tenant Parking",
+   "amount": 14535.0,
+   "level": 4,
+   "is_total": false
+  },
+  {
+   "name": "Tenant Prep of Summons /Warrant",
+   "amount": 3041.5,
+   "level": 4,
+   "is_total": false
+  },
+  {
+   "name": "Tenant Repair Fee",
+   "amount": 20857.2,
+   "level": 4,
+   "is_total": false
+  },
+  {
+   "name": "Tenant Vending & Laundry",
+   "amount": 3971.0,
+   "level": 4,
+   "is_total": false
+  },
+  {
+   "name": "Tenant NSF Fees",
+   "amount": 4575.0,
+   "level": 4,
+   "is_total": false
+  },
+  {
+   "name": "Tenant Pet Fees",
+   "amount": 4900.0,
+   "level": 4,
+   "is_total": false
+  },
+  {
+   "name": "Tenant App Fees",
+   "amount": 11280.0,
+   "level": 4,
+   "is_total": false
+  },
+  {
+   "name": "Tenant Charges - Insurance",
+   "amount": 10657.88,
+   "level": 4,
+   "is_total": false
+  },
+  {
+   "name": "Tenant Late Fees",
+   "amount": 55678.29,
+   "level": 4,
+   "is_total": false
+  },
+  {
+   "name": "Tenant Electric & Gas Revenue",
+   "amount": 60705.15,
+   "level": 4,
+   "is_total": false
+  },
+  {
+   "name": "Early Termination Fee",
+   "amount": 6527.25,
+   "level": 4,
+   "is_total": false
+  },
+  {
+   "name": "Tenant - Survey Gift",
+   "amount": -450.0,
+   "level": 4,
+   "is_total": false
+  },
+  {
+   "name": "Tenant Charges - Trash",
+   "amount": 2840.0,
+   "level": 4,
+   "is_total": false
+  },
+  {
+   "name": "Total OTHER TENANT REVENUE",
+   "amount": 377720.32,
+   "level": 3,
+   "is_total": true
+  },
+  {
+   "name": "OTHER REVENUE",
+   "amount": null,
+   "level": 3,
+   "is_total": false
+  },
+  {
+   "name": "Other Income",
+   "amount": 23294.92,
+   "level": 4,
+   "is_total": false
+  },
+  {
+   "name": "Interest Income",
+   "amount": 765.82,
+   "level": 4,
+   "is_total": false
+  },
+  {
+   "name": "Total OTHER REVENUE",
+   "amount": 24060.74,
+   "level": 3,
+   "is_total": true
+  },
+  {
+   "name": "Total REVENUE",
+   "amount": 9262180.26,
+   "level": 2,
+   "is_total": true
+  },
+  {
+   "name": "REVENUE",
+   "amount": null,
+   "level": 2,
+   "is_total": false
+  },
+  {
+   "name": "HR REVENUE",
+   "amount": null,
+   "level": 3,
+   "is_total": false
+  },
+  {
+   "name": "HR-Staffing Fees",
+   "amount": 377785.28,
+   "level": 4,
+   "is_total": false
+  },
+  {
+   "name": "Outsource Revenue",
+   "amount": 175960.0,
+   "level": 4,
+   "is_total": false
+  },
+  {
+   "name": "Total HR REVENUE",
+   "amount": 553745.28,
+   "level": 3,
+   "is_total": true
+  },
+  {
+   "name": "PROPERTY MANAGEMENT REVENUE",
+   "amount": null,
+   "level": 3,
+   "is_total": false
+  },
+  {
+   "name": "PM-Management Fees",
+   "amount": 546033.2,
+   "level": 4,
+   "is_total": false
+  },
+  {
+   "name": "PM-Staffing Fees",
+   "amount": 298107.93,
+   "level": 4,
+   "is_total": false
+  },
+  {
+   "name": "PM-Maint Fees",
+   "amount": 489835.3,
+   "level": 4,
+   "is_total": false
+  },
+  {
+   "name": "PM-Asset Fees",
+   "amount": 21633.2,
+   "level": 4,
+   "is_total": false
+  },
+  {
+   "name": "PM-Software Fees",
+   "amount": 23955.0,
+   "level": 4,
+   "is_total": false
+  },
+  {
+   "name": "PM-Housekeeping Fees",
+   "amount": 104315.0,
+   "level": 4,
+   "is_total": false
+  },
+  {
+   "name": "PM-Accounting Fees",
+   "amount": 42440.0,
+   "level": 4,
+   "is_total": false
+  },
+  {
+   "name": "PM-Lease Fees",
+   "amount": 15750.0,
+   "level": 4,
+   "is_total": false
+  },
+  {
+   "name": "PM-Renewal Fees",
+   "amount": 15900.0,
+   "level": 4,
+   "is_total": false
+  },
+  {
+   "name": "Total PROPERTY MANAGEMENT REVENUE",
+   "amount": 1557969.63,
+   "level": 3,
+   "is_total": true
+  },
+  {
+   "name": "OTHER TENANT REVENUE",
+   "amount": null,
+   "level": 3,
+   "is_total": false
+  },
+  {
+   "name": "Tenant Vending & Laundry",
+   "amount": 580.0,
+   "level": 4,
+   "is_total": false
+  },
+  {
+   "name": "Tenant App Fees",
+   "amount": 15120.0,
+   "level": 4,
+   "is_total": false
+  },
+  {
+   "name": "Total OTHER TENANT REVENUE",
+   "amount": 15700.0,
+   "level": 3,
+   "is_total": true
+  },
+  {
+   "name": "OTHER REVENUE",
+   "amount": null,
+   "level": 3,
+   "is_total": false
+  },
+  {
+   "name": "Other Income",
+   "amount": 150254.8,
+   "level": 4,
+   "is_total": false
+  },
+  {
+   "name": "Snow Removal Reimb",
+   "amount": 153401.0,
+   "level": 4,
+   "is_total": false
+  },
+  {
+   "name": "Reimbursement CC",
+   "amount": 212815.3,
+   "level": 4,
+   "is_total": false
+  },
+  {
+   "name": "Insurance Reimbursement",
+   "amount": 1255133.46,
+   "level": 4,
+   "is_total": false
+  },
+  {
+   "name": "Total OTHER REVENUE",
+   "amount": 1771604.56,
+   "level": 3,
+   "is_total": true
+  },
+  {
+   "name": "Total REVENUE",
+   "amount": 3899019.47,
+   "level": 2,
+   "is_total": true
+  },
+  {
+   "name": "Total Operating Income",
+   "amount": 13161199.73,
+   "level": 1,
+   "is_total": true
+  },
+  {
+   "name": "Expense",
+   "amount": null,
+   "level": 1,
+   "is_total": false
+  },
+  {
+   "name": "OPERATING EXPENSE",
+   "amount": null,
+   "level": 2,
+   "is_total": false
+  },
+  {
+   "name": "MANAGEMENT FEES",
+   "amount": null,
+   "level": 3,
+   "is_total": false
+  },
+  {
+   "name": "Management Fee",
+   "amount": 534622.95,
+   "level": 4,
+   "is_total": false
+  },
+  {
+   "name": "Asset Management Fee",
+   "amount": 20503.2,
+   "level": 4,
+   "is_total": false
+  },
+  {
+   "name": "Housekeeping Fee",
+   "amount": 98015.0,
+   "level": 4,
+   "is_total": false
+  },
+  {
+   "name": "Maintenance Fee",
+   "amount": 78780.0,
+   "level": 4,
+   "is_total": false
+  },
+  {
+   "name": "Property Accounting Fee",
+   "amount": 42440.0,
+   "level": 4,
+   "is_total": false
+  },
+  {
+   "name": "Software Fees",
+   "amount": 23955.0,
+   "level": 4,
+   "is_total": false
+  },
+  {
+   "name": "Staffing Fee",
+   "amount": 112775.0,
+   "level": 4,
+   "is_total": false
+  },
+  {
+   "name": "Lease Fee",
+   "amount": 26535.57,
+   "level": 4,
+   "is_total": false
+  },
+  {
+   "name": "Renewal Fee",
+   "amount": 10650.0,
+   "level": 4,
+   "is_total": false
+  },
+  {
+   "name": "Total MANAGEMENT FEES",
+   "amount": 948276.72,
+   "level": 3,
+   "is_total": true
+  },
+  {
+   "name": "GENERAL OPEX",
+   "amount": null,
+   "level": 3,
+   "is_total": false
+  },
+  {
+   "name": "Land Survey-OP-Consultant",
+   "amount": 7950.0,
+   "level": 4,
+   "is_total": false
+  },
+  {
+   "name": "Legal Tenant-Consultant",
+   "amount": 18396.87,
+   "level": 4,
+   "is_total": false
+  },
+  {
+   "name": "Tenant - Background Check",
+   "amount": 15120.0,
+   "level": 4,
+   "is_total": false
+  },
+  {
+   "name": "Electricity & Gas",
+   "amount": 330517.52,
+   "level": 4,
+   "is_total": false
+  },
+  {
+   "name": "Enviromental-Consultant",
+   "amount": 3500.0,
+   "level": 4,
+   "is_total": false
+  },
+  {
+   "name": "Fire-Security Alarm",
+   "amount": 89399.08,
+   "level": 4,
+   "is_total": false
+  },
+  {
+   "name": "General Supplies",
+   "amount": 621.16,
+   "level": 4,
+   "is_total": false
+  },
+  {
+   "name": "Gross Salaries",
+   "amount": 140096.05,
+   "level": 4,
+   "is_total": false
+  },
+  {
+   "name": "Inspections",
+   "amount": 9820.5,
+   "level": 4,
+   "is_total": false
+  },
+  {
+   "name": "Insurance",
+   "amount": 1201538.42,
+   "level": 4,
+   "is_total": false
+  },
+  {
+   "name": "Landscaping",
+   "amount": 4650.0,
+   "level": 4,
+   "is_total": false
+  },
+  {
+   "name": "Licenses",
+   "amount": 19399.5,
+   "level": 4,
+   "is_total": false
+  },
+  {
+   "name": "Pest Control Service",
+   "amount": 15003.6,
+   "level": 4,
+   "is_total": false
+  },
+  {
+   "name": "Security Service",
+   "amount": 87662.22,
+   "level": 4,
+   "is_total": false
+  },
+  {
+   "name": "Snow Removal Exp",
+   "amount": 78542.94,
+   "level": 4,
+   "is_total": false
+  },
+  {
+   "name": "State Taxes - Other",
+   "amount": 810.0,
+   "level": 4,
+   "is_total": false
+  },
+  {
+   "name": "Subscriptions",
+   "amount": 32463.03,
+   "level": 4,
+   "is_total": false
+  },
+  {
+   "name": "Tax- SID",
+   "amount": 58209.31,
+   "level": 4,
+   "is_total": false
+  },
+  {
+   "name": "Tax-Real Estate",
+   "amount": 1571073.84,
+   "level": 4,
+   "is_total": false
+  },
+  {
+   "name": "Telecommunications",
+   "amount": 12159.28,
+   "level": 4,
+   "is_total": false
+  },
+  {
+   "name": "Trash Removal",
+   "amount": 47569.18,
+   "level": 4,
+   "is_total": false
+  },
+  {
+   "name": "Travel - Gas",
+   "amount": 16.45,
+   "level": 4,
+   "is_total": false
+  },
+  {
+   "name": "Travel - Transportation",
+   "amount": 32.7,
+   "level": 4,
+   "is_total": false
+  },
+  {
+   "name": "Vehicle - Lease",
+   "amount": 4077.92,
+   "level": 4,
+   "is_total": false
+  },
+  {
+   "name": "Water & Sewer",
+   "amount": 193780.45,
+   "level": 4,
+   "is_total": false
+  },
+  {
+   "name": "Advertising",
+   "amount": 111722.9,
+   "level": 4,
+   "is_total": false
+  },
+  {
+   "name": "Broker Commissions",
+   "amount": 263317.02,
+   "level": 4,
+   "is_total": false
+  },
+  {
+   "name": "Transfer Tax-State",
+   "amount": 124250.0,
+   "level": 4,
+   "is_total": false
+  },
+  {
+   "name": "Total GENERAL OPEX",
+   "amount": 4441699.94,
+   "level": 3,
+   "is_total": true
+  },
+  {
+   "name": "REPAIR & MAINTENANCE",
+   "amount": null,
+   "level": 3,
+   "is_total": false
+  },
+  {
+   "name": "RM-Building Supplies",
+   "amount": 56469.42,
+   "level": 4,
+   "is_total": false
+  },
+  {
+   "name": "RM-Carpentry",
+   "amount": 1864.13,
+   "level": 4,
+   "is_total": false
+  },
+  {
+   "name": "RM-Chutes",
+   "amount": 2527.43,
+   "level": 4,
+   "is_total": false
+  },
+  {
+   "name": "RM-Electric",
+   "amount": 63058.32,
+   "level": 4,
+   "is_total": false
+  },
+  {
+   "name": "RM-Elevator",
+   "amount": 66588.74,
+   "level": 4,
+   "is_total": false
+  },
+  {
+   "name": "RM-Finishes",
+   "amount": 81814.62,
+   "level": 4,
+   "is_total": false
+  },
+  {
+   "name": "RM-Flooring",
+   "amount": 3283.84,
+   "level": 4,
+   "is_total": false
+  },
+  {
+   "name": "RM-General",
+   "amount": 18285.93,
+   "level": 4,
+   "is_total": false
+  },
+  {
+   "name": "RM-HVAC",
+   "amount": 103391.06,
+   "level": 4,
+   "is_total": false
+  },
+  {
+   "name": "RM-Janitorial",
+   "amount": 103113.6,
+   "level": 4,
+   "is_total": false
+  },
+  {
+   "name": "RM-Labor",
+   "amount": 311172.04,
+   "level": 4,
+   "is_total": false
+  },
+  {
+   "name": "RM-Masonry",
+   "amount": 45984.37,
+   "level": 4,
+   "is_total": false
+  },
+  {
+   "name": "RM-Plumbing",
+   "amount": 23788.85,
+   "level": 4,
+   "is_total": false
+  },
+  {
+   "name": "RM-Roof",
+   "amount": 24500.0,
+   "level": 4,
+   "is_total": false
+  },
+  {
+   "name": "RM-Unit Turnover",
+   "amount": 3094.33,
+   "level": 4,
+   "is_total": false
+  },
+  {
+   "name": "Total REPAIR & MAINTENANCE",
+   "amount": 908936.68,
+   "level": 3,
+   "is_total": true
+  },
+  {
+   "name": "Total OPERATING EXPENSE",
+   "amount": 6298913.34,
+   "level": 2,
+   "is_total": true
+  },
+  {
+   "name": "OPERATING EXPENSE",
+   "amount": null,
+   "level": 2,
+   "is_total": false
+  },
+  {
+   "name": "GENERAL OPEX",
+   "amount": null,
+   "level": 3,
+   "is_total": false
+  },
+  {
+   "name": "Insurance - Auto",
+   "amount": 4460.82,
+   "level": 4,
+   "is_total": false
+  },
+  {
+   "name": "Telecommunications",
+   "amount": 9987.15,
+   "level": 4,
+   "is_total": false
+  },
+  {
+   "name": "State Taxes - Other",
+   "amount": 342.43,
+   "level": 4,
+   "is_total": false
+  },
+  {
+   "name": "Travel - Meals",
+   "amount": 1067.61,
+   "level": 4,
+   "is_total": false
+  },
+  {
+   "name": "Vehicle - Parts & Service",
+   "amount": 886.66,
+   "level": 4,
+   "is_total": false
+  },
+  {
+   "name": "Vehicle - Gas",
+   "amount": 1108.95,
+   "level": 4,
+   "is_total": false
+  },
+  {
+   "name": "Insurance - Captive",
+   "amount": 470432.93,
+   "level": 4,
+   "is_total": false
+  },
+  {
+   "name": "Electricity & Gas",
+   "amount": 14340.78,
+   "level": 4,
+   "is_total": false
+  },
+  {
+   "name": "Licenses",
+   "amount": 13908.99,
+   "level": 4,
+   "is_total": false
+  },
+  {
+   "name": "Travel - Transportation",
+   "amount": 10588.55,
+   "level": 4,
+   "is_total": false
+  },
+  {
+   "name": "Subscriptions",
+   "amount": 15398.26,
+   "level": 4,
+   "is_total": false
+  },
+  {
+   "name": "Vehicle - Lease",
+   "amount": 800.0,
+   "level": 4,
+   "is_total": false
+  },
+  {
+   "name": "Land Survey-OP-Consultant",
+   "amount": 116.7,
+   "level": 4,
+   "is_total": false
+  },
+  {
+   "name": "Insurance - GL",
+   "amount": 393748.0,
+   "level": 4,
+   "is_total": false
+  },
+  {
+   "name": "Total GENERAL OPEX",
+   "amount": 937187.83,
+   "level": 3,
+   "is_total": true
+  },
+  {
+   "name": "REPAIR & MAINTENANCE",
+   "amount": null,
+   "level": 3,
+   "is_total": false
+  },
+  {
+   "name": "RM-Building Supplies",
+   "amount": 26444.27,
+   "level": 4,
+   "is_total": false
+  },
+  {
+   "name": "RM-Electric",
+   "amount": 56.98,
+   "level": 4,
+   "is_total": false
+  },
+  {
+   "name": "RM-Finishes",
+   "amount": 518.87,
+   "level": 4,
+   "is_total": false
+  },
+  {
+   "name": "RM-General",
+   "amount": 655.2,
+   "level": 4,
+   "is_total": false
+  },
+  {
+   "name": "RM-Janitorial",
+   "amount": 386.71,
+   "level": 4,
+   "is_total": false
+  },
+  {
+   "name": "RM-Plumbing",
+   "amount": 13.99,
+   "level": 4,
+   "is_total": false
+  },
+  {
+   "name": "Total REPAIR & MAINTENANCE",
+   "amount": 28076.02,
+   "level": 3,
+   "is_total": true
+  },
+  {
+   "name": "Total OPERATING EXPENSE",
+   "amount": 965263.85,
+   "level": 2,
+   "is_total": true
+  },
+  {
+   "name": "GENERAL & ADMIN EXPENSES",
+   "amount": null,
+   "level": 2,
+   "is_total": false
+  },
+  {
+   "name": "GENERAL & OFFICE EXPENSES",
+   "amount": null,
+   "level": 3,
+   "is_total": false
+  },
+  {
+   "name": "Annual Reports",
+   "amount": 3798.08,
+   "level": 4,
+   "is_total": false
+  },
+  {
+   "name": "Bank Charges",
+   "amount": 59.97,
+   "level": 4,
+   "is_total": false
+  },
+  {
+   "name": "Finance Charges",
+   "amount": 7539.99,
+   "level": 4,
+   "is_total": false
+  },
+  {
+   "name": "Payment Processing",
+   "amount": -8.0,
+   "level": 4,
+   "is_total": false
+  },
+  {
+   "name": "Permits",
+   "amount": 13551.5,
+   "level": 4,
+   "is_total": false
+  },
+  {
+   "name": "Postage and Delivery",
+   "amount": 31.32,
+   "level": 4,
+   "is_total": false
+  },
+  {
+   "name": "Rent Exp",
+   "amount": 182129.09,
+   "level": 4,
+   "is_total": false
+  },
+  {
+   "name": "Software Costs",
+   "amount": 1128.88,
+   "level": 4,
+   "is_total": false
+  },
+  {
+   "name": "Total GENERAL & OFFICE EXPENSES",
+   "amount": 208230.83,
+   "level": 3,
+   "is_total": true
+  },
+  {
+   "name": "Total GENERAL & ADMIN EXPENSES",
+   "amount": 208230.83,
+   "level": 2,
+   "is_total": true
+  },
+  {
+   "name": "GENERAL & ADMIN EXPENSES",
+   "amount": null,
+   "level": 2,
+   "is_total": false
+  },
+  {
+   "name": "PERSONNEL EXPENSES",
+   "amount": null,
+   "level": 3,
+   "is_total": false
+  },
+  {
+   "name": "401K Plan Expense",
+   "amount": 115676.2,
+   "level": 4,
+   "is_total": false
+  },
+  {
+   "name": "Gross Salaries",
+   "amount": 1167555.19,
+   "level": 4,
+   "is_total": false
+  },
+  {
+   "name": "Outsource Services",
+   "amount": 613500.0,
+   "level": 4,
+   "is_total": false
+  },
+  {
+   "name": "Employee Insurance",
+   "amount": 25378.07,
+   "level": 4,
+   "is_total": false
+  },
+  {
+   "name": "Insurance - Workers Compensation",
+   "amount": 12096.85,
+   "level": 4,
+   "is_total": false
+  },
+  {
+   "name": "Travel",
+   "amount": 3180.7,
+   "level": 4,
+   "is_total": false
+  },
+  {
+   "name": "Total PERSONNEL EXPENSES",
+   "amount": 1937387.01,
+   "level": 3,
+   "is_total": true
+  },
+  {
+   "name": "GENERAL & OFFICE EXPENSES",
+   "amount": null,
+   "level": 3,
+   "is_total": false
+  },
+  {
+   "name": "Annual Reports",
+   "amount": 630.08,
+   "level": 4,
+   "is_total": false
+  },
+  {
+   "name": "Bank Charges",
+   "amount": 12836.99,
+   "level": 4,
+   "is_total": false
+  },
+  {
+   "name": "Computer/Printer Expenses",
+   "amount": 139645.01,
+   "level": 4,
+   "is_total": false
+  },
+  {
+   "name": "Donations",
+   "amount": 8655.0,
+   "level": 4,
+   "is_total": false
+  },
+  {
+   "name": "Finance Charges",
+   "amount": 15207.77,
+   "level": 4,
+   "is_total": false
+  },
+  {
+   "name": "Meals & Entertainment",
+   "amount": 4807.3,
+   "level": 4,
+   "is_total": false
+  },
+  {
+   "name": "Office Expense",
+   "amount": 13986.41,
+   "level": 4,
+   "is_total": false
+  },
+  {
+   "name": "Postage and Delivery",
+   "amount": 227.84,
+   "level": 4,
+   "is_total": false
+  },
+  {
+   "name": "Reimbursement Expense",
+   "amount": 197767.52,
+   "level": 4,
+   "is_total": false
+  },
+  {
+   "name": "Rent Exp",
+   "amount": 22000.0,
+   "level": 4,
+   "is_total": false
+  },
+  {
+   "name": "Software Costs",
+   "amount": 68286.57,
+   "level": 4,
+   "is_total": false
+  },
+  {
+   "name": "Training & Tuition",
+   "amount": 3058.72,
+   "level": 4,
+   "is_total": false
+  },
+  {
+   "name": "Total GENERAL & OFFICE EXPENSES",
+   "amount": 487109.21,
+   "level": 3,
+   "is_total": true
+  },
+  {
+   "name": "Total GENERAL & ADMIN EXPENSES",
+   "amount": 2424496.22,
+   "level": 2,
+   "is_total": true
+  },
+  {
+   "name": "Total Operating Expense",
+   "amount": 9896904.24,
+   "level": 1,
+   "is_total": true
+  },
+  {
+   "name": "NOI - Net Operating Income",
+   "amount": 3264295.49,
+   "level": 1,
+   "is_total": true
+  },
+  {
+   "name": "Other Income & Expense",
+   "amount": null,
+   "level": 0,
+   "is_total": false
+  },
+  {
+   "name": "Other Expense",
+   "amount": null,
+   "level": 1,
+   "is_total": false
+  },
+  {
+   "name": "PROFESSIONAL FEES",
+   "amount": null,
+   "level": 2,
+   "is_total": false
+  },
+  {
+   "name": "Accounting",
+   "amount": 99674.87,
+   "level": 3,
+   "is_total": false
+  },
+  {
+   "name": "Legal fees",
+   "amount": 14620.02,
+   "level": 3,
+   "is_total": false
+  },
+  {
+   "name": "Consultant",
+   "amount": 100839.7,
+   "level": 3,
+   "is_total": false
+  },
+  {
+   "name": "Total PROFESSIONAL FEES",
+   "amount": 215134.59,
+   "level": 2,
+   "is_total": true
+  },
+  {
+   "name": "PROFESSIONAL FEES",
+   "amount": null,
+   "level": 2,
+   "is_total": false
+  },
+  {
+   "name": "Accounting",
+   "amount": 14525.0,
+   "level": 3,
+   "is_total": false
+  },
+  {
+   "name": "Advertising",
+   "amount": 3443.61,
+   "level": 3,
+   "is_total": false
+  },
+  {
+   "name": "Consultant",
+   "amount": 202955.0,
+   "level": 3,
+   "is_total": false
+  },
+  {
+   "name": "Legal fees",
+   "amount": 9766.7,
+   "level": 3,
+   "is_total": false
+  },
+  {
+   "name": "Marketing",
+   "amount": 2314.42,
+   "level": 3,
+   "is_total": false
+  },
+  {
+   "name": "Total PROFESSIONAL FEES",
+   "amount": 233004.73,
+   "level": 2,
+   "is_total": true
+  },
+  {
+   "name": "DEBT EXPENSE",
+   "amount": null,
+   "level": 2,
+   "is_total": false
+  },
+  {
+   "name": "Interest Expense",
+   "amount": 4779788.59,
+   "level": 3,
+   "is_total": false
+  },
+  {
+   "name": "Loan Fees Expense",
+   "amount": 85855.38,
+   "level": 3,
+   "is_total": false
+  },
+  {
+   "name": "Mortgage Late Fees",
+   "amount": 2033.69,
+   "level": 3,
+   "is_total": false
+  },
+  {
+   "name": "Member Loan Interest Expense",
+   "amount": 498666.67,
+   "level": 3,
+   "is_total": false
+  },
+  {
+   "name": "Total DEBT EXPENSE",
+   "amount": 5366344.33,
+   "level": 2,
+   "is_total": true
+  },
+  {
+   "name": "DEBT EXPENSE",
+   "amount": null,
+   "level": 2,
+   "is_total": false
+  },
+  {
+   "name": "Interest Expense",
+   "amount": 454411.03,
+   "level": 3,
+   "is_total": false
+  },
+  {
+   "name": "Loan Fees Expense",
+   "amount": 16000.0,
+   "level": 3,
+   "is_total": false
+  },
+  {
+   "name": "Total DEBT EXPENSE",
+   "amount": 470411.03,
+   "level": 2,
+   "is_total": true
+  },
+  {
+   "name": "Total Other Expense",
+   "amount": 6284894.68,
+   "level": 1,
+   "is_total": true
+  },
+  {
+   "name": "Net Other Income",
+   "amount": -6284894.68,
+   "level": 1,
+   "is_total": true
+  },
+  {
+   "name": "Total Income",
+   "amount": 13161199.73,
+   "level": 1,
+   "is_total": true
+  },
+  {
+   "name": "Total Expense",
+   "amount": 16181798.92,
+   "level": 1,
+   "is_total": true
+  },
+  {
+   "name": "Net Income",
+   "amount": -3020599.19,
+   "level": 1,
+   "is_total": true
+  }
+ ]
+}
