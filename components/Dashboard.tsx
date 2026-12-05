@@ -1,7 +1,7 @@
 'use client';
 
 import { useCallback, useEffect, useMemo, useState, type ReactNode } from 'react';
-import { DEPTS, VIEWS, ADMIN_EMAIL, type AccessRule, type Dept, type Page, type ProjectRow, type View } from '@/lib/types';
+import { canEditRole, canManageAccessRole, DEPTS, VIEWS, ADMIN_EMAIL, type AccessLevel, type AccessRule, type Dept, type Page, type ProjectRow, type View } from '@/lib/types';
 import { bldgOf, PORTFOLIO_BUTTONS, portfolioMatches, deptFamilyProjects, firstFamilyProject, primaryDept, projectVisible, rowDept, sectionForDept, SK_PORTFOLIO_BUTTONS, TIER1_SECTIONS, type SectionKey } from '@/lib/rules';
 import { useDataset } from '@/lib/useDataset';
 import { DashboardContext, type DashboardState } from './DashboardContext';
@@ -87,6 +87,12 @@ export default function Dashboard({ userbar, userEmail, userName }: { userbar?: 
     () => access.data.find((r) => r.email.toLowerCase() === (userEmail || '').toLowerCase()) || null,
     [access.data, userEmail],
   );
+  // Access level (Dec 5, 2026): Samer is Super Admin by email; anyone else by
+  // their Access row. No row means the old fail-open behaviour (sees
+  // everything, can edit) until Samer gives them a level.
+  const myRole: AccessLevel | null = isAdmin ? 'super-admin' : (myRule ? myRule.role : null);
+  const canEdit = canEditRole(myRole);
+  const canManageAccess = canManageAccessRole(myRole);
   const rows = useMemo(
     () => (isAdmin ? projects.data : projects.data.filter((p) => projectVisible(p, myRule))),
     [projects.data, myRule, isAdmin],
@@ -185,7 +191,7 @@ export default function Dashboard({ userbar, userEmail, userName }: { userbar?: 
   }, [rows, dept, projectId, hidden, portfolio]);
 
   const state: DashboardState = {
-    dept, section, view, projectId, project, projects: { ...projects, data: rows }, hidden, showHidden, portfolio, selectedProperty, isAdmin, page,
+    dept, section, view, projectId, project, projects: { ...projects, data: rows }, hidden, showHidden, portfolio, selectedProperty, isAdmin, role: myRole, canEdit, canManageAccess, page,
     bldg: project ? bldgOf(project.name) : null,
     selectSection, selectProject, selectProperty, selectView, setHidden, setPortfolio,
     toggleShowHidden: () => { setShowHidden((s) => !s); },

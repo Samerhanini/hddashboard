@@ -17,13 +17,13 @@ const SETTINGS_ICON = (
 );
 
 /** The sidebar's three access tiers (Dec 4, 2026): all three use the same
- *  48px square buttons. Tier 1 has 8 squares (7 sections + Settings, admin
- *  only — other users still see a blank 8th square), Tier 2 the 4 portfolios,
- *  Tier 3 the 3 destinations + 1 blank. Thick lines
+ *  48px square buttons. Tier 1 has 8 squares (7 sections + Settings, Super
+ *  Admin and Admin only — other users still see a blank 8th square), Tier 2
+ *  the 4 portfolios, Tier 3 the 3 destinations + 1 blank. Thick lines
  *  separate the tiers; there are no tier labels. Project tiles still render
  *  below this, on the Projects page only. */
 export default function TierNav() {
-  const { section, selectSection, portfolio, setPortfolio, projects, page, isAdmin, goProjects, goDocuments, goSettings, goPeople } = useDashboard();
+  const { section, selectSection, portfolio, setPortfolio, projects, page, canManageAccess, goProjects, goDocuments, goSettings, goPeople } = useDashboard();
   const pp = usePropertyPortfolios();
 
   // Projects in a portfolio button's group, excluding Completed/Cancelled (same as the tiles).
@@ -49,7 +49,7 @@ export default function TierNav() {
             {s.key === 'home' ? HOME_ICON : s.label}
           </button>
         ))}
-        {isAdmin ? (
+        {canManageAccess ? (
           <button type="button" role="tab" aria-selected={page === 'settings'}
             className={'pt-square pt-square-tier-settings' + (page === 'settings' ? ' pt-square-on' : '')}
             aria-label="Settings" title="Settings" onClick={goSettings}>

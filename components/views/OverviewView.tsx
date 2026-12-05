@@ -38,7 +38,7 @@ async function rosterCall(method: 'PATCH' | 'POST' | 'DELETE', body: object): Pr
 }
 
 export default function OverviewView() {
-  const { project } = useDashboard();
+  const { project, canEdit } = useDashboard();
   const rs = useRoster();
   const [note, setNote] = useState('');
   const [edit, setEdit] = useState<{ row: RosterRow; field: 'role' | 'level' } | null>(null);
@@ -111,10 +111,10 @@ export default function OverviewView() {
                     <div key={t2}>
                       <h3 className="pt-af-h3 pt-tier2" style={{ background: `color-mix(in srgb, ${tc} 6%, var(--color-panel))`, borderLeft: `2px solid color-mix(in srgb, ${tc} 45%, transparent)` }}>
                         <span>{t2}</span>
-                        <button type="button" className="pt-add-line" title={addTitle} aria-label={addTitle} onClick={() => addRow(t1, t2)}>+</button>
+                        {canEdit && <button type="button" className="pt-add-line" title={addTitle} aria-label={addTitle} onClick={() => addRow(t1, t2)}>+</button>}
                       </h3>
                       {rows2.length ? (
-                        <RosterTable rows={rows2}
+                        <RosterTable rows={rows2} canEdit={canEdit}
                           onEdit={(r, f) => { setPickRow(null); setEdit({ row: r, field: f }); }}
                           onPick={(r) => { setEdit(null); setPickRow(r); }}
                           onRemove={removeRow} />
@@ -161,8 +161,8 @@ export default function OverviewView() {
 
 const COLS: [keyof RosterRow, string, string][] = [['role', 'Role', '180px'], ['level', 'Level', '200px'], ['contact', 'Name', '180px'], ['firm', 'Company', '170px'], ['contact_email', 'Email', '200px'], ['phone', 'Phone', '120px']];
 
-function RosterTable({ rows, onEdit, onPick, onRemove }: {
-  rows: RosterRow[]; onEdit: (r: RosterRow, f: 'role' | 'level') => void; onPick: (r: RosterRow) => void; onRemove: (r: RosterRow) => void;
+function RosterTable({ rows, canEdit, onEdit, onPick, onRemove }: {
+  rows: RosterRow[]; canEdit: boolean; onEdit: (r: RosterRow, f: 'role' | 'level') => void; onPick: (r: RosterRow) => void; onRemove: (r: RosterRow) => void;
 }) {
   return (
     <div className="pt-table-wrap pt-roster">
@@ -174,7 +174,7 @@ function RosterTable({ rows, onEdit, onPick, onRemove }: {
             <tr key={r.id}>
               {COLS.map(([f]) => {
                 const v = String(r[f] || '');
-                const editable = f === 'role' || f === 'level' || f === 'contact';
+                const editable = canEdit && (f === 'role' || f === 'level' || f === 'contact');
                 // Clicking a Role / Level / Name value opens an editor (Name opens the Zoho CRM contact picker).
                 const editTitle = 'Change ' + f + ' for ' + (r.role || 'this row');
                 return (
@@ -190,7 +190,7 @@ function RosterTable({ rows, onEdit, onPick, onRemove }: {
                   </td>
                 );
               })}
-              <td className="pt-x-cell"><RemoveButton row={r} onRemove={onRemove} /></td>
+              <td className="pt-x-cell">{canEdit && <RemoveButton row={r} onRemove={onRemove} />}</td>
             </tr>
           ))}
         </tbody>

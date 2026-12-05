@@ -229,9 +229,17 @@ export function firstFamilyProject(projects: ProjectRow[], dept: Dept, hidden: S
  * means everything. */
 export function projectVisible(p: ProjectRow, rule: AccessRule | null): boolean {
   if (!rule) return true;
+  // Access level decides what the row's restrictions mean (Dec 5, 2026).
+  if (rule.role === 'super-admin' || rule.role === 'admin') return true;
   const split = (s: string) => String(s || '').split(',').map((x) => x.trim()).filter(Boolean);
-  const depts = split(rule.departments).map((d) => d.toUpperCase());
   const projs = split(rule.projects).map((x) => x.toUpperCase());
+  // Interns see only their listed projects — ticked departments open nothing.
+  if (rule.role === 'intern') {
+    if (projs.includes('ALL')) return true;
+    const name = String(p.name || '').toUpperCase();
+    return projs.includes(name) || projs.includes(String(p.id || '').toUpperCase());
+  }
+  const depts = split(rule.departments).map((d) => d.toUpperCase());
   if (depts.includes('ALL') || projs.includes('ALL')) return true;
   const d = rowDept(p);
   if (d && depts.includes(d)) return true;

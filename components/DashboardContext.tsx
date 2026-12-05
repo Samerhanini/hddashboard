@@ -1,7 +1,7 @@
 'use client';
 
 import { createContext, useContext } from 'react';
-import type { Dept, Page, ProjectRow, View } from '@/lib/types';
+import type { AccessLevel, Dept, Page, ProjectRow, View } from '@/lib/types';
 import type { SectionKey } from '@/lib/rules';
 import type { DatasetState } from '@/lib/useDataset';
 
@@ -24,6 +24,12 @@ export interface DashboardState {
   selectedProperty: string | null;
   /** True for Samer — the only one who sees the Settings square and page. */
   isAdmin: boolean;
+  /** The signed-in user's access level (null = no Access row, sees everything). */
+  role: AccessLevel | null;
+  /** True when the user may edit dashboard content (People, Agenda notes). */
+  canEdit: boolean;
+  /** True when the user may open Settings and change access (Super Admin or Admin). */
+  canManageAccess: boolean;
   /** The page the sidebar navigation is showing. */
   page: Page;
   selectSection: (s: SectionKey) => void;
