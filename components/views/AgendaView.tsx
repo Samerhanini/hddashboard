@@ -45,7 +45,7 @@ function cellsFor(rows: AgendaNoteRow[], project: string, sec: string, item: str
 
 /** The sheet-based agenda (fixed template + Agenda tab rows) — every project except the phase-driven ones. */
 function TemplateAgenda() {
-  const { project } = useDashboard();
+  const { project, selectView } = useDashboard();
   const s = useAgendaNotes();
   const tableRef = useRef<HTMLTableElement>(null);
   const [copyLabel, setCopyLabel] = useState('Copy agenda');
@@ -73,6 +73,7 @@ function TemplateAgenda() {
       <div className="pt-proj-head">
         <h2 className="pt-h2">Week {isoWeek(new Date())} Agenda{project ? <>: <b>{project.name}</b></> : null}</h2>
         <button type="button" className="pt-hidden-btn" onClick={copy}>{copyLabel}</button>
+        <button type="button" className="pt-hidden-btn" onClick={() => selectView('meetings')}>Meetings</button>
       </div>
       {s.status === 'error' && <div className="pt-empty">Failed to load the agenda notes.</div>}
       <div className="pt-table-wrap">
@@ -193,7 +194,7 @@ type Phase = PhaseRow & { s: Date | null; e: Date | null };
 
 /** Phase-driven agenda: one section per Zoho phase, tasks grouped under their task lists. */
 function PhaseAgenda({ projectId, projectName }: { projectId: string; projectName: string | null }) {
-  const { canEdit } = useDashboard();
+  const { canEdit, selectView } = useDashboard();
   const ph = useProjectPhases(projectId);
   const ts = useProjectTasks(projectId);
   const mtg = useMeetings(projectName ? bldgOf(projectName) : null);
@@ -345,6 +346,7 @@ function PhaseAgenda({ projectId, projectName }: { projectId: string; projectNam
       <div className="pt-proj-head">
         <h2 className="pt-h2">Week {isoWeek(new Date())} Agenda{projectName ? <>: <b>{projectName}</b></> : null}</h2>
         <button type="button" className="pt-hidden-btn" onClick={copy}>{copyLabel}</button>
+        <button type="button" className="pt-hidden-btn" onClick={() => selectView('meetings')}>Meetings</button>
       </div>
       {failed && <div className="pt-empty">Failed to load the agenda.</div>}
       {!failed && !phases && <div className="pt-empty">Loading agenda…</div>}
