@@ -1,38 +1,14 @@
 'use client';
 
 import { PORTFOLIO_BUTTONS, TIER1_SECTIONS } from '@/lib/rules';
-import type { SectionKey } from '@/lib/rules';
 import { useDashboard } from './DashboardContext';
 
-/** One icon per Tier 1 section, each chosen for what the section actually is:
- *  Home is a house, Dev a floor plan (development plans), Design a pen tool,
- *  Build a hard hat (construction), Asset a building (properties), Venture a
- *  globe (ventures abroad, e.g. Al Haffar), Opps a gear (operations). Same
- *  24×24 stroke style as the Tier 3 icons. The section description shows on
- *  hover via the button's title. */
-const TIER1_ICONS: Record<SectionKey, React.ReactNode> = {
-  home: (
-    <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true"><path d="M3 9l9-7 9 7v11a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2Z" /><path d="M9 22V12h6v10" /></svg>
-  ),
-  dev: (
-    <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true"><rect x="3" y="3" width="18" height="18" rx="1" /><path d="M12 3v9" /><path d="M3 12h9" /><path d="M12 16h9" /></svg>
-  ),
-  design: (
-    <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true"><path d="m12 19 7-7 3 3-7 7-3-3Z" /><path d="m18 13-1.5-7.5L2 2l3.5 14.5L13 18l5-5Z" /><path d="m2 2 7.586 7.586" /><circle cx="11" cy="11" r="2" /></svg>
-  ),
-  build: (
-    <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true"><path d="M6 14a6 6 0 0 1 12 0" /><path d="M3 14h18" /><path d="M5 17h14" /><path d="M12 8V6" /></svg>
-  ),
-  asset: (
-    <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true"><path d="M6 22V4a2 2 0 0 1 2-2h8a2 2 0 0 1 2 2v18Z" /><path d="M2 22h20" /><path d="M9 6h1M14 6h1M9 10h1M14 10h1M9 14h1M14 14h1M10 22v-4h4v4" /></svg>
-  ),
-  venture: (
-    <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true"><circle cx="12" cy="12" r="10" /><path d="M2 12h20" /><path d="M12 2a15.3 15.3 0 0 1 4 10 15.3 15.3 0 0 1-4 10 15.3 15.3 0 0 1-4-10 15.3 15.3 0 0 1 4-10z" /></svg>
-  ),
-  opps: (
-    <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true"><circle cx="12" cy="12" r="3" /><path d="M19.4 15a1.7 1.7 0 0 0 .34 1.87l.06.06a2 2 0 1 1-2.83 2.83l-.06-.06a1.7 1.7 0 0 0-1.87-.34 1.7 1.7 0 0 0-1 1.55V21a2 2 0 1 1-4 0v-.09a1.7 1.7 0 0 0-1-1.55 1.7 1.7 0 0 0-1.87.34l-.06.06a2 2 0 1 1-2.83-2.83l.06-.06a1.7 1.7 0 0 0 .34-1.87 1.7 1.7 0 0 0-1.55-1H3a2 2 0 1 1 0-4h.09a1.7 1.7 0 0 0 1.55-1 1.7 1.7 0 0 0-.34-1.87l-.06-.06a2 2 0 1 1 2.83-2.83l.06.06a1.7 1.7 0 0 0 1.87.34h.01a1.7 1.7 0 0 0 1-1.55V3a2 2 0 1 1 4 0v.09a1.7 1.7 0 0 0 1 1.55h.01a1.7 1.7 0 0 0 1.87-.34l.06-.06a2 2 0 1 1 2.83 2.83l-.06.06a1.7 1.7 0 0 0-.34 1.87v.01a1.7 1.7 0 0 0 1.55 1H21a2 2 0 1 1 0 4h-.09a1.7 1.7 0 0 0-1.55 1Z" /></svg>
-  ),
-};
+/** Tier 1 shows department-code letters, not icons (Dec 5, 2026): HD, BS, UC,
+ *  SK, VN, OP. Home has no code, so it keeps its house icon. The section
+ *  description still shows on hover via the button's title. */
+const HOME_ICON = (
+  <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true"><path d="M3 9l9-7 9 7v11a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2Z" /><path d="M9 22V12h6v10" /></svg>
+);
 
 /** The sidebar's three access tiers (Dec 4, 2026): all three use the same
  *  48px square buttons. Tier 1 has 8 squares (7 sections + 1 blank for later),
@@ -56,7 +32,7 @@ export default function TierNav() {
           <button key={s.key} type="button" role="tab" aria-selected={section === s.key}
             className={'pt-square pt-square-tier-' + s.key + (section === s.key ? ' pt-square-on' : '')}
             aria-label={s.label} title={s.desc} onClick={() => selectSection(s.key)}>
-            {TIER1_ICONS[s.key]}
+            {s.key === 'home' ? HOME_ICON : s.label}
           </button>
         ))}
         <span className="pt-square pt-square-blank" aria-hidden="true" />
