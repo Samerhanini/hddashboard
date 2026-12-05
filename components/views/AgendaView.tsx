@@ -193,6 +193,7 @@ type Phase = PhaseRow & { s: Date | null; e: Date | null };
 
 /** Phase-driven agenda: one section per Zoho phase, tasks grouped under their task lists. */
 function PhaseAgenda({ projectId, projectName }: { projectId: string; projectName: string | null }) {
+  const { canEdit } = useDashboard();
   const ph = useProjectPhases(projectId);
   const ts = useProjectTasks(projectId);
   const mtg = useMeetings(projectName ? bldgOf(projectName) : null);
@@ -328,7 +329,7 @@ function PhaseAgenda({ projectId, projectName }: { projectId: string; projectNam
                     </span>
                   ) : (
                     <>{n ? <>{n.text}{n.date ? <span className="pt-task-note-src"> · {fmtShort(new Date(n.date))}</span> : null}</> : '—'}
-                    <button type="button" className="pt-note-add" title="Add or edit a note for this task" onClick={() => { setEditNote({ id: t.id, text: n ? n.text : '' }); setNoteErr(''); }}>+</button></>
+                    {canEdit && <button type="button" className="pt-note-add" title="Add or edit a note for this task" onClick={() => { setEditNote({ id: t.id, text: n ? n.text : '' }); setNoteErr(''); }}>+</button>}</>
                   )}
                 </td>
               </tr>
