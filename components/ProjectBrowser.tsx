@@ -3,7 +3,7 @@
 import { useState } from 'react';
 import { format } from 'd3';
 import { afMatch, deptBadgeInverted, isOpportunityProject, portfolioMatches, deptFamilyProjects, homeDeptOf, projectBadge, qbMatch, rowDept, tileTitle } from '@/lib/rules';
-import { DEPT_COLORS, ROLES_MATRIX_URL } from '@/lib/types';
+import { DEPT_COLORS } from '@/lib/types';
 import { useAfLoans, useAfSpend, useQbAr, useQbSales } from '@/lib/hooks';
 import type { ProjectRow } from '@/lib/types';
 import { useDashboard } from './DashboardContext';
@@ -63,9 +63,6 @@ export default function ProjectBrowser() {
         <button type="button" className="pt-hidden-btn" aria-pressed={showHidden} onClick={toggleShowHidden}>
           {showHidden ? 'Back to projects' : 'Hidden' + (hiddenCount ? ' (' + hiddenCount + ')' : '')}
         </button>
-        {dept === 'OP' && (
-          <a className="pt-hidden-btn" href={ROLES_MATRIX_URL} target="_blank" rel="noreferrer">Project Roles Matrix ↗</a>
-        )}
       </div>
       <div className="pt-cat-bar" role="tablist" aria-label="Project category">
         <button type="button" role="tab" aria-selected={cat === 'active'}
@@ -73,14 +70,6 @@ export default function ProjectBrowser() {
         <button type="button" role="tab" aria-selected={cat === 'opps'}
           className={'pt-cat' + (cat === 'opps' ? ' pt-cat-on' : '')} onClick={() => setCat('opps')}>Opportunities</button>
       </div>
-      {dept === 'OP' && (
-        <div style={{ display: 'flex', flexWrap: 'wrap', gap: '4px 14px', fontSize: 12, color: 'var(--color-fg-muted)', margin: '2px 0 8px' }}>
-          <span><i style={{ display: 'inline-block', width: 10, height: 10, borderRadius: '50%', background: 'var(--dept-hd)', marginRight: 5 }} />HD - Active</span>
-          <span><i style={{ display: 'inline-block', width: 10, height: 10, borderRadius: '50%', background: 'var(--dept-uc)', marginRight: 5 }} />UC - Active</span>
-          <span><i style={{ display: 'inline-block', width: 10, height: 10, borderRadius: '50%', background: 'var(--dept-bs)', marginRight: 5 }} />BS - Active</span>
-          <span><i style={{ display: 'inline-block', width: 10, height: 10, borderRadius: '50%', background: 'var(--dept-none)', marginRight: 5 }} />No department</span>
-        </div>
-      )}
       <div className={'pt-icons' + (projects.status === 'loading' ? ' dash-skeleton' : '')}>{body}</div>
     </section>
   );
