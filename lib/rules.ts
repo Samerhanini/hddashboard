@@ -92,6 +92,12 @@ export function rowDept(p: ProjectRow): Dept | null {
   return deptOf(p.name);
 }
 
+/** True when the project is an Opportunity (HDO or BSO department). */
+export function isOpportunityProject(p: ProjectRow): boolean {
+  const d = rowDept(p);
+  return d === 'HDO' || d === 'BSO';
+}
+
 /** "SM-J26-Weekly Meeting Agenda" -> { dept: 'SM', label: 'Weekly Meeting Agenda' }; null when the name has no "-J26-". */
 export function j26Parts(name: string): { dept: string; label: string } | null {
   const m = String(name || '').match(/^([A-Za-z]+)-J26-(.+)$/i);
