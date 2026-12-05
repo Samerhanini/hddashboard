@@ -159,6 +159,7 @@ export default function Dashboard({ userbar, userEmail, userName }: { userbar?: 
   const goHome = useCallback(() => setPage('home'), []);
   const goPeople = useCallback(() => setPage('people'), []);
   const goDocuments = useCallback(() => toggleAux('documents'), [toggleAux]);
+  const goSettings = useCallback(() => toggleAux('settings'), [toggleAux]);
 
   const selectView = useCallback((v: View) => {
     setView(v);
@@ -184,11 +185,11 @@ export default function Dashboard({ userbar, userEmail, userName }: { userbar?: 
   }, [rows, dept, projectId, hidden, portfolio]);
 
   const state: DashboardState = {
-    dept, section, view, projectId, project, projects: { ...projects, data: rows }, hidden, showHidden, portfolio, selectedProperty, page,
+    dept, section, view, projectId, project, projects: { ...projects, data: rows }, hidden, showHidden, portfolio, selectedProperty, isAdmin, page,
     bldg: project ? bldgOf(project.name) : null,
     selectSection, selectProject, selectProperty, selectView, setHidden, setPortfolio,
     toggleShowHidden: () => { setShowHidden((s) => !s); },
-    goHome, goProjects, goDocuments, goPeople,
+    goHome, goProjects, goDocuments, goSettings, goPeople,
   };
 
   return (
@@ -208,11 +209,6 @@ export default function Dashboard({ userbar, userEmail, userName }: { userbar?: 
                 <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" aria-hidden="true"><path d="M4 7h16M4 12h16M4 17h16" /></svg>
               </button>
               <ThemeToggle />
-              {page === 'home' && isAdmin && (
-                <button type="button" className="pt-nav-toggle" aria-label="Settings" title="Settings" onClick={() => toggleAux('settings')}>
-                  <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true"><circle cx="12" cy="12" r="3" /><path d="M19.4 15a1.7 1.7 0 0 0 .34 1.87l.06.06a2 2 0 1 1-2.83 2.83l-.06-.06a1.7 1.7 0 0 0-1.87-.34 1.7 1.7 0 0 0-1 1.55V21a2 2 0 1 1-4 0v-.09a1.7 1.7 0 0 0-1-1.55 1.7 1.7 0 0 0-1.87.34l-.06.06a2 2 0 1 1-2.83-2.83l.06-.06a1.7 1.7 0 0 0 .34-1.87 1.7 1.7 0 0 0-1.55-1H3a2 2 0 1 1 0-4h.09a1.7 1.7 0 0 0 1.55-1 1.7 1.7 0 0 0-.34-1.87l-.06-.06a2 2 0 1 1 2.83-2.83l.06.06a1.7 1.7 0 0 0 1.87.34h.01a1.7 1.7 0 0 0 1-1.55V3a2 2 0 1 1 4 0v.09a1.7 1.7 0 0 0 1 1.55h.01a1.7 1.7 0 0 0 1.87-.34l.06-.06a2 2 0 1 1 2.83 2.83l-.06.06a1.7 1.7 0 0 0-.34 1.87v.01a1.7 1.7 0 0 0 1.55 1H21a2 2 0 1 1 0 4h-.09a1.7 1.7 0 0 0-1.55 1Z" /></svg>
-                </button>
-              )}
               {page === 'main' && <ViewNav />}
               {page === 'home' && userbar}
             </div>
