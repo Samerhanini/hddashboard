@@ -20,10 +20,13 @@ export interface DashboardState {
   showHidden: boolean;
   /** Portfolio filter from the Project sheet's Portfolio column (null = all portfolios). */
   portfolio: string | null;
+  /** Property picked in the sidebar T4 list on the Properties page (null = all properties). */
+  selectedProperty: string | null;
   /** The page the sidebar navigation is showing. */
   page: Page;
   selectSection: (s: SectionKey) => void;
   selectProject: (id: string) => void;
+  selectProperty: (name: string | null) => void;
   selectView: (v: View) => void;
   setHidden: (id: string, hide: boolean) => void;
   setPortfolio: (c: string | null) => void;

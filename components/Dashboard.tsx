@@ -6,6 +6,7 @@ import { bldgOf, PORTFOLIO_BUTTONS, portfolioMatches, deptFamilyProjects, firstF
 import { useDataset } from '@/lib/useDataset';
 import { DashboardContext, type DashboardState } from './DashboardContext';
 import ProjectBrowser from './ProjectBrowser';
+import PropertyBrowser from './PropertyBrowser';
 import TierNav from './TierNav';
 import ThemeToggle from './ThemeToggle';
 import ViewNav from './ViewNav';
@@ -49,6 +50,7 @@ export default function Dashboard({ userbar, userEmail, userName }: { userbar?: 
   const [hidden, setHiddenSet] = useState<Set<string>>(() => new Set());
   const [showHidden, setShowHidden] = useState(false);
   const [portfolio, setPortfolio] = useState<string | null>(null);
+  const [selectedProperty, setSelectedProperty] = useState<string | null>(null);
   const [navOpen, setNavOpen] = useState(true);
   const [page, setPage] = useState<Page>('home');
   // Where Documents/Settings return to (home, properties, main or people).
@@ -142,6 +144,9 @@ export default function Dashboard({ userbar, userEmail, userName }: { userbar?: 
     setPage('main');
   }, [rows]);
 
+  // Picking a property in the sidebar T4 list filters the Properties page to it.
+  const selectProperty = useCallback((name: string | null) => setSelectedProperty(name), []);
+
   // Tier 3 Projects: the Properties page when in Asset, else the Projects workspace.
   // From Home it also moves the sidebar into Dev (the default department).
   const goProjects = useCallback(() => {
@@ -179,9 +184,9 @@ export default function Dashboard({ userbar, userEmail, userName }: { userbar?: 
   }, [rows, dept, projectId, hidden, portfolio]);
 
   const state: DashboardState = {
-    dept, section, view, projectId, project, projects: { ...projects, data: rows }, hidden, showHidden, portfolio, page,
+    dept, section, view, projectId, project, projects: { ...projects, data: rows }, hidden, showHidden, portfolio, selectedProperty, page,
     bldg: project ? bldgOf(project.name) : null,
-    selectSection, selectProject, selectView, setHidden, setPortfolio,
+    selectSection, selectProject, selectProperty, selectView, setHidden, setPortfolio,
     toggleShowHidden: () => { setShowHidden((s) => !s); },
     goHome, goProjects, goDocuments, goPeople,
   };
@@ -193,6 +198,7 @@ export default function Dashboard({ userbar, userEmail, userName }: { userbar?: 
           <aside className="pt-sidebar">
             <TierNav />
             {page === 'main' && <ProjectBrowser />}
+            {page === 'properties' && <PropertyBrowser />}
           </aside>
         )}
         <div className="pt-main">
