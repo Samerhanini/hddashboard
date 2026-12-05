@@ -1,4 +1,6 @@
 import { NextResponse, type NextRequest } from 'next/server';
+import { auth } from '@/auth';
+import { canEditForEmail } from '@/lib/server/access';
 import { addRow, loadRoster, removeRow, RosterConflict, WRITABLE_FIELDS, writeCells, type WritableField } from '@/lib/server/roster';
 import { badInput, rowsResponse } from '@/lib/server/respond';
 import { requireSession } from '@/lib/server/session';
@@ -39,9 +41,18 @@ async function write(label: string, fn: () => Promise<void>) {
   }
 }
 
+/** Read-only levels (Associate, Intern) can't write the roster. */
+async function deniedReadOnly(): Promise<NextResponse | null> {
+  const session = await auth();
+  if (await canEditForEmail(session?.user?.email)) return null;
+  return NextResponse.json({ error: 'forbidden', message: 'Your access level is read-only.' }, { status: 403 });
+}
+
 export async function PATCH(req: NextRequest) {
   const denied = await requireSession();
   if (denied) return denied;
+  const readOnly = await deniedReadOnly();
+  if (readOnly) return readOnly;
   const b = await body(req);
   const ref = b && rowRef(b);
   const values = b && b.values;
@@ -58,6 +69,8 @@ export async function PATCH(req: NextRequest) {
 export async function POST(req: NextRequest) {
   const denied = await requireSession();
   if (denied) return denied;
+  const readOnly = await deniedReadOnly();
+  if (readOnly) return readOnly;
   const b = await body(req);
   if (!b || !str(b.project, 200) || !b.project.trim() || !str(b.tier1, 100) || !str(b.tier2, 100)) return badInput('Invalid new roster line.');
   return write('add', () => addRow(b.project as string, b.tier1 as string, b.tier2 as string));
@@ -66,6 +79,8 @@ export async function POST(req: NextRequest) {
 export async function DELETE(req: NextRequest) {
   const denied = await requireSession();
   if (denied) return denied;
+  const readOnly = await deniedReadOnly();
+  if (readOnly) return readOnly;
   const b = await body(req);
   const ref = b && rowRef(b);
   if (!ref) return badInput('Invalid roster row.');
