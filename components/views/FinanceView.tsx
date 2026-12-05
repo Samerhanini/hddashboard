@@ -11,7 +11,7 @@ const fmtUsd = d3.format('$,.0f');
 
 /** QuickBooks card (qbTitle + qbBody). Shown for UC and BS; figures only for UC. */
 export function QuickBooksCard() {
-  const { project, dept } = useDashboard();
+  const { project, dept, selectView } = useDashboard();
   const s = useQbSales(), a = useQbAr();
   const loading = s.status === 'loading' || a.status === 'loading';
 
@@ -54,7 +54,12 @@ export function QuickBooksCard() {
 
   return (
     <section className="pt-card" id="project-quickbooks">
-      <h2 className="pt-h2">{project ? project.name + ' — QuickBooks' : 'QuickBooks'}</h2>
+      <div className="pt-proj-head">
+        <h2 className="pt-h2">{project ? project.name + ' — QuickBooks' : 'QuickBooks'}</h2>
+        <div style={{ display: 'flex', gap: 8, flex: 'none', marginLeft: 'auto' }}>
+          <button type="button" className="pt-print-btn" onClick={() => selectView('resources')}>Resources</button>
+        </div>
+      </div>
       <p className="pt-sub">From QuickBooks Online · UrbanCore Builders LLC · all dates</p>
       <div className={loading ? 'dash-skeleton' : undefined} style={loading ? { minHeight: 80 } : undefined}>{body}</div>
     </section>
@@ -80,7 +85,7 @@ function Table<T>({ cols, rows, rowKey }: { cols: Col<T>[]; rows: T[]; rowKey: (
 
 /** AppFolio card (afTitle + afBody). HD only. */
 export function AppFolioCard() {
-  const { project } = useDashboard();
+  const { project, selectView } = useDashboard();
   const s = useAfSpend(), l = useAfLoans();
   const loading = s.status === 'loading' || l.status === 'loading';
 
@@ -123,7 +128,12 @@ export function AppFolioCard() {
 
   return (
     <section className="pt-card" id="project-appfolio">
-      <h2 className="pt-h2">{project ? project.name + ' — AppFolio' : 'AppFolio'}</h2>
+      <div className="pt-proj-head">
+        <h2 className="pt-h2">{project ? project.name + ' — AppFolio' : 'AppFolio'}</h2>
+        <div style={{ display: 'flex', gap: 8, flex: 'none', marginLeft: 'auto' }}>
+          <button type="button" className="pt-print-btn" onClick={() => selectView('resources')}>Resources</button>
+        </div>
+      </div>
       <p className="pt-sub">From AppFolio · snapshot of {longDate(s.asOf)} · spend is bill amounts, paid and unpaid{s.source === 'sample' ? ' · sample data' : ''}</p>
       <div className={loading ? 'dash-skeleton' : undefined} style={loading ? { minHeight: 120 } : undefined}>{body}</div>
     </section>
