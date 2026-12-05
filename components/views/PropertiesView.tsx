@@ -1,6 +1,6 @@
 'use client';
 
-import { useMemo, useState } from 'react';
+import { useEffect, useMemo, useState } from 'react';
 import { useAfLoans, useAfSpend, usePropertyPortfolios } from '@/lib/hooks';
 import { useDashboard } from '../DashboardContext';
 
@@ -18,7 +18,7 @@ function fmtMaturity(iso: string | null): string {
 }
 
 export default function PropertiesView() {
-  const { portfolio } = useDashboard();
+  const { portfolio, selectedProperty, selectProperty } = useDashboard();
   const s = useAfSpend();
   const l = useAfLoans();
   const pp = usePropertyPortfolios();
@@ -30,6 +30,14 @@ export default function PropertiesView() {
     for (const r of pp.data) m.set(r.property.toUpperCase(), r.portfolio);
     return m;
   }, [pp.data]);
+
+  // A property picked in the sidebar T4 list stops matching when the portfolio
+  // filter changes to one that excludes it — clear the pick so the table
+  // doesn't go empty. (Only once the portfolios have loaded.)
+  useEffect(() => {
+    if (!selectedProperty || !portfolio || pp.status !== 'ok') return;
+    if ((portfolioByProperty.get(selectedProperty.toUpperCase()) || '') !== portfolio) selectProperty(null);
+  }, [selectedProperty, portfolio, portfolioByProperty, pp.status, selectProperty]);
 
   const loansByKey = useMemo(() => {
     const m = new Map<string, typeof l.data>();
@@ -50,6 +58,7 @@ export default function PropertiesView() {
         return { ...p, loans: loansByKey.get(k) || [] };
       })
       .filter((p) => {
+        if (selectedProperty && p.property !== selectedProperty) return false;
         if (portfolio && (portfolioByProperty.get(p.property.toUpperCase()) || '') !== portfolio) return false;
         if (!needle) return true;
         const hay = [p.property, p.street, p.city, ...p.loans.map((x) => x.lender)]
@@ -58,7 +67,7 @@ export default function PropertiesView() {
         return hay.includes(needle);
       })
       .sort((a, b) => a.property.localeCompare(b.property));
-  }, [s.data, loansByKey, q, portfolio, portfolioByProperty]);
+  }, [s.data, loansByKey, q, portfolio, portfolioByProperty, selectedProperty]);
 
   const loading = s.status === 'loading' || l.status === 'loading';
   const error = s.status === 'error' || l.status === 'error';
@@ -88,6 +97,7 @@ export default function PropertiesView() {
           <p className="pt-sub">
             Showing {rows.length} of {s.data.length} properties
             {portfolio ? ` · ${portfolio}` : ''}
+            {selectedProperty ? ` · ${selectedProperty}` : ''}
           </p>
           <div className="pt-table-wrap">
             <table className="pt-table">
