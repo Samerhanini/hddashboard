@@ -34,11 +34,11 @@ export const ROLES_MATRIX_URL = 'https://docs.google.com/spreadsheets/d/1UYTc4oa
 /** HDFM master model (holds the Sources & Uses on its Active tab, one project at a time). */
 export const HDFM_URL = 'https://docs.google.com/spreadsheets/d/1EwP49TOyXo1Ic5OfBhBWCVbSycX00ZP_Dg1lkd2lB5Y/';
 
-export type View = 'overview' | 'agenda' | 'schedule' | 'finance' | 'proforma' | 'resources' | 'meetings';
+export type View = 'overview' | 'agenda' | 'schedule' | 'finance' | 'proforma' | 'resources' | 'legal' | 'media' | 'meetings';
 
 /** The four views on the Properties (SK) page: Overview, P&L, Leasing, Work Orders. */
 export type SkView = 'overview' | 'pnl' | 'leasing' | 'work-orders';
-export const VIEWS: View[] = ['overview', 'agenda', 'schedule', 'finance', 'proforma', 'resources', 'meetings'];
+export const VIEWS: View[] = ['overview', 'agenda', 'schedule', 'finance', 'proforma', 'resources', 'legal', 'media', 'meetings'];
 
 /** Views hidden from the T5 bar for Operations (OP/J26) projects (Dec 5, 2026):
  * People, Agenda, Schedule and Proforma don't apply to J26 work, so OP
