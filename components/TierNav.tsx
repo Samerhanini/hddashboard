@@ -96,8 +96,8 @@ export default function TierNav() {
           <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true"><rect x="3" y="3" width="7" height="7" rx="1" /><rect x="14" y="3" width="7" height="7" rx="1" /><rect x="3" y="14" width="7" height="7" rx="1" /><rect x="14" y="14" width="7" height="7" rx="1" /></svg>
         </button>
         <button type="button" role="tab" aria-selected={page === 'documents'}
-          className={'pt-square pt-square-documents' + (page === 'documents' ? ' pt-square-on' : '')}
-          aria-label="Documents" title="Documents" onClick={goDocuments}>
+          className={'pt-square pt-square-legal' + (page === 'documents' ? ' pt-square-on' : '')}
+          aria-label="Legal" title="Legal" onClick={goDocuments}>
           <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true"><path d="M14 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V8Z" /><path d="M14 2v6h6M9 13h6M9 17h6" /></svg>
         </button>
         <button type="button" role="tab" aria-selected={page === 'people'}
