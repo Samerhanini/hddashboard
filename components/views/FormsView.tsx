@@ -67,10 +67,12 @@ function Letterhead({ brand }: { brand: Brand }) {
   );
 }
 
-/** Row of brand buttons, each colored from its logo. */
+/** Tier 6 (Dec 5, 2026): brand theme buttons as T1-style 48px squares —
+ * the brand's initials in its accent color, full name on hover. */
 function BrandPicker({ value, onChange }: { value: BrandId; onChange: (id: BrandId) => void }) {
   return (
     <div className="pt-brands">
+      <p className="pt-brands-h">Brand theme</p>
       <div className="pt-brands-row" role="radiogroup" aria-label="Brand theme">
         {BRANDS.map((b) => (
           <button
@@ -78,12 +80,13 @@ function BrandPicker({ value, onChange }: { value: BrandId; onChange: (id: Brand
             type="button"
             role="radio"
             aria-checked={value === b.id}
-            className={'pt-brand' + (value === b.id ? ' pt-brand-on' : '')}
-            style={brandVars(b)}
+            aria-label={b.name}
+            title={b.name}
+            className={'pt-square' + (value === b.id ? ' pt-square-on' : '')}
+            style={{ '--sq': b.accent } as Record<string, string>}
             onClick={() => onChange(b.id)}
           >
-            <span className="pt-brand-sw" aria-hidden><i style={{ background: b.ink }} /><i style={{ background: b.accent }} /></span>
-            <span className="pt-brand-name">{b.name}</span>
+            {b.short}
           </button>
         ))}
       </div>
