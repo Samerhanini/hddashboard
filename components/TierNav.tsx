@@ -26,7 +26,6 @@ export default function TierNav() {
 
   return (
     <div className="pt-tiers">
-      <div className="pt-tier-title">Department</div>
       <div className="pt-tier-btns" role="tablist" aria-label="Section">
         {TIER1_SECTIONS.map((s) => (
           <button key={s.key} type="button" role="tab" aria-selected={section === s.key}
