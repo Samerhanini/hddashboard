@@ -40,6 +40,11 @@ export type View = 'overview' | 'agenda' | 'schedule' | 'finance' | 'proforma' |
 export type SkView = 'overview' | 'pnl' | 'leasing' | 'work-orders';
 export const VIEWS: View[] = ['overview', 'agenda', 'schedule', 'finance', 'proforma', 'resources', 'meetings'];
 
+/** Views hidden from the T5 bar for Operations (OP/J26) projects (Dec 5, 2026):
+ * People, Agenda, Schedule and Proforma don't apply to J26 work, so OP
+ * projects only show Finance, Resources and Meetings. */
+export const OP_HIDDEN_VIEWS: View[] = ['overview', 'agenda', 'schedule', 'proforma'];
+
 /** Pages behind the sidebar navigation: Home (welcome), Properties (AppFolio),
  *  Projects (the project dashboard), Documents (form documents), Settings
  *  (access, admin only), People (CRM contacts). Home is the landing page. */
