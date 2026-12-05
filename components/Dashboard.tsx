@@ -1,7 +1,7 @@
 'use client';
 
 import { useCallback, useEffect, useMemo, useState, type ReactNode } from 'react';
-import { canEditRole, canManageAccessRole, DEPTS, VIEWS, ADMIN_EMAIL, type AccessLevel, type AccessRule, type Dept, type Page, type ProjectRow, type SkView, type View } from '@/lib/types';
+import { canEditRole, canManageAccessRole, DEPTS, OP_HIDDEN_VIEWS, VIEWS, ADMIN_EMAIL, type AccessLevel, type AccessRule, type Dept, type Page, type ProjectRow, type SkView, type View } from '@/lib/types';
 import { bldgOf, PORTFOLIO_BUTTONS, portfolioMatches, deptFamilyProjects, firstFamilyProject, primaryDept, projectVisible, rowDept, sectionForDept, canSeeProperties as canSeePropertiesRule, SK_PORTFOLIO_BUTTONS, TIER1_SECTIONS, type SectionKey } from '@/lib/rules';
 import { useDataset } from '@/lib/useDataset';
 import { DashboardContext, type DashboardState } from './DashboardContext';
@@ -130,6 +130,12 @@ export default function Dashboard({ userbar, userEmail, userName }: { userbar?: 
       : PORTFOLIO_BUTTONS.some((b) => b.key === portfolio);
     if (!valid) setPortfolio(null);
   }, [section, page, portfolio]);
+
+  // OP projects have no People / Agenda / Schedule / Proforma views (Dec 5, 2026):
+  // if the current view is one of those (e.g. restored from storage), fall back to Finance.
+  useEffect(() => {
+    if (dept === 'OP' && OP_HIDDEN_VIEWS.includes(view)) selectView('finance');
+  }, [dept, view]);
 
   const project = useMemo(() => rows.find((p) => p.id === projectId) || null, [rows, projectId]);
 
