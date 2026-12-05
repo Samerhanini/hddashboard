@@ -247,6 +247,40 @@ export interface AccessRule {
   departments: string;
   /** Comma-separated project names (as on the tiles), e.g. "HD24COMM-Main". "All" means every project. */
   projects: string;
+  /** Access level (Dec 5, 2026). Blank in the sheet reads as "manager". */
+  role: AccessLevel;
+}
+
+/** Access levels for the Settings page (Dec 5, 2026). */
+export type AccessLevel = 'super-admin' | 'admin' | 'manager' | 'associate' | 'intern';
+
+export const ACCESS_LEVELS: { value: AccessLevel; label: string; description: string }[] = [
+  { value: 'super-admin', label: 'Super Admin', description: 'Sees everything and manages access for everyone.' },
+  { value: 'admin', label: 'Admin', description: 'Sees everything and manages access — but can’t change the Super Admin or add new Admins.' },
+  { value: 'manager', label: 'Manager', description: 'Sees only their departments and projects, and can edit within them.' },
+  { value: 'associate', label: 'Associate', description: 'Sees only their departments and projects, read-only.' },
+  { value: 'intern', label: 'Intern', description: 'Sees only their listed projects, read-only.' },
+];
+
+/** Normalize a Role cell value to an AccessLevel; blank or unknown reads as Manager. */
+export function normalizeRole(v: string | null | undefined): AccessLevel {
+  const s = String(v || '').trim().toLowerCase().replace(/[\s_]+/g, '-');
+  if (s === 'super-admin' || s === 'superadmin') return 'super-admin';
+  if (s === 'admin') return 'admin';
+  if (s === 'manager') return 'manager';
+  if (s === 'associate') return 'associate';
+  if (s === 'intern') return 'intern';
+  return 'manager';
+}
+
+/** Can this level edit dashboard content (People, Agenda notes)? No row = yes (today's behaviour). */
+export function canEditRole(role: AccessLevel | null): boolean {
+  return role === null || role === 'super-admin' || role === 'admin' || role === 'manager';
+}
+
+/** Can this level open Settings and change access? */
+export function canManageAccessRole(role: AccessLevel | null): boolean {
+  return role === 'super-admin' || role === 'admin';
 }
 
 export interface AppfolioSpendRow {
