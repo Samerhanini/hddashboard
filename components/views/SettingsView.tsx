@@ -102,10 +102,7 @@ export default function SettingsView({ onBack }: { onBack: () => void }) {
               {drafts.map((d, i) => (
                 <tr key={d.email}>
                   <td>
-                    <div className="pt-acc-name">{d.name || d.email}</div>
-                    <div className="pt-acc-email">{d.email}</div>
-                    <input className="pt-acc-input" value={d.name} placeholder="Name" aria-label="Name"
-                      onChange={(e) => setDrafts((ds) => ds.map((x, j) => (j === i ? { ...x, name: e.target.value } : x)))} />
+                    <div className="pt-acc-name">{d.name || '—'}</div>
                   </td>
                   <td>
                     <div className="pt-acc-depts">

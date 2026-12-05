@@ -427,7 +427,6 @@ button.pt-welcome-link:hover .pt-welcome-name{text-decoration:underline}
 .pt-acc-table th,.pt-acc-table td{border-bottom:1px solid var(--color-border-line);padding:10px 8px;text-align:left;vertical-align:top}
 .pt-acc-table th{font-size:var(--cds-font-size-caption);text-transform:uppercase;letter-spacing:.08em;color:var(--color-fg-muted)}
 .pt-acc-name{font-weight:var(--cds-font-weight-medium)}
-.pt-acc-email{font-size:var(--cds-font-size-caption);color:var(--color-fg-muted);margin:2px 0 6px}
 .pt-acc-input{width:100%;font:inherit;font-size:var(--cds-font-size-body);color:var(--color-fg);background:var(--color-panel);border:1px solid var(--color-border-line);border-radius:var(--cds-radius);padding:6px 8px}
 .pt-acc-depts{display:flex;flex-wrap:wrap;gap:4px 12px}
 .pt-acc-check{display:flex;align-items:center;gap:4px;white-space:nowrap}
