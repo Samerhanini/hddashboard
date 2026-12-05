@@ -102,6 +102,9 @@ body{margin:0;background:var(--color-bg);padding:24px}
 .pt-qb-legend i{display:inline-block;width:10px;height:10px;border-radius:2px;margin-right:6px;vertical-align:-1px}
 .pt-proj-head{display:flex;align-items:center;gap:var(--cds-gap-sm);margin-bottom:var(--cds-gap-sm)}
 .pt-proj-head .pt-h2{margin:0}
+.pt-cat-bar{display:flex;justify-content:space-between;border-bottom:1px solid var(--color-border-line);margin-bottom:var(--cds-gap-sm)}
+.pt-cat{background:none;border:0;border-bottom:2px solid transparent;padding:6px 2px;font-size:var(--cds-font-size-body);color:var(--color-fg-muted);cursor:pointer}
+.pt-cat-on{color:var(--color-fg);border-bottom-color:var(--color-fg);font-weight:var(--cds-font-weight-medium)}
 .pt-hidden-btn{font:inherit;font-size:11px;color:var(--color-fg-muted);background:var(--color-panel);border:1px solid var(--color-border-line);border-radius:999px;padding:2px 10px;cursor:pointer}
 .pt-hidden-btn:hover{color:var(--color-fg);border-color:var(--color-fg-muted)}
 .pt-hidden-btn[aria-pressed="true"]{color:var(--color-fg);border-color:var(--color-fg)}
