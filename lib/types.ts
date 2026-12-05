@@ -1,8 +1,8 @@
 // Row shapes produced by the loaders in reference/data-loaders.js.
 // The UI code depends on these exact field names, so keep them in sync with the loaders.
 
-export type Dept = 'HD' | 'HDO' | 'UC' | 'BS' | 'BSO' | 'HC' | 'OP';
-export const DEPTS: Dept[] = ['HD', 'HDO', 'UC', 'BS', 'BSO', 'HC', 'OP'];
+export type Dept = 'HD' | 'HDO' | 'UC' | 'BS' | 'BSO' | 'HC' | 'SK' | 'VN' | 'OP';
+export const DEPTS: Dept[] = ['HD', 'HDO', 'UC', 'BS', 'BSO', 'HC', 'SK', 'VN', 'OP'];
 export const DEPT_NAMES: Record<Dept, string> = {
   HD: 'HD - Active',
   HDO: 'HD - Opportunities',
@@ -10,6 +10,8 @@ export const DEPT_NAMES: Record<Dept, string> = {
   BS: 'BS - Active',
   BSO: 'BS - Opportunities',
   HC: 'Hanini Consulting',
+  SK: 'SK - Properties',
+  VN: 'VN - Ventures',
   OP: 'OP',
 };
 
@@ -21,6 +23,8 @@ export const DEPT_COLORS: Record<Dept, string> = {
   BS: 'var(--dept-bs)',
   BSO: 'var(--dept-bs)',
   HC: 'var(--dept-hd)',
+  SK: '#800020',
+  VN: 'var(--dept-hd)',
   OP: 'var(--dept-op)',
 };
 
