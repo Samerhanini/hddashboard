@@ -2,7 +2,7 @@
 
 import { useDashboard } from '../DashboardContext';
 import { useLegalDocs } from '@/lib/hooks';
-import { legalDeptForRowDept, rowDept } from '@/lib/rules';
+import { legalDeptForProject } from '@/lib/rules';
 import type { LegalDocDept, LegalDocId } from '@/lib/types';
 import { LOI_SPECS, type LoiKind } from './loiTemplates';
 
@@ -16,10 +16,22 @@ const titleFor = (id: LegalDocId): string => (id === 'nda' ? 'NDA' : LOI_SPECS[i
 export default function LegalView() {
   const { project, openLegalDoc } = useDashboard();
   const legal = useLegalDocs();
-  const dept = legalDeptForRowDept(project ? rowDept(project) : null);
+  const dept = legalDeptForProject(project);
   const ticked = (id: LegalDocId, d: LegalDocDept): boolean =>
     legal.data.find((r) => r.doc === id)?.departments[d] ?? true;
   const visible = DOC_IDS.filter((id) => !dept || ticked(id, dept));
+  // While the ticks are still loading, show nothing rather than the unfiltered
+  // list — otherwise every project briefly looks like it has all five documents.
+  if (legal.status === 'loading') {
+    return (
+      <section className="pt-card" id="project-legal">
+        <div className="pt-proj-head">
+          <h2 className="pt-h2">Legal</h2>
+        </div>
+        <div className="pt-empty">Loading legal documents…</div>
+      </section>
+    );
+  }
   return (
     <section className="pt-card" id="project-legal">
       <div className="pt-proj-head">
