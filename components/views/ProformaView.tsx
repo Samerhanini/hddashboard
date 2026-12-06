@@ -56,6 +56,7 @@ export default function ProformaView() {
   const [note, setNote] = useState<Note | null>(null);
   const [creating, setCreating] = useState(false);
   const alive = useRef(true);
+  const [ask, confirmDialog] = useConfirm();
   useEffect(() => () => { alive.current = false; }, []);
 
   const meta = pf.proforma;
@@ -90,10 +91,12 @@ export default function ProformaView() {
 
   const switchTo = async (s: ProformaScenario) => {
     const where = project?.name ?? s.code;
-    const ok = window.confirm(
-      `Switch the HDFM model to ${where}: ${s.name}?\n\n` +
-      'This changes the model for everyone using it, including the HDFM website and anyone with the sheet open. ' +
-      'The model recalculates in a few seconds.');
+    const ok = await ask({
+      title: `Switch the model to ${s.name}?`,
+      detail: `${where} · ${s.summary || s.name}`,
+      body: 'The HDFM is shared, so this changes the model for everyone using it, including the HDFM website and anyone with the sheet open. It recalculates in a few seconds.',
+      confirm: 'Switch model',
+    });
     if (!ok) return;
     setNote(null);
     setSwitching({ code: s.code, name: s.name });
@@ -139,7 +142,13 @@ export default function ProformaView() {
   };
 
   const removeSnap = async (s: ProformaSnapshot) => {
-    if (!window.confirm(`Delete the saved snapshot of ${s.name} (${when(s.savedAt)})? The model itself isn't changed.`)) return;
+    if (!(await ask({
+      title: `Delete the snapshot of ${s.name}?`,
+      detail: `Saved ${when(s.savedAt)}${s.savedBy ? ` by ${s.savedBy}` : ''}`,
+      body: 'Its saved numbers are removed from Compare. The model itself isn\u2019t changed.',
+      confirm: 'Delete snapshot',
+      danger: true,
+    }))) return;
     const res = await send('/api/proforma/snapshots', 'DELETE', { code: s.code, name: s.name, savedAt: s.savedAt });
     if (!alive.current) return;
     setNote(res.ok ? { kind: 'ok', text: `Deleted the snapshot of ${s.name}.` } : { kind: 'error', text: res.error });
@@ -167,6 +176,7 @@ export default function ProformaView() {
     );
   } else {
     const snap = shown && !shown.live ? shown.snap : undefined;
+    const snapScenario = snap ? scenarios.find((s) => s.name.toLowerCase() === snap.name.toLowerCase()) : undefined;
     body = (
       <>
         {isActive && !meta.settled && !switching && (
@@ -176,12 +186,20 @@ export default function ProformaView() {
           </div>
         )}
         {snap && (
-          <div className="pt-pf-banner pt-pf-banner-info" role="status">
-            <b>Snapshot of {snap.name}, saved {when(snap.savedAt)}</b>{snap.savedBy ? ` by ${snap.savedBy}` : ''}.{' '}
-            {isActive
-              ? `The model is on ${liveName || 'another scenario'} right now.`
-              : `The model is on ${meta.project || meta.code || 'another project'} right now.`}{' '}
-            <button type="button" className="pt-pf-link" onClick={() => removeSnap(snap)}>Delete snapshot</button>
+          <div className="pt-pf-banner pt-pf-banner-info pt-pf-state" role="status">
+            <div>
+              <b>Saved snapshot: {snap.name}</b>
+              <span className="pt-pf-state-meta"> · saved {when(snap.savedAt)}{snap.savedBy ? ` by ${snap.savedBy}` : ''}</span>
+              <div>
+                These numbers aren&rsquo;t live. The model is calculating{' '}
+                {isActive ? `another ${project?.name ?? ''} scenario (${liveName || 'unknown'})` : (meta.project || meta.code || 'another project')} right now.
+              </div>
+            </div>
+            {snapScenario && (
+              <button type="button" className="pt-print-btn" disabled={!!switching} onClick={() => switchTo(snapScenario)}>
+                Switch model to {snap.name}
+              </button>
+            )}
           </div>
         )}
         {!shown && (
@@ -193,7 +211,7 @@ export default function ProformaView() {
         )}
         {shown?.live && <Results meta={meta} sections={pf.data} />}
         {snap && <Results meta={{ ...meta, metrics: snap.metrics, building: snap.building, timeline: snap.timeline }} sections={snap.sections} />}
-        {views.length >= 2 && <Compare views={views} meta={meta} live={pf.data} onDelete={removeSnap} />}
+        {snaps.length > 0 && <Compare views={views} meta={meta} live={pf.data} onDelete={removeSnap} />}
         {scenarios.length > 0 && (
           <Scenarios list={scenarios} meta={meta} activeName={liveName} snaps={snaps} switching={switching} onSwitch={switchTo} />
         )}
@@ -269,8 +287,10 @@ export default function ProformaView() {
           suggested={liveName ?? scenarios.find((s) => /^base$/i.test(s.name))?.name ?? scenarios[0]?.name ?? ''}
           onCancel={() => setCreating(false)}
           onCreated={(name) => { setCreating(false); setNote(null); pf.refresh(); void waitForModel(code, name); }}
+          ask={ask}
         />
       )}
+      {confirmDialog}
       {switching && (
         <div className="pt-pf-banner pt-pf-banner-info" role="status" aria-live="polite">
           <b>Switching the model to {switching.name}…</b> The numbers below update as soon as the model has
@@ -586,13 +606,14 @@ interface FormField { rowIndex: number; category: string; label: string; type: s
 type FormValue = string | boolean;
 
 /** New scenario form: pre-filled from an existing scenario (the suggestion); saved by the dashboard as a new Client Input column, the way the HDFM's own save does it. */
-function NewScenario({ code, projectName, scenarios, suggested, onCancel, onCreated }: {
+function NewScenario({ code, projectName, scenarios, suggested, onCancel, onCreated, ask }: {
   code: string;
   projectName: string;
   scenarios: ProformaScenario[];
   suggested: string;
   onCancel: () => void;
   onCreated: (name: string) => void;
+  ask: Ask;
 }) {
   const [from, setFrom] = useState(suggested);
   const [name, setName] = useState('');
@@ -632,7 +653,12 @@ function NewScenario({ code, projectName, scenarios, suggested, onCancel, onCrea
 
   const create = async () => {
     const n = name.trim();
-    if (!window.confirm(`Create the scenario "${n}" for ${projectName}?\n\nIt is added to the HDFM as a new column next to this project\u2019s other scenarios and becomes the model\u2019s active scenario, which changes the model for everyone using it.`)) return;
+    if (!(await ask({
+      title: `Create the scenario \u201c${n}\u201d?`,
+      detail: `${projectName} · ${changed} input${changed === 1 ? '' : 's'} changed from ${from}`,
+      body: 'It is added to the HDFM as a new column next to this project\u2019s other scenarios and becomes the model\u2019s active scenario. The HDFM is shared, so this changes the model for everyone using it.',
+      confirm: 'Create and make active',
+    }))) return;
     setBusy(true);
     setError('');
     const res = await send('/api/proforma/scenarios', 'POST', { code, name: n, values });
@@ -706,4 +732,39 @@ function NewScenario({ code, projectName, scenarios, suggested, onCancel, onCrea
       </div>
     </div>
   );
+}
+
+interface ConfirmOpts { title: string; detail?: string; body: string; confirm: string; danger?: boolean }
+type Ask = (o: ConfirmOpts) => Promise<boolean>;
+
+/** An in-page confirm dialog (instead of the browser's plain popup). `ask` resolves true on confirm. */
+function useConfirm(): [Ask, React.ReactNode] {
+  const [req, setReq] = useState<(ConfirmOpts & { done: (ok: boolean) => void }) | null>(null);
+  const ref = useRef<HTMLDialogElement>(null);
+  useEffect(() => {
+    const d = ref.current;
+    if (req && d && !d.open) d.showModal();
+  }, [req]);
+  const ask: Ask = (o) => new Promise((resolve) => setReq({ ...o, done: resolve }));
+  const close = (ok: boolean) => {
+    ref.current?.close();
+    req?.done(ok);
+    setReq(null);
+  };
+  const node = req ? (
+    <dialog ref={ref} className="pt-dialog" aria-labelledby="pt-dialog-title"
+      onCancel={(e) => { e.preventDefault(); close(false); }}
+      onClick={(e) => { if (e.target === e.currentTarget) close(false); }}>
+      <div className="pt-dialog-box">
+        <h3 id="pt-dialog-title" className="pt-dialog-title">{req.title}</h3>
+        {req.detail && <p className="pt-dialog-detail">{req.detail}</p>}
+        <p className="pt-dialog-body">{req.body}</p>
+        <div className="pt-dialog-actions">
+          <button type="button" className="pt-print-btn" onClick={() => close(false)} autoFocus>Cancel</button>
+          <button type="button" className={`pt-dialog-go${req.danger ? ' pt-dialog-danger' : ''}`} onClick={() => close(true)}>{req.confirm}</button>
+        </div>
+      </div>
+    </dialog>
+  ) : null;
+  return [ask, node];
 }
