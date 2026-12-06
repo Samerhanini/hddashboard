@@ -266,6 +266,16 @@ export interface AccessRule {
 /** Access levels for the Settings page (Dec 5, 2026). */
 export type AccessLevel = 'super-admin' | 'admin' | 'manager' | 'associate' | 'intern';
 
+/** Legal page departments: the five 20px toggles on each document card (Dec 5, 2026). */
+export type LegalDocDept = 'HD' | 'BS' | 'UC' | 'SK' | 'VN';
+export const LEGAL_DOC_DEPTS: LegalDocDept[] = ['HD', 'BS', 'UC', 'SK', 'VN'];
+
+/** One legal document's departments (the "Legal Docs" tab of the Project Roles Matrix sheet). */
+export interface LegalDocRow {
+  doc: string;
+  departments: Record<LegalDocDept, boolean>;
+}
+
 export const ACCESS_LEVELS: { value: AccessLevel; label: string; description: string }[] = [
   { value: 'super-admin', label: 'Super Admin', description: 'Sees everything and manages access for everyone.' },
   { value: 'admin', label: 'Admin', description: 'Sees everything and manages access — but can’t change the Super Admin or add new Admins.' },

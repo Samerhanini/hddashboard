@@ -1,7 +1,7 @@
 'use client';
 
 import type {
-  AgendaNoteRow, AppfolioIncomeStatementRow, AppfolioLeaseExpirationRow, AppfolioLoanRow, AppfolioRentRollRow, AppfolioSpendRow, AppfolioWorkOrderRow, CrmContactRow, HoursRow, ManualTaskNote, MeetingRow,
+  AgendaNoteRow, AppfolioIncomeStatementRow, AppfolioLeaseExpirationRow, AppfolioLoanRow, AppfolioRentRollRow, AppfolioSpendRow, AppfolioWorkOrderRow, CrmContactRow, HoursRow, LegalDocRow, ManualTaskNote, MeetingRow,
   MyTaskRow, PhaseRow, ProformaSection, ProjectRateRow, PropertyPortfolioRow, QbArRow, QbSalesRow, RosterRow, TaskRow, TodayEvent,
 } from './types';
 import { useDataset } from './useDataset';
@@ -31,6 +31,7 @@ export const useQbAr = (on = true) => useDataset<QbArRow>(on ? '/api/quickbooks/
 export const useAfSpend = (on = true) => useDataset<AppfolioSpendRow>(on ? '/api/appfolio/spend' : null);
 export const useAfLoans = (on = true) => useDataset<AppfolioLoanRow>(on ? '/api/appfolio/loans' : null);
 export const usePropertyPortfolios = (on = true) => useDataset<PropertyPortfolioRow>(on ? '/api/property-portfolios' : null);
+export const useLegalDocs = (on = true) => useDataset<LegalDocRow>(on ? '/api/legal-docs' : null);
 
 /** SK views (Dec 5 2026): the four AppFolio snapshot datasets for the Properties page. */
 export const useAfIncomeStatement = (on = true) =>

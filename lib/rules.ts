@@ -1,7 +1,7 @@
 // Matching and grouping rules ported from reference/ui.js. CLAUDE.md says to keep these exactly,
 // so each function notes the original it comes from. Shared by the browser and the API routes.
 
-import type { AccessRule, Dept, ProjectRow, QbArRow, QbSalesRow } from './types';
+import type { AccessRule, Dept, LegalDocDept, ProjectRow, QbArRow, QbSalesRow } from './types';
 
 /** Series colours (dash.colors in the original; --series-* in globals.css). */
 /** Series colors as CSS variables (defined in globals.css), so they follow the light/dark theme. */
@@ -193,6 +193,17 @@ export function sectionForDept(d: Dept): SectionKey {
   if (d === 'OP') return 'opps';
   return 'dev';
 }
+
+/** The Legal-page department a Tier 1 section filters by (Dec 5, 2026).
+ * Null = no department filter, show every document. OP has no toggle. */
+export const LEGAL_DEPT_FOR_SECTION: Record<SectionKey, LegalDocDept | null> = {
+  home: null, dev: 'HD', design: 'BS', build: 'UC', asset: 'SK', venture: 'VN', opps: null,
+};
+
+/** Accent color per Legal department (for the 20px toggle squares). */
+export const LEGAL_DEPT_COLORS: Record<LegalDocDept, string> = {
+  HD: 'var(--dept-hd)', BS: 'var(--dept-bs)', UC: 'var(--dept-uc)', SK: '#800020', VN: 'var(--dept-hd)',
+};
 
 /** The primary department of a family: Opportunities fold into their parent (HDO → HD, BSO → BS). */
 export function primaryDept(d: Dept): Dept {
