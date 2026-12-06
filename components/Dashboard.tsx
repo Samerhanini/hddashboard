@@ -1,7 +1,7 @@
 'use client';
 
 import { useCallback, useEffect, useMemo, useState, type ReactNode } from 'react';
-import { canEditRole, canManageAccessRole, DEPTS, OP_HIDDEN_VIEWS, VIEWS, ADMIN_EMAIL, type AccessLevel, type AccessRule, type Dept, type Page, type ProjectRow, type SkView, type View } from '@/lib/types';
+import { canEditRole, canManageAccessRole, DEPTS, OP_HIDDEN_VIEWS, VIEWS, ADMIN_EMAIL, type AccessLevel, type AccessRule, type Dept, type LegalDocId, type Page, type ProjectRow, type SkView, type View } from '@/lib/types';
 import { bldgOf, PORTFOLIO_BUTTONS, portfolioMatches, deptFamilyProjects, firstFamilyProject, primaryDept, projectVisible, rowDept, sectionForDept, canSeeProperties as canSeePropertiesRule, SK_PORTFOLIO_BUTTONS, TIER1_SECTIONS, type SectionKey } from '@/lib/rules';
 import { useDataset } from '@/lib/useDataset';
 import { DashboardContext, type DashboardState } from './DashboardContext';
@@ -184,6 +184,14 @@ export default function Dashboard({ userbar, userEmail, userName }: { userbar?: 
   const goDocuments = useCallback(() => toggleAux('documents'), [toggleAux]);
   const goSettings = useCallback(() => toggleAux('settings'), [toggleAux]);
 
+  // Legal document requested by the project Legal tab (Dec 5, 2026): the
+  // master Legal page opens this document's form and clears the request.
+  const [legalDocRequest, setLegalDocRequest] = useState<LegalDocId | null>(null);
+  const openLegalDoc = useCallback((d: LegalDocId) => {
+    setLegalDocRequest(d);
+    openAux('documents');
+  }, [openAux]);
+
   const selectView = useCallback((v: View) => {
     setView(v);
     try { localStorage.setItem(VIEW_KEY, v); } catch { /* storage blocked */ }
@@ -215,6 +223,7 @@ export default function Dashboard({ userbar, userEmail, userName }: { userbar?: 
     selectSection, selectProject, selectProperty, selectView, selectSkView, setHidden, setPortfolio,
     toggleShowHidden: () => { setShowHidden((s) => !s); },
     goHome, goProjects, goDocuments, goSettings, goPeople,
+    legalDocRequest, requestLegalDoc: setLegalDocRequest, openLegalDoc,
   };
 
   return (

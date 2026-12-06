@@ -1,7 +1,7 @@
 'use client';
 
 import { createContext, useContext } from 'react';
-import type { AccessLevel, Dept, Page, ProjectRow, SkView, View } from '@/lib/types';
+import type { AccessLevel, Dept, LegalDocId, Page, ProjectRow, SkView, View } from '@/lib/types';
 import type { SectionKey } from '@/lib/rules';
 import type { DatasetState } from '@/lib/useDataset';
 
@@ -50,6 +50,11 @@ export interface DashboardState {
   goDocuments: () => void;
   goSettings: () => void;
   goPeople: () => void;
+  /** Legal document the master Legal page should open (set by the project Legal tab). */
+  legalDocRequest: LegalDocId | null;
+  requestLegalDoc: (d: LegalDocId | null) => void;
+  /** Open a legal document's form on the master Legal page. */
+  openLegalDoc: (d: LegalDocId) => void;
 }
 
 export const DashboardContext = createContext<DashboardState | null>(null);

@@ -194,12 +194,6 @@ export function sectionForDept(d: Dept): SectionKey {
   return 'dev';
 }
 
-/** The Legal-page department a Tier 1 section filters by (Dec 5, 2026).
- * Null = no department filter, show every document. OP has no toggle. */
-export const LEGAL_DEPT_FOR_SECTION: Record<SectionKey, LegalDocDept | null> = {
-  home: null, dev: 'HD', design: 'BS', build: 'UC', asset: 'SK', venture: 'VN', opps: null,
-};
-
 /** Accent color per Legal department (for the 20px toggle squares). */
 export const LEGAL_DEPT_COLORS: Record<LegalDocDept, string> = {
   HD: 'var(--dept-hd)', BS: 'var(--dept-bs)', UC: 'var(--dept-uc)', SK: '#800020', VN: 'var(--dept-hd)',
@@ -210,6 +204,20 @@ export function primaryDept(d: Dept): Dept {
   if (d === 'HDO') return 'HD';
   if (d === 'BSO') return 'BS';
   return d;
+}
+
+/** The Legal department a project belongs to (Dec 5, 2026): the project's
+ * effective department folded to its family, HC → VN (Ventures). Null = no
+ * Legal department (OP, or a project with no department) — show every document. */
+export function legalDeptForRowDept(d: Dept | null): LegalDocDept | null {
+  if (!d) return null;
+  const p = primaryDept(d);
+  if (p === 'HD') return 'HD';
+  if (p === 'BS') return 'BS';
+  if (p === 'UC') return 'UC';
+  if (p === 'HC') return 'VN';
+  if (p === 'SK') return 'SK';
+  return null;
 }
 
 /** Departments shown together under one Tier 1 section. */
