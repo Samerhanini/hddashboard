@@ -2,7 +2,7 @@
 
 import { useEffect, useMemo, useState, type ReactNode } from 'react';
 import { useCrmContacts, useLegalDocs } from '@/lib/hooks';
-import { LEGAL_DEPT_COLORS, LEGAL_DEPT_FOR_SECTION } from '@/lib/rules';
+import { LEGAL_DEPT_COLORS } from '@/lib/rules';
 import type { CrmContactRow, LegalDocDept } from '@/lib/types';
 import { LEGAL_DOC_DEPTS } from '@/lib/types';
 import { RULES } from '@/lib/validate';
@@ -148,11 +148,12 @@ export default function FormsView(_props: { onBack?: () => void }) {
   };
   const brand = brandById(brandId);
 
-  // Legal document departments (Dec 5, 2026): each card carries five 20px
-  // toggles (HD, BS, UC, SK, VN). Ticking decides whether the document shows
-  // on this page while that department is picked in Tier 1. Ticks save to the
-  // "Legal Docs" tab (shared); only Super Admins and Admins see the toggles.
-  const { section, canManageAccess } = useDashboard();
+  // Legal document departments (Dec 5, 2026): the master view shows every
+  // document. Each card carries five 20px toggles (HD, BS, UC, SK, VN);
+  // ticking decides whether the document shows on that department's project
+  // Legal tab. Ticks save to the "Legal Docs" tab (shared); only Super Admins
+  // and Admins see the toggles.
+  const { canManageAccess, legalDocRequest, requestLegalDoc } = useDashboard();
   const legal = useLegalDocs();
   const [ticks, setTicks] = useState<Record<string, Record<LegalDocDept, boolean>> | null>(null);
   useEffect(() => {
@@ -162,10 +163,16 @@ export default function FormsView(_props: { onBack?: () => void }) {
       setTicks(next);
     }
   }, [legal.status, legal.data, ticks]);
+  // A document requested from a project Legal tab opens its form, then the request clears.
+  useEffect(() => {
+    if (legalDocRequest) {
+      setDoc(legalDocRequest);
+      requestLegalDoc(null);
+    }
+  }, [legalDocRequest, requestLegalDoc]);
   const ticked = (id: string, d: LegalDocDept): boolean => ticks?.[id]?.[d] ?? true;
-  const activeDept = LEGAL_DEPT_FOR_SECTION[section];
   const DOC_IDS: DocKind[] = ['nda', 'psa', 'jv', 'lease', 'dev'];
-  const visibleDocs = DOC_IDS.filter((id) => !activeDept || ticked(id, activeDept));
+  const visibleDocs = DOC_IDS;
   const toggleDept = async (id: DocKind, d: LegalDocDept) => {
     const prev = ticks;
     const cur: Record<LegalDocDept, boolean> = {
@@ -203,7 +210,7 @@ export default function FormsView(_props: { onBack?: () => void }) {
 
   return (
     <div className="pt-subpage" style={brandVars(brand)}>
-      <p className="pt-sub">{activeDept ? `Showing ${activeDept} documents — pick another department in the sidebar to see its documents.` : 'Showing all documents.'}</p>
+      <p className="pt-sub">Tick a department on a document to show it in that department&apos;s projects.</p>
       <div className="pt-form-cards">
         {visibleDocs.map((id) => {
           const title = id === 'nda' ? 'NDA' : LOI_SPECS[id].card;
@@ -232,7 +239,6 @@ export default function FormsView(_props: { onBack?: () => void }) {
             </div>
           );
         })}
-        {visibleDocs.length === 0 && <p className="pt-empty">No documents for {activeDept} yet.</p>}
       </div>
       <BrandPicker value={brandId} onChange={pickBrand} />
       {doc === 'nda' && (
