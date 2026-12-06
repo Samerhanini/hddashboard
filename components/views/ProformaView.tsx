@@ -754,7 +754,18 @@ function useConfirm(): [Ask, React.ReactNode] {
   return [ask, node];
 }
 
-/** The scenario dropdown: each option shows the name in bold, a live / saved tag, and its summary on a second line. */
+/** A scenario summary ("Lender · A → B · $120 · …") split into equal fixed-width boxes, so the parts line up from row to row. */
+function SummaryCells({ text }: { text?: string }) {
+  const parts = (text || '').split('·').map((x) => x.trim()).filter(Boolean);
+  if (!parts.length) return null;
+  return (
+    <span className="pt-pf-opt-sum">
+      {parts.map((x, i) => <span key={i} className="pt-pf-cell" title={x}>{x}</span>)}
+    </span>
+  );
+}
+
+/** The scenario dropdown: each option shows the name in bold, a live / saved tag, and its summary as a row of boxes. */
 function ScenarioPicker({ scenarios, value, disabled, tagOf, onPick }: {
   scenarios: ProformaScenario[];
   value: string;
@@ -795,7 +806,7 @@ function ScenarioPicker({ scenarios, value, disabled, tagOf, onPick }: {
         {current ? (
           <span className="pt-pf-opt-text">
             <span className="pt-pf-opt-name">{current.name}<Tag s={current} /></span>
-            {current.summary && <span className="pt-pf-opt-sum">{current.summary}</span>}
+            <SummaryCells text={current.summary} />
           </span>
         ) : <span className="pt-pf-opt-placeholder">Pick a scenario…</span>}
         <span className="pt-pf-caret" aria-hidden="true">▾</span>
@@ -807,7 +818,7 @@ function ScenarioPicker({ scenarios, value, disabled, tagOf, onPick }: {
               className={`pt-pf-opt${i === hi ? ' pt-pf-opt-hi' : ''}${s.name === value ? ' pt-pf-opt-on' : ''}`}
               onMouseEnter={() => setHi(i)} onMouseDown={(e) => { e.preventDefault(); choose(i); }}>
               <span className="pt-pf-opt-name">{s.name}<Tag s={s} /></span>
-              {s.summary && <span className="pt-pf-opt-sum">{s.summary}</span>}
+              <SummaryCells text={s.summary} />
             </li>
           ))}
         </ul>
