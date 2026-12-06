@@ -270,6 +270,9 @@ export type AccessLevel = 'super-admin' | 'admin' | 'manager' | 'associate' | 'i
 export type LegalDocDept = 'HD' | 'BS' | 'UC' | 'SK' | 'VN';
 export const LEGAL_DOC_DEPTS: LegalDocDept[] = ['HD', 'BS', 'UC', 'SK', 'VN'];
 
+/** Legal document ids (master Legal page cards + project Legal tab). */
+export type LegalDocId = 'nda' | 'psa' | 'jv' | 'lease' | 'dev';
+
 /** One legal document's departments (the "Legal Docs" tab of the Project Roles Matrix sheet). */
 export interface LegalDocRow {
   doc: string;
