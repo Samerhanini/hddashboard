@@ -120,9 +120,6 @@ body{margin:0;background:var(--color-bg);padding:24px}
 .pt-view svg{width:22px;height:22px;flex:none}
 .pt-view:hover{color:var(--color-fg);border-color:var(--color-fg-muted)}
 .pt-view.pt-view-on{color:var(--color-fg);border-color:var(--color-fg);box-shadow:inset 0 0 0 1px var(--color-fg)}
-/* T5 Legal button (Dec 5, 2026): 100px tall. The bar is one grid row, so the
- * whole row stands 100px and the other buttons stretch with it. */
-.pt-view-legal{height:100px}
 .pt-hide{display:none !important}
 .pt-meet{display:flex;gap:var(--cds-gap-md);align-items:flex-start;border:1px solid var(--color-border-line);border-radius:var(--cds-radius);padding:var(--cds-pad-md);min-width:0}
 .pt-meet-body{flex:1;min-width:0}
@@ -456,7 +453,7 @@ button.pt-welcome-link:hover .pt-welcome-name{text-decoration:underline}
 .pt-acc-save:hover{border-color:var(--color-fg-muted)}
 .pt-acc-save:disabled{opacity:.6;cursor:default}
 .pt-form-cards{display:flex;gap:var(--cds-gap-sm);flex-wrap:wrap}
-.pt-form-card{width:220px;text-align:left;font:inherit;color:var(--color-fg);background:var(--color-panel);border:1px solid var(--color-border-line);border-radius:var(--cds-radius);padding:14px 16px;cursor:pointer}
+.pt-form-card{width:220px;height:100px;text-align:left;font:inherit;color:var(--color-fg);background:var(--color-panel);border:1px solid var(--color-border-line);border-radius:var(--cds-radius);padding:14px 16px;cursor:pointer}
 .pt-form-card:hover{border-color:var(--color-fg-muted)}
 .pt-form-card-on{border-color:var(--color-fg);box-shadow:inset 0 0 0 1px var(--color-fg)}
 .pt-form-card-title{display:block;font-size:var(--cds-font-size-title);font-weight:var(--cds-font-weight-medium)}

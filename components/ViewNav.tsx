@@ -33,7 +33,7 @@ export default function ViewNav() {
         const on = it.view === view;
         return (
           <button key={it.view} type="button" role="tab" aria-selected={on}
-            className={'pt-view' + (on ? ' pt-view-on' : '') + (it.view === 'legal' ? ' pt-view-legal' : '')} onClick={() => selectView(it.view)}>
+            className={'pt-view' + (on ? ' pt-view-on' : '')} onClick={() => selectView(it.view)}>
             {it.icon}<span>{it.label}</span>
           </button>
         );
