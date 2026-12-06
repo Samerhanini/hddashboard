@@ -220,6 +220,23 @@ export function legalDeptForRowDept(d: Dept | null): LegalDocDept | null {
   return null;
 }
 
+/** The Legal department of a project row. rowDept is null for ordinary
+ * projects (no sheet override, no DEPT_OVERRIDES entry), so fall back to the
+ * name prefix — the same fallback rowInDept uses everywhere else. Without
+ * this the project Legal tab never filtered at all (Dec 5, 2026). */
+export function legalDeptForProject(p: ProjectRow | null): LegalDocDept | null {
+  if (!p) return null;
+  const d = rowDept(p);
+  if (d) return legalDeptForRowDept(d);
+  const n = String(p.name || '').toUpperCase();
+  if (n.startsWith('HD')) return 'HD';
+  if (n.startsWith('BS')) return 'BS';
+  if (n.startsWith('UC')) return 'UC';
+  if (n.startsWith('HC')) return 'VN';
+  if (n.startsWith('SK')) return 'SK';
+  return null;
+}
+
 /** Departments shown together under one Tier 1 section. */
 export function deptFamily(dept: Dept): Dept[] {
   if (dept === 'HD') return ['HD', 'HDO'];
