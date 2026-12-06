@@ -55,6 +55,8 @@ export default function ProformaView() {
   const [saving, setSaving] = useState(false);
   const [note, setNote] = useState<Note | null>(null);
   const [creating, setCreating] = useState(false);
+  /** The scenario picked in the dropdown, per project (a view choice; it doesn't change the model). */
+  const [picked, setPicked] = useState<Record<string, string>>({});
   const alive = useRef(true);
   const [ask, confirmDialog] = useConfirm();
   useEffect(() => () => { alive.current = false; }, []);
@@ -71,15 +73,16 @@ export default function ProformaView() {
   };
   const snaps = (meta?.snapshots ?? []).filter((s) => s.code === code).sort((a, b) => order(a.name) - order(b.name));
   const liveName = isActive ? meta?.scenarioName : undefined;
+  const pickedName = picked[code] ?? liveName ?? '';
+  const pickedScenario = scenarios.find((s) => s.name.toLowerCase() === pickedName.toLowerCase());
+  const pickedIsLive = !!liveName && pickedName.toLowerCase() === liveName.toLowerCase();
+  const pickedSnap = snaps.find((s) => s.name.toLowerCase() === pickedName.toLowerCase());
 
-  // What the results area shows: the live model (when it is on this project) or one saved snapshot.
+  // Columns of Compare: the live model (when it is on this project) and every saved snapshot.
   const views: View[] = [
     ...(isActive && meta ? [{ key: LIVE, name: liveName || meta.scenario || 'Live', live: true as const }] : []),
     ...snaps.map((s) => ({ key: viewKey(s), name: s.name, live: false as const, snap: s })),
   ];
-  const newest = [...snaps].sort((a, b) => b.savedAt.localeCompare(a.savedAt))[0];
-  const fallback = isActive ? LIVE : newest ? viewKey(newest) : '';
-  const shown = views.find((v) => v.key === fallback);
 
   // Refresh skips the server's 60-second cache, then lets SWR pick up the fresh answer.
   const refresh = async () => {
@@ -112,6 +115,7 @@ export default function ProformaView() {
   /** Show the live model for `code` and poll (skipping the cache) until it reports `name` and has recalculated. */
   const waitForModel = async (sCode: string, name: string) => {
     setSwitching({ code: sCode, name });
+    setPicked((p) => ({ ...p, [sCode]: name }));
     const until = Date.now() + SWITCH_WAIT_MS;
     while (alive.current && Date.now() < until) {
       await sleep(SWITCH_POLL_MS);
@@ -175,8 +179,6 @@ export default function ProformaView() {
       </p>
     );
   } else {
-    const snap = shown && !shown.live ? shown.snap : undefined;
-    const snapScenario = snap ? scenarios.find((s) => s.name.toLowerCase() === snap.name.toLowerCase()) : undefined;
     body = (
       <>
         {isActive && !meta.settled && !switching && (
@@ -185,49 +187,41 @@ export default function ProformaView() {
             these numbers may still change.
           </div>
         )}
-        {snap && (
-          <div className="pt-pf-banner pt-pf-banner-info pt-pf-state" role="status">
-            <div>
-              <b>Saved snapshot: {snap.name}</b>
-              <span className="pt-pf-state-meta"> · saved {when(snap.savedAt)}{snap.savedBy ? ` by ${snap.savedBy}` : ''}</span>
-              <div>
-                These numbers aren&rsquo;t live. The model is calculating{' '}
-                {isActive ? `another ${project?.name ?? ''} scenario (${liveName || 'unknown'})` : (meta.project || meta.code || 'another project')} right now.
-              </div>
+        {pickedIsLive && <Results meta={meta} sections={pf.data} />}
+        {!pickedIsLive && pickedSnap && !switching && (
+          <>
+            <div className="pt-pf-saved">
+              <span>Saved {when(pickedSnap.savedAt)}{pickedSnap.savedBy ? ` by ${pickedSnap.savedBy}` : ''}</span>
+              {pickedScenario && (
+                <button type="button" className="pt-print-btn" onClick={() => switchTo(pickedScenario)}>Recalculate live</button>
+              )}
             </div>
-            {snapScenario && (
-              <button type="button" className="pt-print-btn" disabled={!!switching} onClick={() => switchTo(snapScenario)}>
-                Switch model to {snap.name}
-              </button>
+            <Results meta={{ ...meta, metrics: pickedSnap.metrics, building: pickedSnap.building, timeline: pickedSnap.timeline }} sections={pickedSnap.sections} />
+          </>
+        )}
+        {!pickedIsLive && !pickedSnap && !switching && (
+          <div className="pt-pf-pick-prompt">
+            {pickedScenario ? (
+              <>
+                <p>{pickedScenario.name} has no saved numbers yet.</p>
+                <button type="button" className="pt-print-btn" onClick={() => switchTo(pickedScenario)}>Calculate live</button>
+              </>
+            ) : (
+              <p>Pick one of {project?.name ?? 'this project'}&rsquo;s scenarios above to see its numbers.</p>
             )}
           </div>
         )}
-        {!shown && (
-          <div className="pt-pf-banner" role="status">
-            <b>The model is set to {meta.project || meta.code || 'another project'} right now,</b> and no snapshots of{' '}
-            {project?.name ?? 'this project'} are saved yet. Use <b>Make active</b> on one of its scenarios below to
-            calculate it, then save a snapshot.
-          </div>
-        )}
-        {shown?.live && <Results meta={meta} sections={pf.data} />}
-        {snap && <Results meta={{ ...meta, metrics: snap.metrics, building: snap.building, timeline: snap.timeline }} sections={snap.sections} />}
         {snaps.length > 0 && <Compare views={views} meta={meta} live={pf.data} onDelete={removeSnap} />}
         {scenarios.length > 0 && (
           <Scenarios list={scenarios} meta={meta} activeName={liveName} snaps={snaps} switching={switching} onSwitch={switchTo} />
-        )}
-        {!isActive && (
-          <details className="pt-pf-other">
-            <summary>Show {meta.project || 'the active project'}&rsquo;s live results (the model&rsquo;s active project)</summary>
-            <Results meta={meta} sections={pf.data} />
-          </details>
         )}
       </>
     );
   }
 
   const live = pf.source === 'sample' ? 'sample data' : 'live from the HDFM master model';
-  const sub = meta
-    ? [meta.project ? `Model set to ${meta.project}` : '', meta.scenarioName || meta.scenario, live, pf.asOf ? `updated ${time(pf.asOf)}` : ''].filter(Boolean).join(' · ')
+  const sub = meta && isActive
+    ? [meta.scenarioName || meta.scenario, live, pf.asOf ? `updated ${time(pf.asOf)}` : ''].filter(Boolean).join(' · ')
     : 'Sources & Uses from the HDFM master model';
 
   return (
@@ -254,21 +248,18 @@ export default function ProformaView() {
       </div>
       {inModel && scenarios.length > 0 && meta && (
         <div className="pt-pf-switchbar">
-          <label htmlFor="pt-pf-scenario">Scenario in the model</label>
+          <label htmlFor="pt-pf-scenario">Scenario</label>
           <select
             id="pt-pf-scenario"
             className="pt-pf-select"
-            value={switching && switching.code === code ? switching.name : liveName ?? ''}
-            disabled={!!switching || pf.source !== 'live'}
-            onChange={(e) => {
-              const s = scenarios.find((x) => x.name === e.target.value);
-              if (s) switchTo(s);
-            }}
+            value={switching && switching.code === code ? switching.name : pickedScenario?.name ?? ''}
+            disabled={!!switching}
+            onChange={(e) => setPicked((p) => ({ ...p, [code]: e.target.value }))}
           >
-            {!liveName && <option value="">{`Model is on ${meta.project || meta.code || 'another project'}. Pick a scenario…`}</option>}
+            {!pickedScenario && <option value="">Pick a scenario…</option>}
             {scenarios.map((s, i) => (
               <option key={`${s.name}-${i}`} value={s.name}>
-                {s.name}{s.summary ? ` · ${s.summary}` : ''}
+                {s.name}{liveName && s.name.toLowerCase() === liveName.toLowerCase() ? ' · live' : snaps.some((x) => x.name.toLowerCase() === s.name.toLowerCase()) ? ' · saved' : ''}{s.summary ? ` · ${s.summary}` : ''}
               </option>
             ))}
           </select>
