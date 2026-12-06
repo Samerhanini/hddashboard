@@ -248,21 +248,15 @@ export default function ProformaView() {
       </div>
       {inModel && scenarios.length > 0 && meta && (
         <div className="pt-pf-switchbar">
-          <label htmlFor="pt-pf-scenario">Scenario</label>
-          <select
-            id="pt-pf-scenario"
-            className="pt-pf-select"
+          <span className="pt-pf-switchbar-label" id="pt-pf-scenario-label">Scenario</span>
+          <ScenarioPicker
+            scenarios={scenarios}
             value={switching && switching.code === code ? switching.name : pickedScenario?.name ?? ''}
             disabled={!!switching}
-            onChange={(e) => setPicked((p) => ({ ...p, [code]: e.target.value }))}
-          >
-            {!pickedScenario && <option value="">Pick a scenario…</option>}
-            {scenarios.map((s, i) => (
-              <option key={`${s.name}-${i}`} value={s.name}>
-                {s.name}{liveName && s.name.toLowerCase() === liveName.toLowerCase() ? ' · live' : snaps.some((x) => x.name.toLowerCase() === s.name.toLowerCase()) ? ' · saved' : ''}{s.summary ? ` · ${s.summary}` : ''}
-              </option>
-            ))}
-          </select>
+            tagOf={(s) => liveName && s.name.toLowerCase() === liveName.toLowerCase() ? 'live'
+              : snaps.some((x) => x.name.toLowerCase() === s.name.toLowerCase()) ? 'saved' : ''}
+            onPick={(name) => setPicked((p) => ({ ...p, [code]: name }))}
+          />
           {switching && <span className="pt-pf-switching">Switching…</span>}
           <button type="button" className="pt-print-btn" onClick={() => setCreating((c) => !c)} aria-expanded={creating}
             disabled={!!switching} title="Make a new scenario for this project, starting from an existing one">
@@ -758,4 +752,66 @@ function useConfirm(): [Ask, React.ReactNode] {
     </dialog>
   ) : null;
   return [ask, node];
+}
+
+/** The scenario dropdown: each option shows the name in bold, a live / saved tag, and its summary on a second line. */
+function ScenarioPicker({ scenarios, value, disabled, tagOf, onPick }: {
+  scenarios: ProformaScenario[];
+  value: string;
+  disabled: boolean;
+  tagOf: (s: ProformaScenario) => '' | 'live' | 'saved';
+  onPick: (name: string) => void;
+}) {
+  const [open, setOpen] = useState(false);
+  const [hi, setHi] = useState(0);
+  const box = useRef<HTMLDivElement>(null);
+  const current = scenarios.find((s) => s.name === value);
+  useEffect(() => {
+    if (!open) return;
+    const off = (e: MouseEvent) => { if (box.current && !box.current.contains(e.target as Node)) setOpen(false); };
+    document.addEventListener('mousedown', off);
+    return () => document.removeEventListener('mousedown', off);
+  }, [open]);
+  const choose = (i: number) => { const s = scenarios[i]; if (s) onPick(s.name); setOpen(false); };
+  const openList = () => { setHi(Math.max(0, scenarios.findIndex((s) => s.name === value))); setOpen(true); };
+  const onKey = (e: React.KeyboardEvent) => {
+    if (disabled) return;
+    if (!open && (e.key === 'ArrowDown' || e.key === 'Enter' || e.key === ' ')) { e.preventDefault(); openList(); return; }
+    if (!open) return;
+    if (e.key === 'Escape') { e.preventDefault(); setOpen(false); }
+    else if (e.key === 'ArrowDown') { e.preventDefault(); setHi((h) => Math.min(scenarios.length - 1, h + 1)); }
+    else if (e.key === 'ArrowUp') { e.preventDefault(); setHi((h) => Math.max(0, h - 1)); }
+    else if (e.key === 'Enter' || e.key === ' ') { e.preventDefault(); choose(hi); }
+  };
+  const Tag = ({ s }: { s: ProformaScenario }) => {
+    const t = tagOf(s);
+    return t ? <span className={`pt-pf-tag pt-pf-tag-${t}`}>{t === 'live' ? 'Live' : 'Saved'}</span> : null;
+  };
+  return (
+    <div className="pt-pf-picker" ref={box}>
+      <button type="button" id="pt-pf-scenario" className="pt-pf-picker-btn" aria-haspopup="listbox" aria-expanded={open}
+        aria-labelledby="pt-pf-scenario-label pt-pf-scenario" disabled={disabled}
+        onClick={() => (open ? setOpen(false) : openList())} onKeyDown={onKey}>
+        {current ? (
+          <span className="pt-pf-opt-text">
+            <span className="pt-pf-opt-name">{current.name}<Tag s={current} /></span>
+            {current.summary && <span className="pt-pf-opt-sum">{current.summary}</span>}
+          </span>
+        ) : <span className="pt-pf-opt-placeholder">Pick a scenario…</span>}
+        <span className="pt-pf-caret" aria-hidden="true">▾</span>
+      </button>
+      {open && (
+        <ul className="pt-pf-picker-list" role="listbox" aria-labelledby="pt-pf-scenario-label">
+          {scenarios.map((s, i) => (
+            <li key={`${s.name}-${i}`} role="option" aria-selected={s.name === value}
+              className={`pt-pf-opt${i === hi ? ' pt-pf-opt-hi' : ''}${s.name === value ? ' pt-pf-opt-on' : ''}`}
+              onMouseEnter={() => setHi(i)} onMouseDown={(e) => { e.preventDefault(); choose(i); }}>
+              <span className="pt-pf-opt-name">{s.name}<Tag s={s} /></span>
+              {s.summary && <span className="pt-pf-opt-sum">{s.summary}</span>}
+            </li>
+          ))}
+        </ul>
+      )}
+    </div>
+  );
 }
