@@ -1,9 +1,12 @@
 'use client';
 
 import { useEffect, useMemo, useState, type ReactNode } from 'react';
-import { useCrmContacts } from '@/lib/hooks';
-import type { CrmContactRow } from '@/lib/types';
+import { useCrmContacts, useLegalDocs } from '@/lib/hooks';
+import { LEGAL_DEPT_COLORS, LEGAL_DEPT_FOR_SECTION } from '@/lib/rules';
+import type { CrmContactRow, LegalDocDept } from '@/lib/types';
+import { LEGAL_DOC_DEPTS } from '@/lib/types';
 import { RULES } from '@/lib/validate';
+import { useDashboard } from '../DashboardContext';
 import { BRANDS, DEFAULT_BRAND, brandById, brandVars, type Brand, type BrandId } from './brands';
 import { NDA_FILL_FIELDS, fillFromText, loiFillFields, type FillField } from './pasteFill';
 import { FORM_SECTIONS, LOI_SPECS, allFields, fieldsBySection, fmtDate as fmtLoiDate, initialValues, loiPlainText, val, type LoiKind, type LoiValues } from './loiTemplates';
@@ -144,6 +147,41 @@ export default function FormsView(_props: { onBack?: () => void }) {
     try { window.localStorage.setItem(BRAND_KEY, id); } catch { /* storage unavailable */ }
   };
   const brand = brandById(brandId);
+
+  // Legal document departments (Dec 5, 2026): each card carries five 20px
+  // toggles (HD, BS, UC, SK, VN). Ticking decides whether the document shows
+  // on this page while that department is picked in Tier 1. Ticks save to the
+  // "Legal Docs" tab (shared); only Super Admins and Admins see the toggles.
+  const { section, canManageAccess } = useDashboard();
+  const legal = useLegalDocs();
+  const [ticks, setTicks] = useState<Record<string, Record<LegalDocDept, boolean>> | null>(null);
+  useEffect(() => {
+    if (legal.status === 'ok' && !ticks) {
+      const next: Record<string, Record<LegalDocDept, boolean>> = {};
+      for (const r of legal.data) next[r.doc] = r.departments;
+      setTicks(next);
+    }
+  }, [legal.status, legal.data, ticks]);
+  const ticked = (id: string, d: LegalDocDept): boolean => ticks?.[id]?.[d] ?? true;
+  const activeDept = LEGAL_DEPT_FOR_SECTION[section];
+  const DOC_IDS: DocKind[] = ['nda', 'psa', 'jv', 'lease', 'dev'];
+  const visibleDocs = DOC_IDS.filter((id) => !activeDept || ticked(id, activeDept));
+  const toggleDept = async (id: DocKind, d: LegalDocDept) => {
+    const prev = ticks;
+    const cur: Record<LegalDocDept, boolean> = {
+      ...(ticks?.[id] || Object.fromEntries(LEGAL_DOC_DEPTS.map((x) => [x, true])) as Record<LegalDocDept, boolean>),
+    };
+    cur[d] = !cur[d];
+    setTicks({ ...(ticks || {}), [id]: cur });
+    try {
+      const res = await fetch('/api/legal-docs', { method: 'POST', credentials: 'same-origin', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ doc: id, departments: cur }) });
+      if (!res.ok) throw new Error('save failed');
+      legal.refresh();
+    } catch {
+      setTicks(prev);
+      legal.refresh();
+    }
+  };
   const [nda, setNda] = useState<NdaFields>({ partyA: 'Hanini Group', signerA: 'Samer Hanini', titleA: 'Managing Member', partyB: '', signerB: '', titleB: '', project: '', purpose: '', effectiveDate: today(), termYears: '2', governingLaw: 'State of New Jersey' });
   const [lois, setLois] = useState<Record<LoiKind, LoiValues>>(() => ({ psa: initialValues('psa'), jv: initialValues('jv'), lease: initialValues('lease'), dev: initialValues('dev') }));
 
@@ -165,17 +203,36 @@ export default function FormsView(_props: { onBack?: () => void }) {
 
   return (
     <div className="pt-subpage" style={brandVars(brand)}>
+      <p className="pt-sub">{activeDept ? `Showing ${activeDept} documents — pick another department in the sidebar to see its documents.` : 'Showing all documents.'}</p>
       <div className="pt-form-cards">
-        <button type="button" className={'pt-form-card' + (doc === 'nda' ? ' pt-form-card-on' : '')} onClick={() => setDoc('nda')}>
-          <span className="pt-form-card-title">NDA</span>
-          <span className="pt-form-card-sub">Mutual non-disclosure agreement</span>
-        </button>
-        {LOI_KINDS.map((k) => (
-          <button key={k} type="button" className={'pt-form-card' + (doc === k ? ' pt-form-card-on' : '')} onClick={() => setDoc(k)}>
-            <span className="pt-form-card-title">{LOI_SPECS[k].card}</span>
-            <span className="pt-form-card-sub">{LOI_SPECS[k].cardSub}</span>
-          </button>
-        ))}
+        {visibleDocs.map((id) => {
+          const title = id === 'nda' ? 'NDA' : LOI_SPECS[id].card;
+          return (
+            <div key={id} role="button" tabIndex={0} aria-pressed={doc === id}
+              className={'pt-form-card' + (doc === id ? ' pt-form-card-on' : '')}
+              onClick={() => setDoc(id)}
+              onKeyDown={(e) => { if (e.target !== e.currentTarget) return; if (e.key === 'Enter' || e.key === ' ') { e.preventDefault(); setDoc(id); } }}>
+              <span className="pt-form-card-title">{title}</span>
+              {canManageAccess && (
+                <span className="pt-doc-depts">
+                  {LEGAL_DOC_DEPTS.map((d) => {
+                    const on = ticked(id, d);
+                    return (
+                      <button key={d} type="button" aria-pressed={on}
+                        title={`${d} — ${on ? 'shown' : 'hidden'} in ${d}`}
+                        className={'pt-doc-dept' + (on ? ' pt-doc-dept-on' : '')}
+                        style={{ '--sq': LEGAL_DEPT_COLORS[d] } as Record<string, string>}
+                        onClick={(e) => { e.stopPropagation(); void toggleDept(id, d); }}>
+                        {d}
+                      </button>
+                    );
+                  })}
+                </span>
+              )}
+            </div>
+          );
+        })}
+        {visibleDocs.length === 0 && <p className="pt-empty">No documents for {activeDept} yet.</p>}
       </div>
       <BrandPicker value={brandId} onChange={pickBrand} />
       {doc === 'nda' && (
