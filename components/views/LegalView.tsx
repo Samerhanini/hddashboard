@@ -1,14 +1,44 @@
 'use client';
 
-/** Legal view (Dec 5, 2026): button added to the T5 bar in every project view.
- * Nothing is wired up yet — Samer hasn't said what belongs here. */
+import { useDashboard } from '../DashboardContext';
+import { useLegalDocs } from '@/lib/hooks';
+import { legalDeptForRowDept, rowDept } from '@/lib/rules';
+import type { LegalDocDept, LegalDocId } from '@/lib/types';
+import { LOI_SPECS, type LoiKind } from './loiTemplates';
+
+/** Project Legal tab (Dec 5, 2026): shows the documents ticked for this
+ * project's department in the master Legal view (Tier 3, the whole company's
+ * list). Clicking one opens its form on the master Legal page. A project with
+ * no Legal department (OP, or no department at all) shows every document. */
+const DOC_IDS: LegalDocId[] = ['nda', 'psa', 'jv', 'lease', 'dev'];
+const titleFor = (id: LegalDocId): string => (id === 'nda' ? 'NDA' : LOI_SPECS[id as LoiKind].card);
+
 export default function LegalView() {
+  const { project, openLegalDoc } = useDashboard();
+  const legal = useLegalDocs();
+  const dept = legalDeptForRowDept(project ? rowDept(project) : null);
+  const ticked = (id: LegalDocId, d: LegalDocDept): boolean =>
+    legal.data.find((r) => r.doc === id)?.departments[d] ?? true;
+  const visible = DOC_IDS.filter((id) => !dept || ticked(id, dept));
   return (
     <section className="pt-card" id="project-legal">
       <div className="pt-proj-head">
         <h2 className="pt-h2">Legal</h2>
       </div>
-      <div className="pt-empty">No legal documents linked to this project yet.</div>
+      {visible.length === 0 ? (
+        <div className="pt-empty">No legal documents for {dept} yet — tick them on the Legal page.</div>
+      ) : (
+        <div className="pt-form-cards">
+          {visible.map((id) => (
+            <div key={id} role="button" tabIndex={0} aria-label={`Open ${titleFor(id)}`}
+              className="pt-form-card"
+              onClick={() => openLegalDoc(id)}
+              onKeyDown={(e) => { if (e.key === 'Enter' || e.key === ' ') { e.preventDefault(); openLegalDoc(id); } }}>
+              <span className="pt-form-card-title">{titleFor(id)}</span>
+            </div>
+          ))}
+        </div>
+      )}
     </section>
   );
 }
