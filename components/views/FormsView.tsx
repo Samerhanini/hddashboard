@@ -1,9 +1,9 @@
 'use client';
 
 import { useEffect, useMemo, useState, type ReactNode } from 'react';
-import { useAfSpend, useCrmContacts, useLegalDocs } from '@/lib/hooks';
+import { useAfSpend, useCrmContacts, useLegalDocs, useProjects } from '@/lib/hooks';
 import { LEGAL_DEPT_COLORS } from '@/lib/rules';
-import type { AppfolioSpendRow, CrmContactRow, LegalDocDept } from '@/lib/types';
+import type { AppfolioSpendRow, CrmContactRow, LegalDocDept, ProjectRow } from '@/lib/types';
 import { LEGAL_DOC_DEPTS } from '@/lib/types';
 import { RULES } from '@/lib/validate';
 import { useDashboard } from '../DashboardContext';
@@ -429,6 +429,52 @@ function PropertySearchField({ label, value, onChange }: { label: string; value:
   );
 }
 
+/** The Project Name field is a Zoho Projects search: type to filter the projects, pick one to fill the name. Typing a name that isn't a Zoho project still works — the dropdown is only a shortcut. */
+function ProjectSearchField({ label, value, onChange }: { label: string; value: string; onChange: (v: string) => void }) {
+  const [open, setOpen] = useState(false);
+  const pr = useProjects();
+  const q = value.trim().toLowerCase();
+  const matches = useMemo(() => {
+    if (pr.status !== 'ok') return [];
+    return pr.data.filter((p) => !q || p.name.toLowerCase().includes(q)).slice(0, 8);
+  }, [pr, q]);
+  const pick = (p: ProjectRow) => { onChange(p.name); setOpen(false); };
+  return (
+    <div className="pt-form-field pt-form-field-wide">
+      <span>{label}<em className="pt-crm-tag">Zoho</em></span>
+      <div className="pt-crm-search">
+        <input
+          type="search"
+          value={value}
+          placeholder="Start typing a Zoho project name"
+          autoComplete="off"
+          onChange={(e) => { onChange(e.target.value); setOpen(true); }}
+          onFocus={() => setOpen(true)}
+          onBlur={() => setTimeout(() => setOpen(false), 150)}
+          onKeyDown={(e) => {
+            if (e.key === 'Escape') setOpen(false);
+            if (e.key === 'Enter' && matches.length) { e.preventDefault(); pick(matches[0]); }
+          }}
+        />
+        {open && (
+          <div className="pt-crm-drop">
+            {pr.status === 'loading' && <div className="pt-empty">Loading Zoho projects…</div>}
+            {pr.status === 'error' && <div className="pt-empty">Zoho projects unavailable — type the name.</div>}
+            {pr.status === 'ok' && (matches.length === 0 ? <div className="pt-empty">No Zoho projects match “{value.trim()}”.</div> : (
+              matches.map((p) => (
+                <button key={p.id} type="button" className="pt-crm-opt" onMouseDown={(e) => e.preventDefault()} onClick={() => pick(p)}>
+                  <span className="pt-person-name">{p.name}</span>
+                  <span className="pt-meet-sum">{[p.status, p.group].filter(Boolean).join(' · ') || 'Zoho project'}</span>
+                </button>
+              ))
+            ))}
+          </div>
+        )}
+      </div>
+    </div>
+  );
+}
+
 /** The party's contact name IS the Zoho CRM search: type to search, pick a match to fill the party. */
 function CrmNameField({ value, onChange, onUse }: { value: string; onChange: (v: string) => void; onUse: (c: CrmContactRow) => void }) {
   const [q, setQ] = useState<string | null>(null);
@@ -577,6 +623,8 @@ function LoiForm({ brand, kind, values, onChange, parties, onPartiesChange, onPr
   };
   const renderField = (f: FieldDef) => f.key === 'property' ? (
     <PropertySearchField key={f.key} label={f.label} value={values[f.key] || ''} onChange={(v) => set(f.key, v)} />
+  ) : f.key === 'projectName' ? (
+    <ProjectSearchField key={f.key} label={f.label} value={values[f.key] || ''} onChange={(v) => set(f.key, v)} />
   ) : f.type === 'select' ? (
     <label key={f.key} className="pt-form-field">
       <span>{f.label}</span>
