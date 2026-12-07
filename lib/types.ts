@@ -377,6 +377,9 @@ export function featureAllowed(access: FeatureAccess, people: string, email: str
   return featurePeople(people).includes(String(email || '').trim().toLowerCase());
 }
 
+/** Settings → Preview as (Dec 7, 2026): who an admin is viewing the dashboard as. View-only, client-side. */
+export type PreviewAs = { kind: 'person'; email: string; name: string } | { kind: 'role'; role: AccessLevel };
+
 /** Normalize a Role cell value to an AccessLevel; blank or unknown reads as Manager. */
 export function normalizeRole(v: string | null | undefined): AccessLevel {
   const s = String(v || '').trim().toLowerCase().replace(/[\s_]+/g, '-');

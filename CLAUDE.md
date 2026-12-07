@@ -224,6 +224,15 @@ Proforma nightly pull does nothing without it).
   `/api/roster` (People), `/api/quickbooks/*` (Finance), `/api/proforma/*`
   (Proforma, not the nightly cron). Documents, Schedule, Resources and Media
   share data with other pages, so they are hidden in the UI only.
+- **Preview as** (Settings page; Dec 7, 2026): Super Admins and Admins can
+  view the dashboard as a person on the access list (button on each row) or
+  as an access level (picker at the top; a level preview opens every
+  department and project). Client-side only, from the access and feature
+  rules admins already receive; an orange banner shows who is being previewed
+  with Exit preview (back to Settings). View only: canEdit is off, Settings is
+  hidden, and every non-GET call to `/api/*` is refused in the browser while
+  previewing. API calls still run as the admin, and the Home task feed stays
+  the admin's own.
 - Department overrides live in `lib/rules.ts` (`DEPT_OVERRIDES`): HDO =
   HD111MAI-SCH + HDRUSTMALL-Main; BSO = 7 On Hold BS projects. `-J26-` in a
   project name ⇒ OP.

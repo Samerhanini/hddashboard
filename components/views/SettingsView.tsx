@@ -18,7 +18,8 @@ const toDraft = (r: AccessRule): Draft => ({
 /** Settings — who can see which departments and projects. Super Admin and Admin only. */
 export default function SettingsView({ onBack }: { onBack: () => void }) {
   const acc = useDataset<AccessRule>('/api/access');
-  const { projects, isAdmin } = useDashboard();
+  const { projects, isAdmin, startPreview } = useDashboard();
+  const [previewRole, setPreviewRole] = useState<AccessLevel>('manager');
   const [drafts, setDrafts] = useState<Draft[]>([]);
   const [loaded, setLoaded] = useState(false);
   const [newEmail, setNewEmail] = useState('');
@@ -103,6 +104,15 @@ export default function SettingsView({ onBack }: { onBack: () => void }) {
           <li key={l.value}><strong>{l.label}</strong> — {l.description}</li>
         ))}
       </ul>
+      <div className="pt-preview-pick">
+        <span>Preview the dashboard as any</span>
+        <select className="pt-acc-input pt-acc-select" value={previewRole} aria-label="Preview as access level"
+          onChange={(e) => setPreviewRole(e.target.value as AccessLevel)}>
+          {ACCESS_LEVELS.map((l) => <option key={l.value} value={l.value}>{l.label}</option>)}
+        </select>
+        <button type="button" className="pt-acc-save" onClick={() => startPreview({ kind: 'role', role: previewRole })}>Preview as</button>
+        <span className="pt-acc-empty">or use Preview as on a person’s row. View only; Exit preview brings you back here.</span>
+      </div>
       {acc.status === 'error' && <p className="pt-subpage-err">Couldn’t load access rules: {acc.message}</p>}
       {acc.status !== 'ok' ? (
         <p className="pt-subpage-note">Loading…</p>
@@ -150,9 +160,17 @@ export default function SettingsView({ onBack }: { onBack: () => void }) {
                     </datalist>
                   </td>
                   <td>
-                    <button type="button" className="pt-acc-save" disabled={rowLocked || saving === d.email} onClick={() => save(d)}>
-                      {saving === d.email ? 'Saving…' : 'Save'}
-                    </button>
+                    <div className="pt-acc-actions">
+                      <button type="button" className="pt-acc-save" disabled={rowLocked || saving === d.email} onClick={() => save(d)}>
+                        {saving === d.email ? 'Saving…' : 'Save'}
+                      </button>
+                      {acc.data.some((r) => r.email.toLowerCase() === d.email.toLowerCase()) && (
+                        <button type="button" className="pt-acc-save" title="See the dashboard as this person sees it (saved settings)"
+                          onClick={() => startPreview({ kind: 'person', email: d.email, name: d.name })}>
+                          Preview as
+                        </button>
+                      )}
+                    </div>
                   </td>
                 </tr>
                 );
