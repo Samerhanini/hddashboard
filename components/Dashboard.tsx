@@ -246,7 +246,8 @@ export default function Dashboard({ userbar, userEmail, userName }: { userbar?: 
               {page === 'main' && <ViewNav />}
               {page === 'properties' && <SkViewNav />}
               {page === 'home' && userbar}
-              {page === 'home' && <img src="/hub-logo.png" alt="Hanini Hub" className="pt-hub-logo" width={100} height={100} />}
+              {page === 'home' && <img src="/hub-logo.png" alt="Hanini Hub" className="pt-hub-logo pt-hub-logo-light" width={100} height={100} />}
+              {page === 'home' && <img src="/hub-logo-dark.png" alt="" aria-hidden="true" className="pt-hub-logo pt-hub-logo-dark" width={100} height={100} />}
             </div>
           )}
           {page === 'main' ? (
