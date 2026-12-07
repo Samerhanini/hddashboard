@@ -4,8 +4,8 @@ import { useEffect, useMemo, useRef, useState } from 'react';
 import { timeFormat, utcFormat, utcParse } from 'd3';
 import template from '@/lib/agenda-template.json';
 import { COLORS, bldgOf, isoWeek, rowInDept, weekKey } from '@/lib/rules';
-import { useAgendaNotes, useMeetings, useProjectPhases, useProjectTasks, useTaskNotes } from '@/lib/hooks';
-import type { AgendaNoteRow, MeetingRow, PhaseRow, TaskRow } from '@/lib/types';
+import { useAgendaNotes, useMeetings, useProjectPhases, useProjectTasks, useSanadTasks, useTaskNotes } from '@/lib/hooks';
+import type { AgendaNoteRow, MeetingRow, PhaseRow, ProjectRow, SanadTaskRow, TaskRow } from '@/lib/types';
 import { useDashboard } from '../DashboardContext';
 
 interface Section { id: string; title: string; items: string[] }
@@ -43,10 +43,85 @@ function cellsFor(rows: AgendaNoteRow[], project: string, sec: string, item: str
   return { last, this: cur ? cur.this_week : '', up: cur ? cur.upcoming : '', title };
 }
 
+/** Sanad (Google Chat task bot) tasks for this project, read-only from its Master Sheet:
+    same building as the Zoho project (bldgOf), from a hub of the project's department. */
+function useSanadForProject(project: ProjectRow | null) {
+  const s = useSanadTasks(!!project);
+  const list = useMemo(() => {
+    if (!project || s.status !== 'ok') return [] as SanadTaskRow[];
+    const b = bldgOf(project.name).toLowerCase();
+    if (!b || b === 'none') return [];
+    const inDept = (d: string) => rowInDept(project, d) || rowInDept(project, d + 'O');
+    return s.data.filter((t) => t.bldg && t.bldg.toLowerCase() === b && t.depts.some(inDept));
+  }, [project, s.status, s.data]);
+  return { status: s.status, message: s.message, list };
+}
+
+/** "Meeting: HD-609 x 744 Project Meeting, 2026-12-03" -> "Meeting Dec-03-26"; "Chat: added by Samer" -> "Chat · Samer". */
+function sanadFrom(source: string): string {
+  const m = source.match(/^Meeting:.*?(\d{4}-\d{2}-\d{2})\s*$/);
+  if (m) { const d = parseUtc(m[1]); return 'Meeting ' + (d ? fmtUtc(d) : m[1]); }
+  const c = source.match(/^Chat: added by (.+)$/);
+  if (c) return 'Chat · ' + c[1];
+  return source || '—';
+}
+
+/** Copy-agenda lines for the Sanad tasks. */
+function sanadCopyLines(list: SanadTaskRow[]): string[] {
+  if (!list.length) return [];
+  const out = ['Action items from Sanad (Google Chat):'];
+  for (const t of list) {
+    const d = t.due ? parseUtc(t.due) : null;
+    out.push('  - ' + t.task + (d ? ' (due ' + fmtUtc(d) + ')' : ' (no date)') + (t.owner ? ' — ' + t.owner : '') + ' · ' + t.status);
+  }
+  out.push('');
+  return out;
+}
+
+/** Read-only list of the project's open Sanad tasks, under the Zoho agenda. */
+function SanadSection({ status, message, list }: { status: string; message?: string; list: SanadTaskRow[] }) {
+  if (status === 'idle') return null;
+  const now = new Date();
+  const today = `${now.getFullYear()}-${String(now.getMonth() + 1).padStart(2, '0')}-${String(now.getDate()).padStart(2, '0')}`;
+  return (
+    <div className="pt-sanad">
+      <h3 className="pt-ph-phase">
+        Action items from Sanad <span className="pt-ph-meta">Google Chat · read-only · {status === 'ok' ? `${list.length} open` : status === 'loading' ? 'loading…' : 'not available'}</span>
+      </h3>
+      {status === 'error' && <p className="pt-ph-note">Couldn’t read Sanad’s sheet{message ? ` (${message})` : ''}.</p>}
+      {status === 'ok' && !list.length && <p className="pt-ph-note">No open Sanad tasks for this project.</p>}
+      {status === 'ok' && list.length > 0 && (
+        <>
+          <p className="pt-ph-note">Tasks added in Chat with /add or approved from meeting notes. Mark them done in Chat with /mytasks.</p>
+          <div className="pt-table-wrap">
+            <table className="pt-ph-table">
+              <tbody>
+                {list.map((t) => {
+                  const d = t.due ? parseUtc(t.due) : null;
+                  const k = t.status.trim().toLowerCase();
+                  return (
+                    <tr key={t.id}>
+                      <td className={'pt-nowrap' + (t.due && t.due < today ? ' pt-bad' : '')}>{d ? fmtUtc(d) : 'No date'}</td>
+                      <td><span className="pt-task-dot" style={{ background: k === 'in progress' ? '#eab308' : '#1e9e50' }} title={t.status} />{t.task}</td>
+                      <td>{t.owner || 'Unassigned'}</td>
+                      <td className="pt-task-note" title={t.source}>{t.hub} · {sanadFrom(t.source)}</td>
+                    </tr>
+                  );
+                })}
+              </tbody>
+            </table>
+          </div>
+        </>
+      )}
+    </div>
+  );
+}
+
 /** The sheet-based agenda (fixed template + Agenda tab rows) — every project except the phase-driven ones. */
 function TemplateAgenda() {
   const { project, selectView, hasFeature } = useDashboard();
   const s = useAgendaNotes();
+  const sanad = useSanadForProject(project);
   const tableRef = useRef<HTMLTableElement>(null);
   const [copyLabel, setCopyLabel] = useState('Copy agenda');
   const rows = s.status === 'ok' ? s.data : [];
@@ -64,6 +139,7 @@ function TemplateAgenda() {
       });
       lines.push('');
     });
+    lines.push(...sanadCopyLines(sanad.list));
     const done = () => { setCopyLabel('Copied'); setTimeout(() => setCopyLabel('Copy agenda'), 1500); };
     try { navigator.clipboard.writeText(lines.join('\n')).then(done, () => setCopyLabel('Copy failed')); } catch { setCopyLabel('Copy failed'); }
   };
@@ -101,6 +177,7 @@ function TemplateAgenda() {
           ))}
         </table>
       </div>
+      <SanadSection status={sanad.status} message={sanad.message} list={sanad.list} />
     </section>
   );
 }
@@ -196,7 +273,8 @@ type Phase = PhaseRow & { s: Date | null; e: Date | null };
 
 /** Phase-driven agenda: one section per Zoho phase, tasks grouped under their task lists. */
 function PhaseAgenda({ projectId, projectName }: { projectId: string; projectName: string | null }) {
-  const { canEdit, selectView, hasFeature } = useDashboard();
+  const { canEdit, selectView, hasFeature, project } = useDashboard();
+  const sanad = useSanadForProject(project);
   const ph = useProjectPhases(projectId);
   const ts = useProjectTasks(projectId);
   const mtg = useMeetings(projectName ? bldgOf(projectName) : null);
@@ -304,6 +382,7 @@ function PhaseAgenda({ projectId, projectName }: { projectId: string; projectNam
       });
       lines.push('');
     }
+    lines.push(...sanadCopyLines(sanad.list));
     const done = () => { setCopyLabel('Copied'); setTimeout(() => setCopyLabel('Copy agenda'), 1500); };
     try { navigator.clipboard.writeText(lines.join('\n')).then(done, () => setCopyLabel('Copy failed')); } catch { setCopyLabel('Copy failed'); }
   };
@@ -400,6 +479,7 @@ function PhaseAgenda({ projectId, projectName }: { projectId: string; projectNam
           )}
         </>
       )}
+      <SanadSection status={sanad.status} message={sanad.message} list={sanad.list} />
     </section>
   );
 }

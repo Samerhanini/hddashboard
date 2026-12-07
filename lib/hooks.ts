@@ -2,7 +2,7 @@
 
 import type {
   AgendaNoteRow, AppfolioIncomeStatementRow, AppfolioLeaseExpirationRow, AppfolioLoanRow, AppfolioRentRollRow, AppfolioSpendRow, AppfolioWorkOrderRow, CrmContactRow, HoursRow, LegalDocRow, ManualTaskNote, MeetingRow,
-  MyTaskRow, PhaseRow, ProformaSection, ProjectRateRow, ProjectRow, PropertyPortfolioRow, QbArRow, QbSalesRow, RosterRow, SavedLegalDocRow, TaskRow, TodayEvent,
+  MyTaskRow, PhaseRow, ProformaSection, ProjectRateRow, ProjectRow, PropertyPortfolioRow, QbArRow, QbSalesRow, RosterRow, SanadTaskRow, SavedLegalDocRow, TaskRow, TodayEvent,
 } from './types';
 import { useDataset } from './useDataset';
 import { RULES } from './validate';
@@ -81,3 +81,8 @@ export const useTodaySchedule = (on = true) => useDataset<TodayEvent>(on ? '/api
 
 /** people: every CRM contact in one of the four People departments (People page). */
 export const usePeople = (on = true) => useDataset<CrmContactRow>(on ? '/api/people' : null);
+
+/** Sanad (Google Chat task bot): every open task, read-only (Agenda). */
+export const useSanadTasks = (on = true) => useDataset<SanadTaskRow>(on ? '/api/sanad' : null);
+/** Sanad: the signed-in user's open tasks, read-only (Home). */
+export const useMySanadTasks = (on = true) => useDataset<SanadTaskRow>(on ? '/api/sanad/mine' : null);

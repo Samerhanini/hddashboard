@@ -1,8 +1,9 @@
 'use client';
 
 import { useMemo } from 'react';
-import { useMyTasks } from '@/lib/hooks';
-import type { MyTaskRow } from '@/lib/types';
+import { useMySanadTasks, useMyTasks } from '@/lib/hooks';
+import { useDashboard } from '../DashboardContext';
+import type { MyTaskRow, SanadTaskRow } from '@/lib/types';
 
 // Welcome screen (the home button): "Welcome" and the signed-in user's open
 // Zoho tasks across all their projects, one card per project. (The greeting
@@ -47,7 +48,11 @@ export default function WelcomeView({
   userName: string;
   onOpenProject: (projectId: string) => void;
 }) {
-  const tasks = useMyTasks();
+  // Preview as a level has no single person, so there is no task list to show.
+  const { preview } = useDashboard();
+  const levelPreview = preview?.kind === 'role';
+  const tasks = useMyTasks(!levelPreview);
+  const sanad = useMySanadTasks(!levelPreview);
 
   const today = nyDate(new Date());
 
@@ -63,6 +68,22 @@ export default function WelcomeView({
     }
     return out;
   }, [tasks.data]);
+
+  // Sanad (Google Chat task bot) tasks, read-only: one card per Sanad project
+  // (or per hub, for tasks with no project).
+  const sanadGroups = useMemo(() => {
+    const out: { key: string; title: string; tasks: SanadTaskRow[] }[] = [];
+    for (const t of sanad.data) {
+      const key = t.project ? `${t.hub}|${t.project}` : t.hub;
+      let g = out.find((x) => x.key === key);
+      if (!g) {
+        g = { key, title: t.project ? t.project : `${t.hub} (no project)`, tasks: [] };
+        out.push(g);
+      }
+      g.tasks.push(t);
+    }
+    return out;
+  }, [sanad.data]);
 
   const inProgress = tasks.data.filter((t) => t.status === 'In Progress').length;
   const dueToday = tasks.data.filter((t) => t.due && nyDate(t.due) === today).length;
@@ -85,6 +106,7 @@ export default function WelcomeView({
       </div>
       <section>
         <h2 className="pt-h2">Your tasks</h2>
+        {levelPreview && <p className="pt-empty">A level preview has no task list. Preview a person to see their tasks.</p>}
         {tasks.status === 'loading' && <p className="pt-empty">Loading your tasks…</p>}
         {tasks.status === 'error' && <p className="pt-empty">Couldn&rsquo;t load your tasks.</p>}
         {tasks.status === 'ok' && tasks.data.length === 0 && (
@@ -135,6 +157,36 @@ export default function WelcomeView({
           ))}
         </div>
       </section>
+      {sanad.status !== 'idle' && (
+        <section>
+          <h2 className="pt-h2">Your tasks in Sanad</h2>
+          <p className="pt-sub">From Google Chat (/add and approved meeting notes). Read-only here: mark them done in Chat with /mytasks.</p>
+          {sanad.status === 'loading' && <p className="pt-empty">Loading your Sanad tasks…</p>}
+          {sanad.status === 'error' && <p className="pt-empty">Couldn&rsquo;t read Sanad&rsquo;s sheet.</p>}
+          {sanad.status === 'ok' && sanad.data.length === 0 && <p className="pt-empty">No open Sanad tasks assigned to you.</p>}
+          <div className="pt-task-cards">
+            {sanadGroups.map((g) => (
+              <article key={g.key} className="pt-task-card">
+                <div className="pt-task-card-head">
+                  <span className="pt-task-card-title" style={{ cursor: 'default' }} title={g.tasks[0]?.hub}>{g.title}</span>
+                  <span className="pt-task-card-count" title={`${g.tasks.length} open tasks`}>{g.tasks.length}</span>
+                </div>
+                <div className="pt-task-card-list">
+                  {g.tasks.map((t) => (
+                    <div key={t.id} className="pt-welcome-row" title={t.source}>
+                      <span className="pt-task-dot" style={{ background: t.status.toLowerCase() === 'in progress' ? '#eab308' : '#1e9e50' }} title={t.status} />
+                      <span className="pt-welcome-name">{t.task}</span>
+                      <span className={'pt-welcome-due' + (t.due && t.due === today ? ' pt-welcome-due-today' : '')}>
+                        {t.due ? fmtDue(t.due + 'T12:00:00', today) : 'No due date'}
+                      </span>
+                    </div>
+                  ))}
+                </div>
+              </article>
+            ))}
+          </div>
+        </section>
+      )}
     </div>
   );
 }

@@ -1,7 +1,8 @@
 'use client';
 
 import { useCallback, useEffect, useMemo, useState, type ReactNode } from 'react';
-import { canEditRole, canManageAccessRole, DEPTS, OP_HIDDEN_VIEWS, VIEWS, ADMIN_EMAIL, type AccessLevel, type AccessRule, type Feature, type FeatureRule, type Dept, type LegalDocId, type Page, type ProjectRow, type SkView, type View } from '@/lib/types';
+import { useSWRConfig } from 'swr';
+import { ACCESS_LEVELS, canEditRole, canManageAccessRole, DEPTS, featureAllowed, OP_HIDDEN_VIEWS, VIEWS, ADMIN_EMAIL, type AccessLevel, type AccessRule, type Feature, type PreviewAs, type FeatureRule, type Dept, type LegalDocId, type Page, type ProjectRow, type SkView, type View } from '@/lib/types';
 import { bldgOf, PORTFOLIO_BUTTONS, portfolioMatches, deptFamilyProjects, firstFamilyProject, primaryDept, projectVisible, rowDept, sectionForDept, canSeeProperties as canSeePropertiesRule, SK_PORTFOLIO_BUTTONS, TIER1_SECTIONS, type SectionKey } from '@/lib/rules';
 import { useDataset } from '@/lib/useDataset';
 import { DashboardContext, type DashboardState } from './DashboardContext';
@@ -93,17 +94,40 @@ export default function Dashboard({ userbar, userEmail, userName }: { userbar?: 
   // Access rules (Settings page): the signed-in user's own rule filters what they
   // see. No rule means everything (fail open); Samer always sees everything.
   const access = useDataset<AccessRule>('/api/access');
-  const isAdmin = (userEmail || '').toLowerCase() === ADMIN_EMAIL;
-  const myRule = useMemo(
+  const realIsAdmin = (userEmail || '').toLowerCase() === ADMIN_EMAIL;
+  const realRule = useMemo(
     () => access.data.find((r) => r.email.toLowerCase() === (userEmail || '').toLowerCase()) || null,
     [access.data, userEmail],
   );
   // Access level (Dec 5, 2026): Samer is Super Admin by email; anyone else by
   // their Access row. No row means the old fail-open behaviour (sees
   // everything, can edit) until Samer gives them a level.
+  const realRole: AccessLevel | null = realIsAdmin ? 'super-admin' : (realRule ? realRule.role : null);
+  const realCanManage = canManageAccessRole(realRole);
+
+  // Preview as (Dec 7, 2026): a Super Admin or Admin can view the dashboard as
+  // one person on the access list, or as an access level, from Settings. It is
+  // client-side only, built from the access and feature rules the server
+  // already sends to admins (non-admins only ever receive their own row and no
+  // People lists, so they have nothing to preview with). Preview is view-only:
+  // canEdit is off, Settings is hidden, and writes are refused. Person
+  // previews also send their email on reads (see the fetch wrapper below) so
+  // the server answers as them where the answer depends on who asks.
+  const [preview, setPreview] = useState<PreviewAs | null>(null);
+  const { mutate: mutateAll } = useSWRConfig();
+  const previewOn = realCanManage ? preview : null;
+  const myEmail = previewOn ? (previewOn.kind === 'person' ? previewOn.email : '') : userEmail;
+  const isAdmin = previewOn ? (previewOn.kind === 'person' && previewOn.email.toLowerCase() === ADMIN_EMAIL) : realIsAdmin;
+  const myRule: AccessRule | null = useMemo(() => {
+    if (!previewOn) return realRule;
+    if (previewOn.kind === 'person') return access.data.find((r) => r.email.toLowerCase() === previewOn.email.toLowerCase()) || null;
+    // A level on its own has no departments, so a level preview opens every
+    // department and project and shows that level's features and limits.
+    return { id: 'preview', email: '', name: '', departments: 'All', projects: 'All', role: previewOn.role };
+  }, [previewOn, realRule, access.data]);
   const myRole: AccessLevel | null = isAdmin ? 'super-admin' : (myRule ? myRule.role : null);
-  const canEdit = canEditRole(myRole);
-  const canManageAccess = canManageAccessRole(myRole);
+  const canEdit = previewOn ? false : canEditRole(myRole);
+  const canManageAccess = previewOn ? false : realCanManage;
   // SK (Properties page) access (Dec 5, 2026): no rule, Super Admin / Admin,
   // or an SK tick on the Settings page. Samer is Super Admin, so always true for him.
   const canSeeProperties = isAdmin || canSeePropertiesRule(myRule);
@@ -111,12 +135,14 @@ export default function Dashboard({ userbar, userEmail, userName }: { userbar?: 
   // on for everyone, selected people, or admins only. The server works out
   // `allowed` per feature. Until it answers (or if it fails) every feature
   // shows, matching the fail-open access model; the API routes enforce it too.
+  // In a preview it's worked out here from the rules (admins get People lists).
   const featureRules = useDataset<FeatureRule>('/api/features');
   const hasFeature = useCallback((f: Feature) => {
     if (featureRules.status !== 'ok') return true;
     const r = featureRules.data.find((x) => x.feature === f);
-    return r ? r.allowed : true;
-  }, [featureRules.status, featureRules.data]);
+    if (!r) return true;
+    return previewOn ? featureAllowed(r.access, r.people, myEmail, myRole) : r.allowed;
+  }, [featureRules.status, featureRules.data, previewOn, myEmail, myRole]);
   const rows = useMemo(
     () => (isAdmin ? projects.data : projects.data.filter((p) => projectVisible(p, myRule))),
     [projects.data, myRule, isAdmin],
@@ -216,6 +242,54 @@ export default function Dashboard({ userbar, userEmail, userName }: { userbar?: 
     openAux('documents');
   }, [openAux]);
 
+  // Preview is view only: while it's on, any write to our own API (anything
+  // but GET) is refused in the browser before it leaves, so nothing is saved
+  // as the admin while they look around as someone else (Agenda notes, People
+  // edits, Proforma scenario switches, Save to Drive, Settings).
+  useEffect(() => {
+    if (!previewOn) return;
+    const orig = window.fetch;
+    window.fetch = (input: RequestInfo | URL, init?: RequestInit) => {
+      const method = (init?.method || (input instanceof Request ? input.method : 'GET')).toUpperCase();
+      const url = typeof input === 'string' ? input : input instanceof URL ? input.href : input.url;
+      const ours = url.startsWith('/api/') || url.startsWith(window.location.origin + '/api/');
+      if (ours && method !== 'GET' && method !== 'HEAD') {
+        return Promise.resolve(new Response(JSON.stringify({ error: 'preview', message: 'Preview is view only. Exit preview to make changes.' }), { status: 403, headers: { 'Content-Type': 'application/json' } }));
+      }
+      if (!ours) return orig(input, init);
+      // Reads during a person preview carry their email, so the server
+      // answers as them (Home tasks, feature checks) after checking we're an
+      // admin. Never from the browser cache: the same URL answers differently.
+      const h = new Headers(init?.headers || (input instanceof Request ? input.headers : undefined));
+      if (previewOn.kind === 'person') h.set('x-preview-as', previewOn.email);
+      return orig(input, { ...init, headers: h, cache: 'no-store' });
+    };
+    // Everything on screen was loaded as the admin: reload it for the preview.
+    void mutateAll(() => true);
+    return () => {
+      window.fetch = orig;
+      void mutateAll(() => true);
+    };
+  }, [previewOn, mutateAll]);
+
+  // Preview as: start from Settings (lands on Home as that person), Exit
+  // returns to Settings.
+  const startPreview = useCallback((p: PreviewAs) => {
+    setPreview(p);
+    setSection('home');
+    setPortfolio(null);
+    setPage('home');
+  }, []);
+  const exitPreview = useCallback(() => {
+    setPreview(null);
+    setPage('settings');
+  }, []);
+  const previewLabel = previewOn
+    ? previewOn.kind === 'person'
+      ? `${previewOn.name || previewOn.email}${myRule ? ` (${ACCESS_LEVELS.find((l) => l.value === myRule.role)?.label || ''})` : ' (no access row: sees everything)'}`
+      : `any ${ACCESS_LEVELS.find((l) => l.value === previewOn.role)?.label || previewOn.role}`
+    : '';
+
   const selectView = useCallback((v: View) => {
     setView(v);
     try { localStorage.setItem(VIEW_KEY, v); } catch { /* storage blocked */ }
@@ -242,7 +316,7 @@ export default function Dashboard({ userbar, userEmail, userName }: { userbar?: 
   }, [rows, dept, projectId, hidden, portfolio]);
 
   const state: DashboardState = {
-    dept, section, view, skView, projectId, project, projects: { ...projects, data: rows }, hidden, showHidden, portfolio, selectedProperty, isAdmin, role: myRole, canEdit, canManageAccess, canSeeProperties, hasFeature, page,
+    dept, section, view, skView, projectId, project, projects: { ...projects, data: rows }, hidden, showHidden, portfolio, selectedProperty, isAdmin, role: myRole, canEdit, canManageAccess, canSeeProperties, hasFeature, preview: previewOn, startPreview, exitPreview, page,
     bldg: project ? bldgOf(project.name) : null,
     selectSection, selectProject, selectProperty, selectView, selectSkView, setHidden, setPortfolio,
     toggleShowHidden: () => { setShowHidden((s) => !s); },
@@ -276,6 +350,12 @@ export default function Dashboard({ userbar, userEmail, userName }: { userbar?: 
           </aside>
         )}
         <div className="pt-main">
+          {previewOn && (
+            <div className="pt-preview-bar" role="status">
+              <span>Previewing as <strong>{previewLabel}</strong>. View only: nothing can be edited or saved.</span>
+              <button type="button" className="pt-print-btn" onClick={exitPreview}>Exit preview</button>
+            </div>
+          )}
           {(page === 'main' || page === 'home' || page === 'properties' || page === 'people') && (
             <div className="pt-topbar">
               {page === 'home' ? (

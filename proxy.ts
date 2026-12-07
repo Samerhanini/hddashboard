@@ -19,6 +19,11 @@ function cronOk(req: Request): boolean {
 // Every page and API route needs a signed-in @hanini.com session.
 // Pages redirect to /signin; API routes answer 401 so the page can show "sign in again".
 export const proxy = auth((req) => {
+  // Preview as is view only: a write carrying the preview header never
+  // reaches a route (the routes that read it also check the requester is an admin).
+  if (req.headers.get('x-preview-as') && req.method !== 'GET' && req.method !== 'HEAD') {
+    return NextResponse.json({ error: 'preview', message: 'Preview is view only. Exit preview to make changes.' }, { status: 403 });
+  }
   if (req.auth) return NextResponse.next();
   const { pathname, search } = req.nextUrl;
   if (pathname === '/api/crm/contacts' && sheetApiKeyOk(req)) return NextResponse.next();

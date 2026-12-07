@@ -126,6 +126,17 @@ export async function matrixValuesGet(range: string): Promise<unknown[][]> {
   return values.map((r) => (Array.isArray(r) ? r : []));
 }
 
+/** Several ranges of any spreadsheet the service account can read, in one call (read-only). */
+export async function valuesBatchGet(spreadsheetId: string, ranges: string[]): Promise<unknown[][][]> {
+  const q = ranges.map((r) => `ranges=${encodeURIComponent(r)}`).join('&');
+  const body = await sheetsFetchFor(spreadsheetId, `/values:batchGet?${q}`);
+  const vr = Array.isArray(body.valueRanges) ? (body.valueRanges as { values?: unknown }[]) : [];
+  return ranges.map((_, i) => {
+    const values = vr[i]?.values;
+    return Array.isArray(values) ? values.map((r) => (Array.isArray(r) ? r : [])) : [];
+  });
+}
+
 /** Values of a range in the HDFM master model (same service account). */
 export async function hdfmValuesGet(range: string): Promise<unknown[][]> {
   const body = await sheetsFetchFor(hdfmSpreadsheetId(), `/values/${encodeURIComponent(range)}`);

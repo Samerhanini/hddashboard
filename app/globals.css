@@ -439,6 +439,9 @@ button.pt-welcome-link:hover .pt-welcome-name{text-decoration:underline}
 .pt-feat-title{margin-top:40px}
 .pt-feat-note{font-size:var(--cds-font-size-caption);color:var(--color-fg-muted)}
 .pt-feat-actions{display:flex;justify-content:flex-end;margin-top:12px}
+.pt-acc-actions{display:flex;gap:6px}
+.pt-preview-pick{display:flex;align-items:center;flex-wrap:wrap;gap:var(--cds-gap-sm);margin:8px 0 16px;font-size:var(--cds-font-size-body)}
+.pt-preview-bar{display:flex;align-items:center;justify-content:space-between;gap:12px;margin-bottom:12px;padding:8px 12px;border:1px solid #d9822b;border-radius:var(--cds-radius);background:rgba(217,130,43,.12);color:var(--color-fg);font-size:var(--cds-font-size-body)}
 .pt-form-cards{display:flex;gap:var(--cds-gap-sm);flex-wrap:wrap}
 .pt-form-card{width:220px;height:100px;text-align:left;font:inherit;color:var(--color-fg);background:var(--color-panel);border:1px solid var(--color-border-line);border-radius:var(--cds-radius);padding:14px 16px;cursor:pointer}
 .pt-form-card:hover{border-color:var(--color-fg-muted)}
@@ -788,3 +791,4 @@ body{padding:12px 24px 24px}
 .pt-pf-cmp-card{position:relative}
 .pt-pf-cmp-winner{border-color:var(--color-good, #3d9970);box-shadow:0 0 0 1px var(--color-good, #3d9970), 0 4px 14px color-mix(in srgb, var(--color-good, #3d9970) 18%, transparent)}
 .pt-pf-cmp-win-tag{position:absolute;top:-10px;right:12px;white-space:nowrap;background:var(--color-panel, #fff) !important;border:1px solid var(--color-good, #3d9970);font-size:11px;font-weight:600;padding:1px 8px;border-radius:9px;background:color-mix(in srgb, var(--color-good, #3d9970) 15%, transparent);color:var(--color-good, #3d9970)}
+.pt-sanad{margin-top:var(--cds-gap-md,16px)}
