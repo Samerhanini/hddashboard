@@ -138,15 +138,14 @@ function parseScenarios(values: unknown[][]): ProformaScenario[] {
 const n = (v: string) => { const x = parseFloat(String(v).replace(/[^0-9.-]/g, '')); return isNaN(x) ? 0 : x; };
 const fmt = (x: number) => Math.round(x).toLocaleString('en-US');
 
-/** Project facts from the Client Input rows below "Assumptions" (Building Overview, Areas,
-    Unit Count), for one scenario column. Rows are looked up within their section, because
-    labels such as "0 Bedroom" repeat under Unit Count and Unit Areas. */
+/** Project facts from Client Input for one scenario column: Building Overview (below
+    "Assumptions", the same for every scenario) plus Areas and Unit Count (which can change
+    per scenario). Rows are looked up within their section, because labels such as
+    "0 Bedroom" repeat under Unit Count and Unit Areas; sections can move on the tab. */
 export function parseDetails(values: unknown[][], c: number): ProformaFact[] {
-  const start = values.findIndex((r) => Array.isArray(r) && cell(r, 0).toLowerCase() === 'assumptions');
-  if (start < 0) return [];
   const map = new Map<string, string>();
   let section = '';
-  for (const raw of values.slice(start + 1)) {
+  for (const raw of values) {
     const r = Array.isArray(raw) ? raw : [];
     const label = cell(r, 0);
     if (!label) continue;
