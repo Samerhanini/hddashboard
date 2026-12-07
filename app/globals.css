@@ -392,6 +392,10 @@ body{margin:0;background:var(--color-bg);padding:24px}
 .pt-topbar:has(.pt-hub-logo){align-items:flex-start}
 /* Multilingual welcome in the home topbar (Dec 6, 2026): a 48px box like the buttons, centred between Sign out and the hub logo. */
 .pt-topbar-langs{flex:none;display:flex;align-items:center;justify-content:center;height:48px;margin-left:auto;margin-right:auto;padding:0 18px;color:var(--color-fg-muted);background:var(--color-panel);border:1px solid var(--color-border-line);border-radius:var(--cds-radius);font-size:var(--cds-font-size-body);white-space:nowrap}
+/* Home topbar left column (Dec 6, 2026): burger row + greeting, stacked with the same 6px gap as the tiers, so the greeting lines up with the Tier 1 second row. */
+.pt-topbar-left{flex:none;display:flex;flex-direction:column;gap:6px}
+.pt-topbar-row{display:flex;gap:var(--cds-gap-sm);align-items:center}
+.pt-topbar-greet{display:flex;align-items:center;height:48px;margin:0;color:var(--color-fg-muted);font-size:var(--cds-font-size-body);white-space:nowrap}
 .pt-topbar .pt-views{flex:1;min-width:0}
 .pt-nav-toggle{flex:none;width:48px;height:48px;display:flex;align-items:center;justify-content:center;color:var(--color-fg-muted);background:var(--color-panel);border:1px solid var(--color-border-line);border-radius:var(--cds-radius);cursor:pointer}
 .pt-nav-toggle svg{width:22px;height:22px}
@@ -412,7 +416,6 @@ body{margin:0;background:var(--color-bg);padding:24px}
 
 /* ---- welcome screen (home page, Dec 4, 2026) ---- */
 .pt-welcome-title{font-family:var(--font-anthropic-serif);font-weight:400;font-size:2rem;margin:0}
-.pt-welcome-sub{color:var(--color-fg-muted);margin:6px 0 16px;font-size:var(--cds-font-size-body)}
 .pt-welcome-stats{display:grid;grid-template-columns:repeat(auto-fit,minmax(140px,1fr));gap:var(--cds-gap-md);margin-bottom:var(--cds-gap-lg)}
 .pt-welcome-stats .pt-tile-value{font-size:1.5rem}
 .pt-task-cards{display:grid;grid-template-columns:repeat(3,1fr);gap:var(--cds-gap-md)}
