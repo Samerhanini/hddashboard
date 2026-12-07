@@ -246,6 +246,17 @@ export default function Dashboard({ userbar, userEmail, userName }: { userbar?: 
               {page === 'main' && <ViewNav />}
               {page === 'properties' && <SkViewNav />}
               {page === 'home' && userbar}
+              {page === 'home' && (
+                <div className="pt-topbar-langs" aria-label="Welcome in Spanish, Turkish, Hindi and Arabic">
+                  <span lang="es">Bienvenido</span>
+                  <span aria-hidden="true"> · </span>
+                  <span lang="tr">Hoş geldiniz</span>
+                  <span aria-hidden="true"> · </span>
+                  <span lang="hi">स्वागत है</span>
+                  <span aria-hidden="true"> · </span>
+                  <span lang="ar" dir="rtl">أهلاً وسهلاً</span>
+                </div>
+              )}
               {page === 'home' && <img src="/hub-logo.png" alt="Hanini Hub" className="pt-hub-logo pt-hub-logo-light" width={100} height={100} />}
               {page === 'home' && <img src="/hub-logo-dark.png" alt="" aria-hidden="true" className="pt-hub-logo pt-hub-logo-dark" width={100} height={100} />}
             </div>
