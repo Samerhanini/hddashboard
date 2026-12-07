@@ -151,8 +151,8 @@ function FormGroup({ n, title, children }: { n: number; title: string; children:
   );
 }
 
-/** The other side's company (or contact name) — the counterparty a saved document is filed under. */
-const counterpartyOf = (parties: Party[]): string => parties[1]?.company.trim() || parties[1]?.contactName.trim() || '';
+/** Every party's company (or contact name) — the parties a saved document is filed under. */
+const partiesOf = (parties: Party[]): string => parties.map((p) => p.company.trim() || p.contactName.trim()).filter(Boolean).join('; ');
 
 type SaveState =
   | { status: 'idle' }
@@ -163,8 +163,8 @@ type SaveState =
 
 /** Save this filled-in document to Google Drive (Google Doc + PDF) via /api/legal-saved.
  * Needs a filing key — Project Name or Property address — or it asks for one first. */
-function SaveToDriveButton({ kind, title, projectName, property, plainText, counterparty }: {
-  kind: DocKind; title: string; projectName: string; property: string; plainText: string; counterparty: string;
+function SaveToDriveButton({ kind, title, projectName, property, plainText, parties }: {
+  kind: DocKind; title: string; projectName: string; property: string; plainText: string; parties: string;
 }) {
   const [state, setState] = useState<SaveState>({ status: 'idle' });
   const save = async () => {
@@ -173,7 +173,7 @@ function SaveToDriveButton({ kind, title, projectName, property, plainText, coun
     try {
       const res = await fetch('/api/legal-saved', {
         method: 'POST', credentials: 'same-origin', headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({ kind, title, projectName, property, plainText, counterparty }),
+        body: JSON.stringify({ kind, title, projectName, property, plainText, parties }),
       });
       const body = (await res.json().catch(() => ({}))) as Record<string, unknown>;
       if (!res.ok) {
@@ -189,7 +189,7 @@ function SaveToDriveButton({ kind, title, projectName, property, plainText, coun
   return (
     <>
       <button type="button" className="pt-acc-save" onClick={() => void save()} disabled={state.status === 'saving'}>
-        {state.status === 'saving' ? 'Saving to Drive…' : 'Save to Drive'}
+        {state.status === 'saving' ? 'Saving to Property / Project…' : 'Save to Property / Project'}
       </button>
       {state.status === 'needs-filing' && (
         <p className="pt-paste-note" style={{ flexBasis: '100%' }}>Fill in Project Name or Property address first — the save needs somewhere to file it.</p>
@@ -369,7 +369,7 @@ function NdaForm({ brand, values, onChange, blocks, plainText, onPrint, onCopy, 
         <div className="pt-form-actions">
           <button type="button" className="pt-acc-save" onClick={onPrint}>Print / Save as PDF</button>
           <button type="button" className="pt-acc-save" onClick={onCopy}>{copied ? 'Copied' : 'Copy text'}</button>
-          <SaveToDriveButton kind="nda" title="NDA" projectName={values.project} property="" plainText={plainText} counterparty={counterpartyOf(values.parties)} />
+          <SaveToDriveButton kind="nda" title="NDA" projectName={values.project} property="" plainText={plainText} parties={partiesOf(values.parties)} />
         </div>
       </div>
       <div className="pt-form-right">
@@ -692,7 +692,7 @@ function LoiForm({ brand, kind, values, plainText, onChange, parties, onPartiesC
       <div className="pt-form-actions">
         <button type="button" className="pt-acc-save" onClick={onPrint}>Print / Save as PDF</button>
         <button type="button" className="pt-acc-save" onClick={onCopy}>{copied ? 'Copied' : 'Copy text'}</button>
-        <SaveToDriveButton kind={kind} title={spec.card} projectName={values.projectName || ''} property={values.property || ''} plainText={plainText} counterparty={counterpartyOf(parties)} />
+        <SaveToDriveButton kind={kind} title={spec.card} projectName={values.projectName || ''} property={values.property || ''} plainText={plainText} parties={partiesOf(parties)} />
       </div>
       </div>
       <div className="pt-form-right">
