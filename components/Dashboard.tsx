@@ -259,6 +259,7 @@ export default function Dashboard({ userbar, userEmail, userName }: { userbar?: 
                   <div className="pt-topbar-row">
                     {navToggle}
                     <ThemeToggle />
+                    {userbar}
                   </div>
                   <p className="pt-topbar-greet">
                     {greeting}, {greetName} &middot; {greetDate}
@@ -272,15 +273,12 @@ export default function Dashboard({ userbar, userEmail, userName }: { userbar?: 
               )}
               {page === 'main' && <ViewNav />}
               {page === 'properties' && <SkViewNav />}
-              {page === 'home' && userbar}
               {page === 'home' && (
-                <div className="pt-topbar-langs" aria-label="Welcome in Spanish, Turkish, Hindi and Arabic">
+                <div className="pt-topbar-langs" aria-label="Welcome in English, Spanish, Turkish, Hindi and Arabic">
+                  <span lang="en">Welcome</span>
                   <span lang="es">Bienvenido</span>
-                  <span aria-hidden="true"> · </span>
                   <span lang="tr">Hoş geldiniz</span>
-                  <span aria-hidden="true"> · </span>
                   <span lang="hi">स्वागत है</span>
-                  <span aria-hidden="true"> · </span>
                   <span lang="ar" dir="rtl">أهلاً وسهلاً</span>
                 </div>
               )}
