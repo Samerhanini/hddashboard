@@ -354,6 +354,60 @@ function NdaForm({ brand, values, onChange, blocks, onPrint, onCopy, copied }: {
   );
 }
 
+/** The party's contact name IS the Zoho CRM search: type to search, pick a match to fill the party. Shares its search behaviour with CrmFill (used by the LOIs). */
+function CrmNameField({ value, onChange, onUse }: { value: string; onChange: (v: string) => void; onUse: (c: CrmContactRow) => void }) {
+  const [q, setQ] = useState<string | null>(null);
+  const [msg, setMsg] = useState('');
+  const [open, setOpen] = useState(false);
+  useEffect(() => {
+    const v = value.trim();
+    if (!v) { setQ(null); return; }
+    if (!RULES.crmq.test(v)) { setQ(null); return; }
+    const t = setTimeout(() => setQ(v), 300);
+    return () => clearTimeout(t);
+  }, [value]);
+  const s = useCrmContacts(q);
+  const pick = (c: CrmContactRow) => { onUse(c); setOpen(false); setQ(null); setMsg('Filled from ' + c.name + '.'); };
+  const typed = value.trim();
+  const tooShort = typed.length > 0 && !RULES.crmq.test(typed);
+  return (
+    <div className="pt-form-field">
+      <span>Contact name<em className="pt-crm-tag">CRM</em></span>
+      <div className="pt-crm-search">
+        <input
+          type="search"
+          value={value}
+          placeholder="Start typing a name, company or email"
+          autoComplete="off"
+          onChange={(e) => { onChange(e.target.value); setOpen(true); setMsg(''); }}
+          onFocus={() => setOpen(true)}
+          onBlur={() => setTimeout(() => setOpen(false), 150)}
+          onKeyDown={(e) => {
+            if (e.key === 'Escape') setOpen(false);
+            if (e.key === 'Enter' && q && s.status === 'ok' && s.data.length) { e.preventDefault(); pick(s.data[0]); }
+          }}
+        />
+        {open && typed && (
+          <div className="pt-crm-drop">
+            {tooShort && <div className="pt-empty">Keep typing (2+ letters; letters, numbers, spaces, . @ - only).</div>}
+            {!tooShort && (q !== typed || s.status === 'loading') && <div className="pt-empty">Searching Zoho CRM…</div>}
+            {!tooShort && q === typed && s.status === 'error' && <div className="pt-empty">Zoho CRM search failed: {s.message || 'unknown error'}</div>}
+            {!tooShort && q === typed && s.status === 'ok' && (!s.data.length ? <div className="pt-empty">No Zoho CRM contacts match “{q}”.</div> : (
+              s.data.map((c) => (
+                <button key={c.id} type="button" className="pt-crm-opt" onMouseDown={(e) => e.preventDefault()} onClick={() => pick(c)}>
+                  <span className="pt-person-name">{c.name}</span>
+                  <span className="pt-meet-sum">{[c.title, c.company, c.email, [c.street, c.cityStateZip].filter(Boolean).join(', ')].filter(Boolean).join(' · ')}</span>
+                </button>
+              ))
+            ))}
+          </div>
+        )}
+      </div>
+      {msg && <div className="pt-empty">{msg}</div>}
+    </div>
+  );
+}
+
 /** One party card in the NDA People section: contact from Zoho CRM, company, address and signer. Collapses to just the name. */
 function PartyCard({ n, party, onChange, onRemove, canRemove }: { n: number; party: Party; onChange: (p: Party) => void; onRemove: () => void; canRemove: boolean }) {
   const [open, setOpen] = useState(true);
@@ -380,14 +434,21 @@ function PartyCard({ n, party, onChange, onRemove, canRemove }: { n: number; par
       </div>
       {open && (
         <div className="pt-party-body">
-          <CrmFill onUse={useContact} />
           <div className="pt-form-fields">
-            <Field label="Contact name" crm value={party.contactName} onChange={set('contactName')} placeholder="Pick from CRM or type" />
-            <Field label="Company name" crm value={party.company} onChange={set('company')} placeholder="e.g. Acme Capital LLC" wide />
-            <Field label="Street address" crm value={party.street} onChange={set('street')} placeholder="e.g. 123 Main Street" wide />
-            <Field label="City, state ZIP" crm value={party.cityStateZip} onChange={set('cityStateZip')} placeholder="e.g. Newark, NJ 07102" />
-            <Field label="Signer" value={party.signer} onChange={set('signer')} placeholder="Who signs for this party" />
-            <Field label="Signer title" value={party.signerTitle} onChange={set('signerTitle')} placeholder="e.g. Managing Member" />
+            <div className="pt-form-row">
+              <CrmNameField value={party.contactName} onChange={set('contactName')} onUse={useContact} />
+            </div>
+            <div className="pt-form-row">
+              <Field label="Company name" crm value={party.company} onChange={set('company')} placeholder="e.g. Acme Capital LLC" />
+            </div>
+            <div className="pt-form-row">
+              <Field label="Street address" crm value={party.street} onChange={set('street')} placeholder="e.g. 123 Main Street" />
+              <Field label="City, state ZIP" crm value={party.cityStateZip} onChange={set('cityStateZip')} placeholder="e.g. Newark, NJ 07102" />
+            </div>
+            <div className="pt-form-row">
+              <Field label="Signer" value={party.signer} onChange={set('signer')} placeholder="Who signs for this party" />
+              <Field label="Signer title" value={party.signerTitle} onChange={set('signerTitle')} placeholder="e.g. Managing Member" />
+            </div>
           </div>
         </div>
       )}
