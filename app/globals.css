@@ -552,6 +552,19 @@ button.pt-welcome-link:hover .pt-welcome-name{text-decoration:underline}
 .pt-paste-note{margin:8px 0 0;font-size:var(--cds-font-size-caption);color:var(--color-fg-muted)}
 .pt-crm-tag{margin-left:6px;font-style:normal;font-size:10px;font-weight:600;letter-spacing:.04em;color:var(--brand-ink,#1F4D6F);background:color-mix(in srgb,var(--brand-ink,#1F4D6F) 10%,transparent);border-radius:4px;padding:1px 5px;vertical-align:1px}
 @media screen{:root[data-theme="dark"] .pt-crm-tag{color:#9fc3e0;background:rgba(159,195,224,.14)}}
+/* NDA parties list (Dec 6, 2026): one collapsible card per party. */
+.pt-parties{display:flex;flex-direction:column;gap:10px}
+.pt-party{border:1px solid var(--color-border-line);border-radius:var(--cds-radius);background:var(--color-bg);overflow:hidden}
+.pt-party-head{display:flex;align-items:stretch}
+.pt-party-toggle{flex:1;display:flex;align-items:center;gap:8px;min-width:0;text-align:left;font:inherit;color:var(--color-fg);background:none;border:none;padding:10px 12px;cursor:pointer}
+.pt-party-toggle:hover{background:var(--color-panel-alt,rgba(0,0,0,.03))}
+.pt-party-num{flex:none;font-size:13px;font-weight:600;color:var(--color-fg-muted)}
+.pt-party-name{flex:1;min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;font-weight:600}
+.pt-party-chev{flex:none;color:var(--color-fg-muted)}
+.pt-party-remove{flex:none;width:32px;border:none;background:none;color:var(--color-fg-muted);font-size:18px;line-height:1;cursor:pointer}
+.pt-party-remove:hover{color:var(--color-fg)}
+.pt-party-body{padding:0 12px 12px;display:flex;flex-direction:column;gap:12px}
+.pt-party-add{align-self:flex-start}
 @media (max-width:520px){.pt-fsec .pt-form-fields>.pt-form-field{flex-basis:100%}}
 @media (max-width:1000px){.pt-form-split{grid-template-columns:1fr}.pt-form-right{position:static;max-height:none;overflow:visible}}
 .pt-loi-crm-row{display:flex;gap:var(--cds-gap-sm);flex-wrap:wrap}
