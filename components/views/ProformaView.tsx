@@ -53,6 +53,30 @@ function shortMoney(v: string): string {
   return v;
 }
 
+/** Scenario codes from the model's Scenario formula: loan letter + running number ("D.2"); "?" when the pair has no letter. */
+const SCENARIO_CODE = /^([A-Z?])\.(\d+)$/;
+
+/** Text in a scenario square: the code itself ("D.2"), else two initials for an older free-text name. */
+const squareText = (name: string) => (SCENARIO_CODE.test(name) ? name : initials(name));
+
+/** The project's scenarios grouped by loan letter (A, B, D…), each labelled with its loan pair
+    ("D · Freddie → Freddie"). Names that aren't codes form one unlabelled group. */
+function groupScenarios(list: ProformaScenario[]): { key: string; label: string; items: ProformaScenario[] }[] {
+  const out: { key: string; label: string; items: ProformaScenario[] }[] = [];
+  for (const s of list) {
+    const m = SCENARIO_CODE.exec(s.name);
+    const key = m ? m[1] : '';
+    let g = out.find((x) => x.key === key);
+    if (!g) {
+      const pair = [s.inputs['Construction Loan'], s.inputs['Takeout Loan']].filter(Boolean).join(' → ');
+      g = { key, label: key ? `${key}${pair ? ` · ${pair}` : ''}` : 'Other', items: [] };
+      out.push(g);
+    }
+    g.items.push(s);
+  }
+  return out.sort((a, b) => (a.key || '~').localeCompare(b.key || '~'));
+}
+
 /** Two-letter badge for a scenario square: "Base" -> "BA", "Freddie (Merchants)" -> "FM". */
 function initials(name: string): string {
   const words = name.replace(/[^A-Za-z0-9 ]+/g, ' ').trim().split(/\s+/).filter(Boolean);
@@ -281,24 +305,34 @@ export default function ProformaView() {
         <div className="pt-pf-scenario-row">
           <div className="pt-pf-row-label" id="pt-pf-scenario-label">Scenarios</div>
           <div className="pt-pf-squares" role="radiogroup" aria-labelledby="pt-pf-scenario-label">
-            {scenarios.map((s, i) => {
-              const tag = tagOf(s);
-              const on = same(s.name, switching && switching.code === code ? switching.name : pickedName);
-              return (
-                <button key={`${s.name}-${i}`} type="button" role="radio" aria-checked={on} disabled={!!switching}
-                  className={`pt-square pt-pf-sq${on ? ' pt-square-on' : ''}${tag === 'live' ? ' pt-pf-sq-live' : ''}`}
-                  title={`${s.name}${s.summary ? ` · ${s.summary}` : ''}${tag === 'live' ? ' · in the model now' : tag === 'saved' ? ' · saved snapshot' : ' · no saved numbers'}`}
-                  aria-label={`${s.name}${tag === 'live' ? ', live' : tag === 'saved' ? ', saved' : ''}`}
-                  onClick={() => { setNote(null); setPicked((p) => ({ ...p, [code]: s.name })); }}>
-                  {initials(s.name)}
-                  {tag && <i className={`pt-pf-sq-dot pt-pf-sq-dot-${tag}`} aria-hidden="true" />}
-                </button>
-              );
-            })}
-            <button type="button" className={`pt-square pt-square-blank pt-pf-sq-new${creating ? ' pt-square-on' : ''}`} onClick={() => setCreating((c) => !c)}
-              aria-expanded={creating} disabled={!!switching} aria-label="New scenario" title="Make a new scenario for this project, starting from an existing one">
-              +
-            </button>
+            {groupScenarios(scenarios).map((g) => (
+              <div key={g.key} className="pt-pf-sq-group" role="group" aria-label={g.label}>
+                <div className="pt-pf-sq-group-label" title={g.label}>{g.label}</div>
+                <div className="pt-pf-sq-group-row">
+                  {g.items.map((s, i) => {
+                    const tag = tagOf(s);
+                    const on = same(s.name, switching && switching.code === code ? switching.name : pickedName);
+                    return (
+                      <button key={`${s.name}-${i}`} type="button" role="radio" aria-checked={on} disabled={!!switching}
+                        className={`pt-square pt-pf-sq${on ? ' pt-square-on' : ''}${tag === 'live' ? ' pt-pf-sq-live' : ''}`}
+                        title={`${s.name}${s.summary ? ` · ${s.summary}` : ''}${tag === 'live' ? ' · in the model now' : tag === 'saved' ? ' · saved snapshot' : ' · no saved numbers'}`}
+                        aria-label={`${s.name}${tag === 'live' ? ', live' : tag === 'saved' ? ', saved' : ''}`}
+                        onClick={() => { setNote(null); setPicked((p) => ({ ...p, [code]: s.name })); }}>
+                        {squareText(s.name)}
+                        {tag && <i className={`pt-pf-sq-dot pt-pf-sq-dot-${tag}`} aria-hidden="true" />}
+                      </button>
+                    );
+                  })}
+                </div>
+              </div>
+            ))}
+            <div className="pt-pf-sq-group">
+              <div className="pt-pf-sq-group-label">&nbsp;</div>
+              <button type="button" className={`pt-square pt-square-blank pt-pf-sq-new${creating ? ' pt-square-on' : ''}`} onClick={() => setCreating((c) => !c)}
+                aria-expanded={creating} disabled={!!switching} aria-label="New scenario" title="Make a new scenario for this project, starting from an existing one">
+                +
+              </button>
+            </div>
           </div>
           <div className="pt-pf-legend-mini" aria-hidden="true">
             <span><i className="pt-pf-sq-dot pt-pf-sq-dot-live" /> In the model now</span>

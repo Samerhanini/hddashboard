@@ -691,3 +691,8 @@ body{padding:12px 24px 24px}
 .pt-pf-skel-tile{height:48px}
 .pt-pf-cmp-diff td{background:color-mix(in srgb, var(--series-4) 9%, var(--color-panel))}
 .pt-pf-cmp-diff td.pt-pf-sc-label{color:var(--color-fg)}
+.pt-pf-squares{align-items:flex-end;gap:8px 16px}
+.pt-pf-sq-group{display:flex;flex-direction:column;gap:4px;min-width:0}
+.pt-pf-sq-group-label{font-size:11px;color:var(--color-fg-muted);white-space:nowrap;max-width:260px;overflow:hidden;text-overflow:ellipsis}
+.pt-pf-sq-group-row{display:flex;gap:8px}
+.pt-pf-sq{font-size:14px}
