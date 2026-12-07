@@ -9,7 +9,7 @@ import { RULES } from '@/lib/validate';
 import { useDashboard } from '../DashboardContext';
 import { BRANDS, DEFAULT_BRAND, brandById, brandVars, type Brand, type BrandId } from './brands';
 import { NDA_FILL_FIELDS, fillFromText, loiFillFields, type FillField } from './pasteFill';
-import { FORM_SECTIONS, LOI_SPECS, allFields, fieldsBySection, fmtDate as fmtLoiDate, initialValues, loiPlainText, val, type LoiKind, type LoiValues } from './loiTemplates';
+import { FORM_SECTIONS, LOI_SPECS, allFields, fieldsBySection, fmtDate as fmtLoiDate, initialValues, loiPeopleFields, loiPlainText, val, type FieldDef, type LoiKind, type LoiValues } from './loiTemplates';
 
 type DocKind = 'nda' | LoiKind;
 const LOI_KINDS: LoiKind[] = ['psa', 'jv', 'lease', 'dev'];
@@ -28,14 +28,16 @@ function fmtDate(iso: string): string {
   return d.toLocaleDateString('en-US', { month: 'long', day: 'numeric', year: 'numeric' });
 }
 
-/** One party to the NDA: the company, its contact, its address and who signs for it. */
-type Party = { id: string; contactName: string; company: string; street: string; cityStateZip: string; signer: string; signerTitle: string };
+/** One party to a legal document: the company, its contact, its address and who signs for it. */
+export type PartyRole = '' | 'Buyer' | 'Seller' | 'Landlord' | 'Tenant' | 'Broker';
+export const PARTY_ROLES: Exclude<PartyRole, ''>[] = ['Buyer', 'Seller', 'Landlord', 'Tenant', 'Broker'];
+type Party = { id: string; role: PartyRole; contactName: string; company: string; street: string; cityStateZip: string; email: string; signer: string; signerTitle: string };
 type NdaFields = { parties: Party[]; project: string; purpose: string; effectiveDate: string; termYears: string; governingLaw: string };
 
 let partySeq = 0;
 const newPartyId = () => `party-${++partySeq}`;
-const haniniParty = (): Party => ({ id: 'party-hanini', contactName: 'Samer Hanini', company: 'Hanini Group', street: '87 Halsey Street', cityStateZip: 'Newark, NJ 07102', signer: 'Samer Hanini', signerTitle: 'Managing Member' });
-const emptyParty = (): Party => ({ id: newPartyId(), contactName: '', company: '', street: '', cityStateZip: '', signer: '', signerTitle: '' });
+const haniniParty = (role: PartyRole = ''): Party => ({ id: 'party-hanini', role, contactName: 'Samer Hanini', company: 'Hanini Group', street: '87 Halsey Street', cityStateZip: 'Newark, NJ 07102', email: '', signer: 'Samer Hanini', signerTitle: 'Managing Member' });
+const emptyParty = (role: PartyRole = ''): Party => ({ id: newPartyId(), role, contactName: '', company: '', street: '', cityStateZip: '', email: '', signer: '', signerTitle: '' });
 
 const partyName = (p: Party) => p.contactName.trim() || p.company.trim() || '';
 
@@ -209,13 +211,20 @@ export default function FormsView(_props: { onBack?: () => void }) {
   };
   const [nda, setNda] = useState<NdaFields>({ parties: [haniniParty(), emptyParty()], project: '', purpose: '', effectiveDate: today(), termYears: '2', governingLaw: 'State of New Jersey' });
   const [lois, setLois] = useState<Record<LoiKind, LoiValues>>(() => ({ psa: initialValues('psa'), jv: initialValues('jv'), lease: initialValues('lease'), dev: initialValues('dev') }));
+  // Each LOI has the same parties list as the NDA: parties[0] is Hanini, the rest are the other side.
+  const [loiParties, setLoiParties] = useState<Record<LoiKind, Party[]>>(() => ({
+    psa: [haniniParty('Buyer'), emptyParty('Seller')],
+    jv: [haniniParty(), emptyParty()],
+    lease: [haniniParty('Landlord'), emptyParty('Tenant')],
+    dev: [haniniParty(), emptyParty()],
+  }));
 
   const blocks: Block[] = useMemo(() => {
     if (doc === 'nda') return ndaDoc(nda);
     return [];
   }, [doc, nda]);
 
-  const plainText = useMemo(() => (isLoiKind(doc) ? loiPlainText(doc, lois[doc], brand.name) : ndaPlainText(nda, blocks)), [blocks, doc, lois, brand.name]);
+  const plainText = useMemo(() => (isLoiKind(doc) ? loiPlainText(doc, loiFlat(lois[doc], loiParties[doc]), loiParties[doc], brand.name) : ndaPlainText(nda, blocks)), [blocks, doc, lois, loiParties, brand.name]);
 
   const printDoc = () => window.print();
   const copyDoc = async () => {
@@ -268,6 +277,8 @@ export default function FormsView(_props: { onBack?: () => void }) {
           kind={doc}
           values={lois[doc]}
           onChange={(v) => setLois((all) => ({ ...all, [doc]: v }))}
+          parties={loiParties[doc]}
+          onPartiesChange={(ps) => setLoiParties((all) => ({ ...all, [doc]: ps }))}
           onPrint={printDoc}
           onCopy={copyDoc}
           copied={copied}
@@ -275,6 +286,24 @@ export default function FormsView(_props: { onBack?: () => void }) {
       )}
     </div>
   );
+}
+
+/** The letter reads its people from the parties list; fold them into the flat values the LOI specs take. parties[0] is Hanini, the rest are the other side. */
+function loiFlat(values: LoiValues, parties: Party[]): LoiValues {
+  const ours = parties[0];
+  const theirs = parties.slice(1);
+  return {
+    ...values,
+    ourEntity: ours?.company || '',
+    signerName: ours?.signer || '',
+    signerTitle: ours?.signerTitle || '',
+    contactName: joinNames(theirs.map((p) => p.contactName.trim()).filter(Boolean)),
+    contactTitle: parties[1]?.signerTitle || '',
+    company: joinNames(theirs.map((p) => p.company.trim()).filter(Boolean)),
+    street: parties[1]?.street || '',
+    cityStateZip: parties[1]?.cityStateZip || '',
+    email: parties[1]?.email || '',
+  };
 }
 
 function ndaPlainText(f: NdaFields, blocks: Block[]): string {
@@ -354,7 +383,7 @@ function NdaForm({ brand, values, onChange, blocks, onPrint, onCopy, copied }: {
   );
 }
 
-/** The party's contact name IS the Zoho CRM search: type to search, pick a match to fill the party. Shares its search behaviour with CrmFill (used by the LOIs). */
+/** The party's contact name IS the Zoho CRM search: type to search, pick a match to fill the party. */
 function CrmNameField({ value, onChange, onUse }: { value: string; onChange: (v: string) => void; onUse: (c: CrmContactRow) => void }) {
   const [q, setQ] = useState<string | null>(null);
   const [msg, setMsg] = useState('');
@@ -408,17 +437,19 @@ function CrmNameField({ value, onChange, onUse }: { value: string; onChange: (v:
   );
 }
 
-/** One party card in the NDA People section: contact from Zoho CRM, company, address and signer. Collapses to just the name. */
-function PartyCard({ n, party, onChange, onRemove, canRemove }: { n: number; party: Party; onChange: (p: Party) => void; onRemove: () => void; canRemove: boolean }) {
+/** One party card in the People section: role, contact from Zoho CRM, company, address and signer. Collapses to just the name. */
+function PartyCard({ n, party, onChange, onRemove, canRemove, showEmail }: { n: number; party: Party; onChange: (p: Party) => void; onRemove: () => void; canRemove: boolean; showEmail?: boolean }) {
   const [open, setOpen] = useState(true);
   const name = partyName(party) || 'Unnamed party';
-  const set = (k: keyof Omit<Party, 'id'>) => (v: string) => onChange({ ...party, [k]: v });
+  const set = (k: Exclude<keyof Omit<Party, 'id'>, 'role'>) => (v: string) => onChange({ ...party, [k]: v });
+  const setRole = (v: PartyRole) => onChange({ ...party, role: v });
   const useContact = (c: CrmContactRow) => onChange({
     ...party,
     contactName: c.name || party.contactName,
     company: c.company || party.company,
     street: c.street || party.street,
     cityStateZip: c.cityStateZip || party.cityStateZip,
+    email: c.email || party.email,
     signer: party.signer || c.name,
     signerTitle: c.title || party.signerTitle,
   });
@@ -428,7 +459,7 @@ function PartyCard({ n, party, onChange, onRemove, canRemove }: { n: number; par
         <button type="button" className="pt-party-toggle" aria-expanded={open} aria-label={`${open ? 'Collapse' : 'Expand'} Party ${n}: ${name}`} onClick={() => setOpen(!open)}>
           <span className="pt-party-chev" aria-hidden="true">{open ? '▾' : '▸'}</span>
           <span className="pt-party-num">Party {n}</span>
-          <span className="pt-party-name">{name}</span>
+          <span className="pt-party-name">{name}{party.role ? ` · ${party.role}` : ''}</span>
         </button>
         {canRemove && <button type="button" className="pt-party-remove" aria-label={`Remove Party ${n}`} title="Remove this party" onClick={onRemove}>×</button>}
       </div>
@@ -436,6 +467,13 @@ function PartyCard({ n, party, onChange, onRemove, canRemove }: { n: number; par
         <div className="pt-party-body">
           <div className="pt-form-fields">
             <div className="pt-form-row">
+              <label className="pt-form-field pt-party-role">
+                <span>Role</span>
+                <select value={party.role} onChange={(e) => setRole(e.target.value as PartyRole)}>
+                  <option value="">Select a role</option>
+                  {PARTY_ROLES.map((r) => <option key={r} value={r}>{r}</option>)}
+                </select>
+              </label>
               <CrmNameField value={party.contactName} onChange={set('contactName')} onUse={useContact} />
             </div>
             <div className="pt-form-row">
@@ -449,6 +487,11 @@ function PartyCard({ n, party, onChange, onRemove, canRemove }: { n: number; par
               <Field label="Signer" value={party.signer} onChange={set('signer')} placeholder="Who signs for this party" />
               <Field label="Signer title" value={party.signerTitle} onChange={set('signerTitle')} placeholder="e.g. Managing Member" />
             </div>
+            {showEmail && (
+              <div className="pt-form-row">
+                <Field label="Email" crm value={party.email} onChange={set('email')} placeholder="e.g. name@company.com" />
+              </div>
+            )}
           </div>
         </div>
       )}
@@ -456,106 +499,92 @@ function PartyCard({ n, party, onChange, onRemove, canRemove }: { n: number; par
   );
 }
 
-/** Zoho CRM type-ahead: matches show as you type (after a short pause); pick one to fill the addressee fields. */
-function CrmFill({ onUse }: { onUse: (c: CrmContactRow) => void }) {
-  const [text, setText] = useState('');
-  const [q, setQ] = useState<string | null>(null);
-  const [msg, setMsg] = useState('');
-  const [open, setOpen] = useState(false);
-  useEffect(() => {
-    const v = text.trim();
-    if (!v) { setQ(null); return; }
-    if (!RULES.crmq.test(v)) { setQ(null); return; }
-    const t = setTimeout(() => setQ(v), 300);
-    return () => clearTimeout(t);
-  }, [text]);
-  const s = useCrmContacts(q);
-  const pick = (c: CrmContactRow) => { onUse(c); setOpen(false); setQ(null); setText(''); setMsg('Filled from ' + c.name + '.'); };
-  const typed = text.trim();
-  const tooShort = typed.length > 0 && !RULES.crmq.test(typed);
-  return (
-    <div className="pt-loi-crm">
-      <span className="pt-loi-crm-label">Contact from Zoho CRM</span>
-      <div className="pt-crm-search">
-        <input
-          type="search"
-          value={text}
-          placeholder="Start typing a name, company or email"
-          autoComplete="off"
-          onChange={(e) => { setText(e.target.value); setOpen(true); setMsg(''); }}
-          onFocus={() => setOpen(true)}
-          onBlur={() => setTimeout(() => setOpen(false), 150)}
-          onKeyDown={(e) => {
-            if (e.key === 'Escape') setOpen(false);
-            if (e.key === 'Enter' && q && s.status === 'ok' && s.data.length) { e.preventDefault(); pick(s.data[0]); }
-          }}
-        />
-        {open && typed && (
-          <div className="pt-crm-drop">
-            {tooShort && <div className="pt-empty">Keep typing (2+ letters; letters, numbers, spaces, . @ - only).</div>}
-            {!tooShort && (q !== typed || s.status === 'loading') && <div className="pt-empty">Searching Zoho CRM…</div>}
-            {!tooShort && q === typed && s.status === 'error' && <div className="pt-empty">Zoho CRM search failed: {s.message || 'unknown error'}</div>}
-            {!tooShort && q === typed && s.status === 'ok' && (!s.data.length ? <div className="pt-empty">No Zoho CRM contacts match “{q}”.</div> : (
-              s.data.map((c) => (
-                <button key={c.id} type="button" className="pt-crm-opt" onMouseDown={(e) => e.preventDefault()} onClick={() => pick(c)}>
-                  <span className="pt-person-name">{c.name}</span>
-                  <span className="pt-meet-sum">{[c.title, c.company, c.email, [c.street, c.cityStateZip].filter(Boolean).join(', ')].filter(Boolean).join(' · ')}</span>
-                </button>
-              ))
-            ))}
-          </div>
-        )}
-      </div>
-      {msg && <div className="pt-empty">{msg}</div>}
-    </div>
-  );
-}
-
-/** One of the four master-template LOIs: fields, CRM fill, and the letter preview that prints. */
-function LoiForm({ brand, kind, values, onChange, onPrint, onCopy, copied }: { brand: Brand; kind: LoiKind; values: LoiValues; onChange: (v: LoiValues) => void; onPrint: () => void; onCopy: () => void; copied: boolean }) {
+/** One of the four master-template LOIs: fields, the parties list, and the letter preview that prints. */
+function LoiForm({ brand, kind, values, onChange, parties, onPartiesChange, onPrint, onCopy, copied }: { brand: Brand; kind: LoiKind; values: LoiValues; onChange: (v: LoiValues) => void; parties: Party[]; onPartiesChange: (ps: Party[]) => void; onPrint: () => void; onCopy: () => void; copied: boolean }) {
   const spec = LOI_SPECS[kind];
+  const flat = useMemo(() => loiFlat(values, parties), [values, parties]);
   const groups = fieldsBySection(kind);
-  const fillFields = useMemo(() => loiFillFields(allFields(kind), spec.theirRole, spec.ourRole), [kind, spec.theirRole, spec.ourRole]);
+  const fillFields = useMemo(() => loiFillFields([...loiPeopleFields(spec.theirRole, spec.ourRole), ...allFields(kind)], spec.theirRole, spec.ourRole), [kind, spec.theirRole, spec.ourRole]);
   const set = (k: string, v: string) => onChange({ ...values, [k]: v });
-  const useContact = (c: CrmContactRow) => onChange({
-    ...values,
-    contactName: c.name || values.contactName,
-    contactTitle: c.title || values.contactTitle,
-    company: c.company || values.company,
-    email: c.email || values.email,
-    street: c.street || values.street,
-    cityStateZip: c.cityStateZip || values.cityStateZip,
-  });
-  const b = (k: string) => val(values, k) || '__________';
-  const to = [val(values, 'contactName') && `${val(values, 'contactName')}${val(values, 'contactTitle') ? ', ' + val(values, 'contactTitle') : ''}`, b('company'), val(values, 'street'), val(values, 'cityStateZip'), val(values, 'email')].filter(Boolean);
+  const setParty = (id: string) => (p: Party) => onPartiesChange(parties.map((x) => (x.id === id ? p : x)));
+  // Paste-fill still speaks the old flat people keys; translate them onto the parties list.
+  const applyPaste = (v: Record<string, string>) => {
+    const next = { ...values };
+    const nextParties = parties.map((p) => ({ ...p }));
+    const ours = nextParties[0];
+    const theirs = nextParties[1];
+    if (ours) {
+      if (v.ourEntity !== undefined) ours.company = v.ourEntity;
+      if (v.signerName !== undefined) ours.signer = v.signerName;
+      if (v.signerTitle !== undefined) ours.signerTitle = v.signerTitle;
+    }
+    if (theirs) {
+      if (v.contactName !== undefined) theirs.contactName = v.contactName;
+      if (v.contactTitle !== undefined) theirs.signerTitle = v.contactTitle;
+      if (v.company !== undefined) theirs.company = v.company;
+      if (v.street !== undefined) theirs.street = v.street;
+      if (v.cityStateZip !== undefined) theirs.cityStateZip = v.cityStateZip;
+      if (v.email !== undefined) theirs.email = v.email;
+    }
+    const PEOPLE_FILL_KEYS = ['ourEntity', 'signerName', 'signerTitle', 'contactName', 'contactTitle', 'company', 'street', 'cityStateZip', 'email'];
+    for (const [k, val2] of Object.entries(v)) if (!PEOPLE_FILL_KEYS.includes(k)) next[k] = val2;
+    onChange(next);
+    onPartiesChange(nextParties);
+  };
+  const renderField = (f: FieldDef) => f.type === 'select' ? (
+    <label key={f.key} className="pt-form-field">
+      <span>{f.label}</span>
+      <select value={values[f.key] || ''} onChange={(e) => set(f.key, e.target.value)}>
+        {(f.options || []).map((o) => <option key={o} value={o}>{o}</option>)}
+      </select>
+    </label>
+  ) : (
+    <Field
+      key={f.key}
+      label={f.label}
+      crm={f.crm}
+      type={f.type === 'date' ? 'date' : 'text'}
+      value={values[f.key] || ''}
+      placeholder={f.placeholder}
+      long={(f.initial || '').length > 40}
+      wide={(f.placeholder || '').length > 32 || f.key === 'company' || f.key === 'ourEntity' || f.key === 'property'}
+      onChange={(v) => set(f.key, v)}
+    />
+  );
+  const toText = parties.slice(1).map((p) => [
+    p.contactName.trim() && `${p.contactName.trim()}${p.signerTitle.trim() ? ', ' + p.signerTitle.trim() : ''}`,
+    p.company.trim(), p.street.trim(), p.cityStateZip.trim(), p.email.trim(),
+  ].filter(Boolean).join('\n')).join('\n\n');
+  const ours = parties[0];
   return (
     <div className="pt-form-body pt-form-split">
       <div className="pt-form-left">
-      <PasteFill fields={fillFields} onFill={(v) => onChange({ ...values, ...v })} />
-      {FORM_SECTIONS.map((sec, i) => (
-        <FormGroup key={sec.id} n={i + 1} title={sec.title}>
-          {sec.id === 'people' && <CrmFill onUse={useContact} />}
+      <PasteFill fields={fillFields} onFill={applyPaste} />
+      <FormGroup n={1} title="People">
+        <div className="pt-parties">
+          {parties.map((p, i) => (
+            <PartyCard
+              key={p.id}
+              n={i + 1}
+              party={p}
+              onChange={setParty(p.id)}
+              onRemove={() => onPartiesChange(parties.filter((x) => x.id !== p.id))}
+              canRemove={parties.length > 2}
+              showEmail
+            />
+          ))}
+        </div>
+        <button type="button" className="pt-acc-save pt-party-add" onClick={() => onPartiesChange([...parties, emptyParty()])}>+ Add party</button>
+        {groups.people.length > 0 && (
           <div className="pt-form-fields">
-            {groups[sec.id].map((f) => f.type === 'select' ? (
-              <label key={f.key} className="pt-form-field">
-                <span>{f.label}</span>
-                <select value={values[f.key] || ''} onChange={(e) => set(f.key, e.target.value)}>
-                  {(f.options || []).map((o) => <option key={o} value={o}>{o}</option>)}
-                </select>
-              </label>
-            ) : (
-              <Field
-                key={f.key}
-                label={f.label}
-                crm={f.crm}
-                type={f.type === 'date' ? 'date' : 'text'}
-                value={values[f.key] || ''}
-                placeholder={f.placeholder}
-                long={(f.initial || '').length > 40}
-                wide={(f.placeholder || '').length > 32 || f.key === 'company' || f.key === 'ourEntity' || f.key === 'property'}
-                onChange={(v) => set(f.key, v)}
-              />
-            ))}
+            {groups.people.map((f) => renderField(f))}
+          </div>
+        )}
+      </FormGroup>
+      {FORM_SECTIONS.filter((sec) => sec.id !== 'people').map((sec, i) => (
+        <FormGroup key={sec.id} n={i + 2} title={sec.title}>
+          <div className="pt-form-fields">
+            {groups[sec.id].map((f) => renderField(f))}
           </div>
         </FormGroup>
       ))}
@@ -568,29 +597,31 @@ function LoiForm({ brand, kind, values, onChange, onPrint, onCopy, copied }: { b
       <div className="pt-doc pt-loi" id="form-doc">
         <Letterhead brand={brand} />
         <p>{fmtLoiDate(val(values, 'date'))}</p>
-        <p><strong>VIA EMAIL</strong>{'\n'}{to.join('\n')}</p>
-        <p><strong>Re: {spec.re(values)}</strong></p>
-        <p>Dear {val(values, 'contactName') || '__________'}:</p>
-        <p>{spec.intro(values)}</p>
+        <p><strong>VIA EMAIL</strong>{'\n'}{toText || '__________'}</p>
+        <p><strong>Re: {spec.re(flat)}</strong></p>
+        <p>Dear {joinNames(parties.slice(1).map((p) => p.contactName.trim()).filter(Boolean)) || '__________'}:</p>
+        <p>{spec.intro(flat)}</p>
         <h3 className="pt-loi-h">Proposed Terms</h3>
         <table className="pt-loi-terms">
           <tbody>
-            {spec.terms(values).map(([k, t], i) => (
+            {spec.terms(flat).map(([k, t], i) => (
               <tr key={k}><th>{i + 1}. {k}</th><td>{t}</td></tr>
             ))}
           </tbody>
         </table>
-        <p><strong>Non-Binding.</strong> {spec.nonBinding(values)}</p>
+        <p><strong>Non-Binding.</strong> {spec.nonBinding(flat)}</p>
         <p><strong>Expiration.</strong> This letter expires at 5:00 p.m. Eastern Time on {fmtLoiDate(val(values, 'expires'))} unless {spec.theirRole} signs and returns a copy before then.</p>
         <p>We look forward to working with you.</p>
         <p>Sincerely,</p>
         <div className="pt-loi-sigs">
           <div>
-            <strong>{spec.ourRole.toUpperCase()}</strong>{'\n'}{b('ourEntity')}{'\n\n\n'}By: ______________________________{'\n'}Name: {b('signerName')}{'\n'}Title: {b('signerTitle')}{'\n'}Date: ____________________
+            <strong>{spec.ourRole.toUpperCase()}</strong>{'\n'}{blank(ours?.company || '')}{'\n\n\n'}By: ______________________________{'\n'}Name: {blank(ours?.signer || '')}{'\n'}Title: {blank(ours?.signerTitle || '')}{'\n'}Date: ____________________
           </div>
-          <div>
-            <strong>AGREED AND ACCEPTED: {spec.theirRole.toUpperCase()}</strong>{'\n'}{b('company')}{'\n\n\n'}By: ______________________________{'\n'}Name: {b('contactName')}{'\n'}Title: {b('contactTitle')}{'\n'}Date: ____________________
-          </div>
+          {parties.slice(1).map((p) => (
+            <div key={p.id}>
+              <strong>AGREED AND ACCEPTED: {spec.theirRole.toUpperCase()}</strong>{'\n'}{blank(p.company)}{'\n\n\n'}By: ______________________________{'\n'}Name: {blank(p.contactName)}{'\n'}Title: {blank(p.signerTitle)}{'\n'}Date: ____________________
+            </div>
+          ))}
         </div>
         <div className="pt-loi-foot">Confidential. For the intended recipient only.</div>
       </div>

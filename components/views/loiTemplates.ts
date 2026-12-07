@@ -52,21 +52,27 @@ export function fmtDate(iso: string): string {
 const today = () => new Date().toISOString().slice(0, 10);
 const inDays = (n: number) => new Date(Date.now() + n * 86400000).toISOString().slice(0, 10);
 
-/** Fields every LOI shares: dates, the addressee (from CRM), Hanini's entity and signer, the property. */
-const common = (theirRole: string, ourRole: string): FieldDef[] => [
+/** Fields every LOI shares: dates and the property. The people come from the parties list (FormsView), not flat fields. */
+const common = (): FieldDef[] => [
   { key: 'date', label: 'Letter date', type: 'date', initial: today() },
   { key: 'expires', label: 'Offer expires', type: 'date', initial: inDays(14) },
-  { key: 'contactName', label: `${theirRole} contact name`, placeholder: 'Pick from CRM or type', crm: true },
-  { key: 'contactTitle', label: `${theirRole} contact title`, placeholder: 'e.g. Managing Member', crm: true },
-  { key: 'company', label: `${theirRole} legal name`, placeholder: 'e.g. ABC Holdings LLC', crm: true },
-  { key: 'street', label: `${theirRole} street address`, crm: true },
-  { key: 'cityStateZip', label: `${theirRole} city, state ZIP`, placeholder: 'e.g. Newark, NJ 07102', crm: true },
-  { key: 'email', label: `${theirRole} email`, crm: true },
-  { key: 'ourEntity', label: 'Hanini entity', placeholder: 'e.g. 744 Broad Urban Renewal LLC' },
-  { key: 'signerName', label: 'Hanini signer', initial: 'Samer Hanini' },
-  { key: 'signerTitle', label: 'Hanini signer title', initial: 'Managing Member' },
   { key: 'property', label: 'Property address', placeholder: 'e.g. 744 Broad Street, Newark, New Jersey' },
 ];
+
+/** The people fields the LOIs used to render flat, now filled from the parties list. Kept for paste-fill: pasted names and companies land on the parties. */
+export function loiPeopleFields(theirRole: string, ourRole: string): FieldDef[] {
+  return [
+    { key: 'contactName', label: `${theirRole} contact name`, placeholder: 'Pick from CRM or type', crm: true },
+    { key: 'contactTitle', label: `${theirRole} contact title`, placeholder: 'e.g. Managing Member', crm: true },
+    { key: 'company', label: `${theirRole} legal name`, placeholder: 'e.g. ABC Holdings LLC', crm: true },
+    { key: 'street', label: `${theirRole} street address`, crm: true },
+    { key: 'cityStateZip', label: `${theirRole} city, state ZIP`, placeholder: 'e.g. Newark, NJ 07102', crm: true },
+    { key: 'email', label: `${theirRole} email`, crm: true },
+    { key: 'ourEntity', label: 'Hanini entity', placeholder: 'e.g. 744 Broad Urban Renewal LLC' },
+    { key: 'signerName', label: 'Hanini signer', initial: 'Samer Hanini' },
+    { key: 'signerTitle', label: 'Hanini signer title', initial: 'Managing Member' },
+  ];
+}
 
 const NB = (doc: string) =>
   `This letter is a statement of intent only. Except for the Exclusivity, Brokers and Confidentiality paragraphs, which bind the parties once this letter is signed, neither party is bound unless and until both have signed and delivered ${doc}. Either party may end negotiations before then without liability.`;
@@ -254,7 +260,7 @@ export const FORM_SECTIONS: { id: FormSection; title: string }[] = [
   { id: 'financials', title: 'Financials' },
   { id: 'terms', title: 'Terms' },
 ];
-const PEOPLE_KEYS = new Set(['contactName', 'contactTitle', 'company', 'street', 'cityStateZip', 'email', 'ourEntity', 'signerName', 'signerTitle', 'guarantor']);
+const PEOPLE_KEYS = new Set(['guarantor']);
 const FINANCIAL_KEYS = new Set([
   'price', 'deposit1', 'deposit2', 'escrowAgent', 'financing',
   'capital', 'ourPct', 'theirPct', 'constructionCost', 'distributions', 'fees', 'feeSplit',
@@ -274,7 +280,7 @@ export function fieldsBySection(kind: LoiKind): Record<FormSection, FieldDef[]> 
 
 export function allFields(kind: LoiKind): FieldDef[] {
   const s = LOI_SPECS[kind];
-  return [...common(s.theirRole, s.ourRole), ...s.fields];
+  return [...common(), ...s.fields];
 }
 
 export function initialValues(kind: LoiKind): LoiValues {
@@ -283,24 +289,40 @@ export function initialValues(kind: LoiKind): LoiValues {
   return v;
 }
 
-/** The whole letter as plain text, for "Copy text". */
-export function loiPlainText(kind: LoiKind, v: LoiValues, brandName = 'Hanini Group'): string {
+/** One party to an LOI, as the parties list in FormsView stores it. */
+export type LoiParty = { contactName: string; company: string; street: string; cityStateZip: string; email: string; signer: string; signerTitle: string };
+
+function joinNames(names: string[]): string {
+  if (names.length === 0) return '';
+  if (names.length === 1) return names[0];
+  if (names.length === 2) return `${names[0]} and ${names[1]}`;
+  return `${names.slice(0, -1).join(', ')} and ${names[names.length - 1]}`;
+}
+
+/** The whole letter as plain text, for "Copy text". The people come from the parties list: parties[0] is Hanini, the rest are the other side. */
+export function loiPlainText(kind: LoiKind, v: LoiValues, parties: LoiParty[], brandName = 'Hanini Group'): string {
   const s = LOI_SPECS[kind];
-  const to = [val(v, 'contactName') && `${val(v, 'contactName')}${val(v, 'contactTitle') ? ', ' + val(v, 'contactTitle') : ''}`, b(v, 'company'), val(v, 'street'), val(v, 'cityStateZip'), val(v, 'email')].filter(Boolean).join('\n');
+  const pb = (x: string) => (x || '').trim() || B;
+  const to = parties.slice(1).map((p) => [
+    p.contactName.trim() && `${p.contactName.trim()}${p.signerTitle.trim() ? ', ' + p.signerTitle.trim() : ''}`,
+    p.company.trim(), p.street.trim(), p.cityStateZip.trim(), p.email.trim(),
+  ].filter(Boolean).join('\n')).join('\n\n');
+  const dear = joinNames(parties.slice(1).map((p) => p.contactName.trim()).filter(Boolean)) || B;
+  const ours = parties[0];
   const terms = s.terms(v).map(([k, t], i) => `${i + 1}. ${k}. ${t}`).join('\n\n');
   return [
     `${brandName.toUpperCase()}\n87 Halsey Street, Newark, New Jersey 07102`,
     fmtDate(val(v, 'date')),
-    'VIA EMAIL\n' + to,
+    'VIA EMAIL\n' + (to || B),
     'Re: ' + s.re(v),
-    `Dear ${val(v, 'contactName') || B}:`,
+    `Dear ${dear}:`,
     s.intro(v),
     'PROPOSED TERMS',
     terms,
     'Non-Binding. ' + s.nonBinding(v),
     `Expiration. This letter expires at 5:00 p.m. Eastern Time on ${fmtDate(val(v, 'expires'))} unless ${s.theirRole} signs and returns a copy before then.`,
     'We look forward to working with you.\n\nSincerely,',
-    `${s.ourRole.toUpperCase()}\n${b(v, 'ourEntity')}\nBy: ____________________\nName: ${b(v, 'signerName')}\nTitle: ${b(v, 'signerTitle')}\nDate: ____________`,
-    `AGREED AND ACCEPTED: ${s.theirRole.toUpperCase()}\n${b(v, 'company')}\nBy: ____________________\nName: ${val(v, 'contactName') || B}\nTitle: ${val(v, 'contactTitle') || B}\nDate: ____________`,
+    `${s.ourRole.toUpperCase()}\n${pb(ours?.company || '')}\nBy: ____________________\nName: ${pb(ours?.signer || '')}\nTitle: ${pb(ours?.signerTitle || '')}\nDate: ____________`,
+    ...parties.slice(1).map((p) => `AGREED AND ACCEPTED: ${s.theirRole.toUpperCase()}\n${pb(p.company)}\nBy: ____________________\nName: ${pb(p.contactName)}\nTitle: ${pb(p.signerTitle)}\nDate: ____________`),
   ].join('\n\n');
 }
