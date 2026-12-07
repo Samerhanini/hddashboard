@@ -50,9 +50,10 @@ export async function loadFeatureSettings(): Promise<Map<Feature, Setting>> {
   return out;
 }
 
-/** Save (upsert by feature) one feature's setting; creates the tab on first use. */
-export async function saveFeatureSetting(feature: Feature, access: FeatureAccess, people: string): Promise<void> {
+/** Save (upsert by feature) several features' settings in one write; creates the tab on first use. */
+export async function saveFeatureSettings(items: { feature: Feature; access: FeatureAccess; people: string }[]): Promise<void> {
   if (!sheetsReady()) throw new Error('GOOGLE_SERVICE_ACCOUNT_JSON is not set.');
+  if (!items.length) return;
   let values: unknown[][];
   try {
     values = await matrixValuesGet(RANGE);
@@ -61,20 +62,24 @@ export async function saveFeatureSetting(feature: Feature, access: FeatureAccess
     await matrixAddTab(TAB);
     values = [];
   }
-  if (!values.length || String(values[0]?.[0] ?? '').trim().toLowerCase() !== 'feature') {
-    await matrixValuesUpdate(`${TAB}!A1:C1`, [HEADER]);
-  }
-  const label = FEATURES.find((f) => f.value === feature)?.label || feature;
-  const write = [label, access === 'selected' ? 'Selected people' : access === 'admins' ? 'Admins only' : 'Everyone', people];
-  for (const [n, row] of values.slice(1).entries()) {
+  // Rebuild the whole table: every feature in FEATURES order, the saved items
+  // replacing their rows, other features keeping what the sheet had.
+  const current = new Map<Feature, unknown[]>();
+  for (const row of values.slice(1)) {
     const r = Array.isArray(row) ? row : [];
-    if (normalizeFeature(String(r[0] ?? '')) !== feature) continue;
-    const sheetRow = n + 2;
-    await matrixValuesUpdate(`${TAB}!A${sheetRow}:C${sheetRow}`, [write]);
-    cache = null;
-    return;
+    const f = normalizeFeature(String(r[0] ?? ''));
+    if (f && !current.has(f)) current.set(f, [r[0] ?? '', r[1] ?? '', r[2] ?? '']);
   }
-  await matrixValuesAppend(`${TAB}!A1:C1`, [write]);
+  const accessLabel = (a: FeatureAccess) => (a === 'selected' ? 'Selected people' : a === 'admins' ? 'Admins only' : 'Everyone');
+  for (const it of items) {
+    const label = FEATURES.find((f) => f.value === it.feature)?.label || it.feature;
+    current.set(it.feature, [label, accessLabel(it.access), it.people]);
+  }
+  const body = FEATURES.filter((f) => current.has(f.value)).map((f) => current.get(f.value) as unknown[]);
+  const table = [HEADER, ...body];
+  // Blank any leftover rows below (unknown or duplicate features) so the range stays tidy.
+  while (table.length < values.length) table.push(['', '', '']);
+  await matrixValuesUpdate(`${TAB}!A1:C${table.length}`, table);
   cache = null;
 }
 

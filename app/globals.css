@@ -438,6 +438,7 @@ button.pt-welcome-link:hover .pt-welcome-name{text-decoration:underline}
 .pt-acc-save:disabled{opacity:.6;cursor:default}
 .pt-feat-title{margin-top:40px}
 .pt-feat-note{font-size:var(--cds-font-size-caption);color:var(--color-fg-muted)}
+.pt-feat-actions{display:flex;justify-content:flex-end;margin-top:12px}
 .pt-form-cards{display:flex;gap:var(--cds-gap-sm);flex-wrap:wrap}
 .pt-form-card{width:220px;height:100px;text-align:left;font:inherit;color:var(--color-fg);background:var(--color-panel);border:1px solid var(--color-border-line);border-radius:var(--cds-radius);padding:14px 16px;cursor:pointer}
 .pt-form-card:hover{border-color:var(--color-fg-muted)}
