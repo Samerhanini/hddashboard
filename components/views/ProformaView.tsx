@@ -311,9 +311,11 @@ function Compare({ views, meta, scenarios }: { views: View[]; meta: ProformaMeta
     const nums = cards.map((c) => value(c, l)).filter((v) => v && !/^[-–—]$/.test(v.trim())).map(num);
     if (nums.length > 1 && new Set(nums).size > 1) best[l] = Math.max(...nums);
   }
+  const togglePick = (l: string) => setPicked((p) => (p.includes(l) ? p.filter((v) => v !== l) : [...p, l]));
+  const [picked, setPicked] = useState<string[]>(['IRR']);
   return (
-    <Box id="compare" title="Compare" note="the best number in each row is green">
-      <CompareChart rows={cards.map((c) => ({ key: c.key, name: c.name, live: c.live, values: Object.fromEntries(HEADLINE.map((l) => [l, value(c, l)])) }))} />
+    <Box id="compare" title="Compare" note="click a row to chart it · the best number in each row is green">
+      <CompareChart picked={picked} rows={cards.map((c) => ({ key: c.key, name: c.name, live: c.live, values: Object.fromEntries(HEADLINE.map((l) => [l, value(c, l)])) }))} />
       <div className="pt-pf-cmp-cards">
         {cards.map((c) => (
           <div key={c.key} className="pt-pf-cmp-card">
@@ -329,8 +331,12 @@ function Compare({ views, meta, scenarios }: { views: View[]; meta: ProformaMeta
               {HEADLINE.map((l) => {
                 const v = value(c, l);
                 const isBest = l in best && !!v && num(v) === best[l];
+                const on = picked.includes(l);
                 return (
-                  <div key={l} className={isBest ? 'pt-pf-cmp-best' : undefined} title={l}>
+                  <div key={l} role="button" tabIndex={0} aria-pressed={on} title={`${l}: click to ${on ? 'take it off' : 'show it on'} the chart`}
+                    className={`pt-pf-cmp-row${isBest ? ' pt-pf-cmp-best' : ''}${on ? ' pt-pf-cmp-row-on' : ''}`}
+                    style={on ? ({ '--pf-row': lineColor(l) } as React.CSSProperties) : undefined}
+                    onClick={() => togglePick(l)} onKeyDown={(e) => { if (e.key === 'Enter' || e.key === ' ') { e.preventDefault(); togglePick(l); } }}>
                     <dt>{plain(l)}</dt>
                     <dd>{v ? shortMoney(v) : '–'}</dd>
                   </div>
@@ -385,6 +391,7 @@ function ProjectFacts({ facts }: { facts: ProformaFact[] }) {
 /** Unit of each headline number, so lines that share a unit can share a real-value axis. */
 const UNIT: Record<string, '%' | 'x' | '$'> = { IRR: '%', 'Cash on Cash': '%', MOIC: 'x', Profit: '$', 'Exit Value': '$', 'Stabilized Year NOI': '$' };
 const LINE_COLORS = ['#2f6fbd', '#3d9970', '#d9822b', '#800020', '#7b61c4', '#4a9bb5'];
+const lineColor = (l: string) => LINE_COLORS[HEADLINE.indexOf(l) % LINE_COLORS.length];
 const isBlank = (v: string | undefined) => !v || /^[-–—]$/.test(v.trim());
 const tickText = (n: number, unit: string) =>
   unit === '%' ? `${+n.toFixed(1)}%` : unit === 'x' ? `${+n.toFixed(2)}x` : unit === '$' ? shortMoney(`$${Math.round(n)}`) : `${Math.round(n)}`;
@@ -392,10 +399,9 @@ const tickText = (n: number, unit: string) =>
 /** One line chart across the scenarios (Aldeeri, Dec 7): x = the scenarios, spread over the whole
     Compare box; the chips pick which numbers to draw. The y-axis follows the picked numbers: their
     real values when they share a unit, else each line as % of its best scenario. */
-function CompareChart({ rows }: { rows: { key: string; name: string; live: boolean; values: Record<string, string> }[] }) {
+function CompareChart({ rows, picked }: { rows: { key: string; name: string; live: boolean; values: Record<string, string> }[]; picked: string[] }) {
   const wrap = useRef<HTMLDivElement>(null);
   const [width, setWidth] = useState(800);
-  const [picked, setPicked] = useState<string[]>(['IRR']);
   useEffect(() => {
     const el = wrap.current;
     if (!el) return;
@@ -407,8 +413,7 @@ function CompareChart({ rows }: { rows: { key: string; name: string; live: boole
   }, []);
   const metrics = HEADLINE.filter((l) => rows.some((r) => !isBlank(r.values[l])));
   const lines = picked.filter((l) => metrics.includes(l));
-  const toggle = (l: string) => setPicked((p) => (p.includes(l) ? p.filter((v) => v !== l) : [...p, l]));
-  const colorOf = (l: string) => LINE_COLORS[HEADLINE.indexOf(l) % LINE_COLORS.length];
+  const colorOf = lineColor;
   const units = new Set(lines.map((l) => UNIT[l] ?? ''));
   const indexed = units.size > 1;
   const unit = indexed ? '' : [...units][0] ?? '';
@@ -422,26 +427,17 @@ function CompareChart({ rows }: { rows: { key: string; name: string; live: boole
   let hi = all.length ? Math.max(...all) : 1;
   const pad = (hi - lo) * 0.15 || Math.abs(hi) * 0.1 || 1;
   lo -= pad; hi += pad;
-  const H = 240, L = 64, R = 32, T = 22, B = 34;
+  const H = 150, L = 56, R = 24, T = 18, B = 22;
   const IN = 36; // keep the end points clear of the axis labels
   const x = (i: number) => (rows.length === 1 ? (L + width - R) / 2 : L + IN + (i * (width - L - R - 2 * IN)) / (rows.length - 1));
   const y = (v: number) => T + ((hi - v) * (H - T - B)) / (hi - lo);
-  const ticks = Array.from({ length: 5 }, (_, i) => lo + ((hi - lo) * i) / 4);
+  const ticks = Array.from({ length: 3 }, (_, i) => lo + ((hi - lo) * i) / 2);
   return (
     <div className="pt-pf-chart" ref={wrap}>
-      <div className="pt-pf-chart-chips" role="group" aria-label="Numbers on the chart">
-        {metrics.map((l) => {
-          const on = lines.includes(l);
-          const color = colorOf(l);
-          return (
-            <button key={l} type="button" className={`pt-pf-chip${on ? ' pt-pf-chip-on' : ''}`} aria-pressed={on} title={l}
-              style={on ? { borderColor: color, background: `color-mix(in srgb, ${color} 14%, transparent)` } : undefined} onClick={() => toggle(l)}>
-              <i style={{ background: color }} aria-hidden="true" />{plain(l)}
-            </button>
-          );
-        })}
-        {indexed && <span className="pt-pf-muted pt-pf-chart-note">Mixed units, so each line shows % of its best scenario</span>}
-        {!lines.length && <span className="pt-pf-muted pt-pf-chart-note">Pick a number to draw it</span>}
+      <div className="pt-pf-chart-legend">
+        {lines.map((l) => <span key={l}><i style={{ background: colorOf(l) }} aria-hidden="true" />{plain(l)}</span>)}
+        {indexed && <span className="pt-pf-muted">mixed units, so each line is % of its best scenario</span>}
+        {!lines.length && <span className="pt-pf-muted">Click a row in the cards below to chart it</span>}
       </div>
       <svg width={width} height={H} role="img" aria-label={`Line chart of ${lines.map(plain).join(', ') || 'nothing'} by scenario`}>
         {lines.length > 0 && ticks.map((t) => (
@@ -451,7 +447,7 @@ function CompareChart({ rows }: { rows: { key: string; name: string; live: boole
           </g>
         ))}
         {rows.map((r, i) => (
-          <text key={r.key} x={x(i)} y={H - 10} textAnchor="middle" className={`pt-pf-chart-x${r.live ? ' pt-pf-chart-x-live' : ''}`}>{r.name}</text>
+          <text key={r.key} x={x(i)} y={H - 6} textAnchor="middle" className={`pt-pf-chart-x${r.live ? ' pt-pf-chart-x-live' : ''}`}>{r.name}</text>
         ))}
         {series.map((s) => {
           const pts = s.y.map((v, i) => [x(i), v] as const).filter(([, v]) => !isNaN(v));
@@ -460,10 +456,10 @@ function CompareChart({ rows }: { rows: { key: string; name: string; live: boole
               <polyline fill="none" stroke={s.color} strokeWidth={2.5} strokeLinejoin="round" points={pts.map(([px, v]) => `${px},${y(v)}`).join(' ')} />
               {s.y.map((v, i) => (isNaN(v) ? null : (
                 <g key={i}>
-                  <circle cx={x(i)} cy={y(v)} r={5} fill="var(--color-panel)" stroke={s.color} strokeWidth={2.5}>
+                  <circle cx={x(i)} cy={y(v)} r={4} fill="var(--color-panel)" stroke={s.color} strokeWidth={2.5}>
                     <title>{`${rows[i].name} · ${s.label}: ${rows[i].values[s.label]}`}</title>
                   </circle>
-                  {series.length <= 2 && <text x={x(i)} y={y(v) - 10} textAnchor="middle" className="pt-pf-chart-val" fill={s.color}>{shortMoney(rows[i].values[s.label])}</text>}
+                  {series.length <= 2 && <text x={x(i)} y={y(v) - 8} textAnchor="middle" className="pt-pf-chart-val" fill={s.color}>{shortMoney(rows[i].values[s.label])}</text>}
                 </g>
               )))}
             </g>
