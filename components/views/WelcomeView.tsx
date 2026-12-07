@@ -1,9 +1,13 @@
 'use client';
 
 import { useMemo } from 'react';
-import { useMySanadTasks, useMyTasks } from '@/lib/hooks';
+import { useMySanadTasks, useMyTasks, useProjects } from '@/lib/hooks';
+import { SANAD_DOT, ZOHO_DOT, sanadInProject } from '@/lib/rules';
 import { useDashboard } from '../DashboardContext';
-import type { MyTaskRow, SanadTaskRow } from '@/lib/types';
+
+/** One task line on a Home card: a Zoho task, or a Sanad (Chat / meeting) action item. */
+interface Item { id: string; sanad: boolean; task: string; status: string; due: string | null; source: string }
+interface Group { key: string; project_id: string | null; project_name: string; items: Item[] }
 
 // Welcome screen (the home button): "Welcome" and the signed-in user's open
 // Zoho tasks across all their projects, one card per project. (The greeting
@@ -34,13 +38,6 @@ function fmtDue(iso: string | null, today: string): string {
   }).format(d);
 }
 
-function dotColor(status: string): string {
-  if (status === 'Open') return '#1e9e50';
-  if (status === 'In Progress') return '#eab308';
-  if (status === 'In Review') return '#d93025';
-  return '#9aa0a6';
-}
-
 export default function WelcomeView({
   userName,
   onOpenProject,
@@ -56,43 +53,65 @@ export default function WelcomeView({
 
   const today = nyDate(new Date());
 
+  const projects = useProjects(!levelPreview && sanad.status === 'ok' && sanad.data.length > 0);
+
+  // One card per project, holding both the Zoho tasks and the Sanad tasks
+  // (Chat and meeting action items, read-only), Sanad first. A Sanad task joins
+  // the Zoho project with the same building and department (sanadInProject),
+  // preferring a project already on screen, then a "-Main" one. A Sanad task
+  // with no matching project gets a card of its own (its Sanad project name).
   const groups = useMemo(() => {
-    const out: { project_id: string; project_name: string; tasks: MyTaskRow[] }[] = [];
+    const out: Group[] = [];
     for (const t of tasks.data) {
-      let g = out.find((x) => x.project_id === t.project_id);
+      let g = out.find((x) => x.key === t.project_id);
       if (!g) {
-        g = { project_id: t.project_id, project_name: t.project_name, tasks: [] };
+        g = { key: t.project_id, project_id: t.project_id, project_name: t.project_name, items: [] };
         out.push(g);
       }
-      g.tasks.push(t);
+      g.items.push({ id: 'z' + t.id, sanad: false, task: t.task, status: t.status, due: t.due, source: '' });
     }
-    return out;
-  }, [tasks.data]);
-
-  // Sanad (Google Chat task bot) tasks, read-only: one card per Sanad project
-  // (or per hub, for tasks with no project).
-  const sanadGroups = useMemo(() => {
-    const out: { key: string; title: string; tasks: SanadTaskRow[] }[] = [];
+    const all = projects.status === 'ok' ? projects.data : [];
+    const sanadItems: Item[] = [];
+    const sanadGroups: Group[] = [];
     for (const t of sanad.data) {
-      const key = t.project ? `${t.hub}|${t.project}` : t.hub;
-      let g = out.find((x) => x.key === key);
-      if (!g) {
-        g = { key, title: t.project ? t.project : `${t.hub} (no project)`, tasks: [] };
-        out.push(g);
+      const item: Item = { id: 's' + t.id, sanad: true, task: t.task, status: t.status, due: t.due ? t.due + 'T12:00:00' : null, source: t.source };
+      sanadItems.push(item);
+      const cands = t.bldg ? all.filter((p) => sanadInProject(t, p)) : [];
+      const pick =
+        cands.find((p) => out.some((g) => g.project_id === p.id)) ||
+        cands.find((p) => /-main$/i.test(p.name)) ||
+        cands.sort((a, b) => a.name.localeCompare(b.name))[0];
+      if (pick) {
+        let g = out.find((x) => x.project_id === pick.id) || sanadGroups.find((x) => x.project_id === pick.id);
+        if (!g) {
+          g = { key: pick.id, project_id: pick.id, project_name: pick.name, items: [] };
+          sanadGroups.push(g);
+        }
+        g.items.push(item);
+      } else {
+        const key = 'sanad:' + t.hub + '|' + t.project;
+        let g = sanadGroups.find((x) => x.key === key);
+        if (!g) {
+          g = { key, project_id: null, project_name: t.project || `${t.hub} (no project)`, items: [] };
+          sanadGroups.push(g);
+        }
+        g.items.push(item);
       }
-      g.tasks.push(t);
     }
-    return out;
-  }, [sanad.data]);
+    const all2 = [...out, ...sanadGroups];
+    for (const g of all2) g.items.sort((a, b) => Number(b.sanad) - Number(a.sanad));
+    return { groups: all2, count: tasks.data.length + sanadItems.length, items: [...tasks.data.map((t) => ({ status: t.status, due: t.due })), ...sanadItems] };
+  }, [tasks.data, sanad.data, projects.status, projects.data]);
 
-  const inProgress = tasks.data.filter((t) => t.status === 'In Progress').length;
-  const dueToday = tasks.data.filter((t) => t.due && nyDate(t.due) === today).length;
+  const inProgress = groups.items.filter((t) => t.status.toLowerCase() === 'in progress').length;
+  const dueToday = groups.items.filter((t) => t.due && nyDate(t.due) === today).length;
+  const anyTasks = groups.count > 0;
 
   return (
     <div className="pt-welcome">
       <div className="pt-welcome-stats">
         <div className="pt-card">
-          <div className="pt-tile-value">{tasks.status === 'ok' ? tasks.data.length : '—'}</div>
+          <div className="pt-tile-value">{tasks.status === 'ok' ? groups.count : '—'}</div>
           <div className="pt-tile-label">open tasks assigned to you</div>
         </div>
         <div className="pt-card">
@@ -109,84 +128,71 @@ export default function WelcomeView({
         {levelPreview && <p className="pt-empty">A level preview has no task list. Preview a person to see their tasks.</p>}
         {tasks.status === 'loading' && <p className="pt-empty">Loading your tasks…</p>}
         {tasks.status === 'error' && <p className="pt-empty">Couldn&rsquo;t load your tasks.</p>}
-        {tasks.status === 'ok' && tasks.data.length === 0 && (
+        {sanad.status === 'error' && <p className="pt-empty">Couldn&rsquo;t load your Chat action items.</p>}
+        {tasks.status === 'ok' && !anyTasks && (
           <p className="pt-empty">
             {tasks.source === 'sample'
               ? 'Zoho isn’t connected, so there are no live tasks to show.'
               : 'No open tasks assigned to you.'}
           </p>
         )}
+        {anyTasks && (
+          <p className="pt-dot-key">
+            <span className="pt-task-dot" style={{ background: SANAD_DOT }} />Chat &amp; meeting action items <span className="pt-task-dot" style={{ background: ZOHO_DOT }} />Zoho tasks
+          </p>
+        )}
         <div className="pt-task-cards">
-          {groups.map((g) => (
-            <article key={g.project_id} className="pt-task-card">
+          {groups.groups.map((g) => (
+            <article key={g.key} className="pt-task-card">
               <div className="pt-task-card-head">
-                <button
-                  type="button"
-                  className="pt-task-card-title"
-                  onClick={() => onOpenProject(g.project_id)}
-                  title={`Open ${g.project_name}`}
-                >
-                  {g.project_name}
-                </button>
-                <span className="pt-task-card-count" title={`${g.tasks.length} open tasks`}>
-                  {g.tasks.length}
+                {g.project_id ? (
+                  <button
+                    type="button"
+                    className="pt-task-card-title"
+                    onClick={() => onOpenProject(g.project_id as string)}
+                    title={`Open ${g.project_name}`}
+                  >
+                    {g.project_name}
+                  </button>
+                ) : (
+                  <span className="pt-task-card-title" style={{ cursor: 'default' }}>{g.project_name}</span>
+                )}
+                <span className="pt-task-card-count" title={`${g.items.length} open tasks`}>
+                  {g.items.length}
                 </span>
               </div>
               <div className="pt-task-card-list">
-                {g.tasks.map((t) => (
-                  <button
-                    key={t.id}
-                    type="button"
-                    className="pt-welcome-row pt-welcome-link"
-                    onClick={() => onOpenProject(t.project_id)}
-                    title={`Open ${g.project_name}`}
-                  >
-                    <span className="pt-task-dot" style={{ background: dotColor(t.status) }} title={t.status} />
-                    <span className="pt-welcome-name">{t.task}</span>
-                    <span
-                      className={
-                        'pt-welcome-due' + (t.due && nyDate(t.due) === today ? ' pt-welcome-due-today' : '')
-                      }
+                {g.items.map((t) => {
+                  const body = (
+                    <>
+                      <span className="pt-task-dot" style={{ background: t.sanad ? SANAD_DOT : ZOHO_DOT }} title={t.status} />
+                      <span className="pt-welcome-name">{t.task}</span>
+                      <span className={'pt-welcome-due' + (t.due && nyDate(t.due) === today ? ' pt-welcome-due-today' : '')}>
+                        {t.status.toLowerCase() === 'in progress' && !t.due ? 'In progress' : t.sanad && !t.due ? 'No due date' : fmtDue(t.due, today)}
+                      </span>
+                    </>
+                  );
+                  return g.project_id ? (
+                    <button
+                      key={t.id}
+                      type="button"
+                      className="pt-welcome-row pt-welcome-link"
+                      onClick={() => onOpenProject(g.project_id as string)}
+                      title={t.sanad ? `${t.source} · mark done in Chat with /mytasks` : `Open ${g.project_name}`}
                     >
-                      {t.status === 'In Progress' && !t.due ? 'In progress' : fmtDue(t.due, today)}
-                    </span>
-                  </button>
-                ))}
+                      {body}
+                    </button>
+                  ) : (
+                    <div key={t.id} className="pt-welcome-row" title={`${t.source} · mark done in Chat with /mytasks`}>
+                      {body}
+                    </div>
+                  );
+                })}
               </div>
             </article>
           ))}
         </div>
       </section>
-      {sanad.status !== 'idle' && (
-        <section>
-          <h2 className="pt-h2">Your tasks in Sanad</h2>
-          <p className="pt-sub">From Google Chat (/add and approved meeting notes). Read-only here: mark them done in Chat with /mytasks.</p>
-          {sanad.status === 'loading' && <p className="pt-empty">Loading your Sanad tasks…</p>}
-          {sanad.status === 'error' && <p className="pt-empty">Couldn&rsquo;t read Sanad&rsquo;s sheet.</p>}
-          {sanad.status === 'ok' && sanad.data.length === 0 && <p className="pt-empty">No open Sanad tasks assigned to you.</p>}
-          <div className="pt-task-cards">
-            {sanadGroups.map((g) => (
-              <article key={g.key} className="pt-task-card">
-                <div className="pt-task-card-head">
-                  <span className="pt-task-card-title" style={{ cursor: 'default' }} title={g.tasks[0]?.hub}>{g.title}</span>
-                  <span className="pt-task-card-count" title={`${g.tasks.length} open tasks`}>{g.tasks.length}</span>
-                </div>
-                <div className="pt-task-card-list">
-                  {g.tasks.map((t) => (
-                    <div key={t.id} className="pt-welcome-row" title={t.source}>
-                      <span className="pt-task-dot" style={{ background: t.status.toLowerCase() === 'in progress' ? '#eab308' : '#1e9e50' }} title={t.status} />
-                      <span className="pt-welcome-name">{t.task}</span>
-                      <span className={'pt-welcome-due' + (t.due && t.due === today ? ' pt-welcome-due-today' : '')}>
-                        {t.due ? fmtDue(t.due + 'T12:00:00', today) : 'No due date'}
-                      </span>
-                    </div>
-                  ))}
-                </div>
-              </article>
-            ))}
-          </div>
-        </section>
-      )}
     </div>
   );
 }
