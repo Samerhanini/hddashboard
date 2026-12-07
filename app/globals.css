@@ -388,8 +388,10 @@ body{margin:0;background:var(--color-bg);padding:24px}
 /* ---- hamburger button (Dec 2, 2026): toggles the left menu; lives in the main area so it stays reachable when the menu is hidden ---- */
 .pt-topbar{display:flex;align-items:stretch;gap:var(--cds-gap-sm)}
 .pt-hub-logo{flex:none;width:100px;height:100px;margin-left:auto}
-/* The 100px home logo makes the topbar taller; keep the 48px controls centred against it. */
-.pt-topbar:has(.pt-hub-logo){align-items:center}
+/* The 100px home logo makes the topbar taller; the 48px controls top-align with the Tier 1 first row instead of centring against the logo. */
+.pt-topbar:has(.pt-hub-logo){align-items:flex-start}
+/* Multilingual welcome in the home topbar (Dec 6, 2026): a 48px box like the buttons, centred between Sign out and the hub logo. */
+.pt-topbar-langs{flex:none;display:flex;align-items:center;justify-content:center;height:48px;margin-left:auto;margin-right:auto;padding:0 18px;color:var(--color-fg-muted);background:var(--color-panel);border:1px solid var(--color-border-line);border-radius:var(--cds-radius);font-size:var(--cds-font-size-body);white-space:nowrap}
 .pt-topbar .pt-views{flex:1;min-width:0}
 .pt-nav-toggle{flex:none;width:48px;height:48px;display:flex;align-items:center;justify-content:center;color:var(--color-fg-muted);background:var(--color-panel);border:1px solid var(--color-border-line);border-radius:var(--cds-radius);cursor:pointer}
 .pt-nav-toggle svg{width:22px;height:22px}
@@ -410,9 +412,6 @@ body{margin:0;background:var(--color-bg);padding:24px}
 
 /* ---- welcome screen (home page, Dec 4, 2026) ---- */
 .pt-welcome-title{font-family:var(--font-anthropic-serif);font-weight:400;font-size:2rem;margin:0}
-/* Multilingual welcome (Dec 6, 2026): "Welcome" on the left, the same greeting in Spanish, Turkish, Hindi and Arabic on the right. */
-.pt-welcome-head{display:flex;align-items:baseline;justify-content:space-between;gap:16px;flex-wrap:wrap}
-.pt-welcome-langs{margin:0;color:var(--color-fg-muted);font-size:var(--cds-font-size-body)}
 .pt-welcome-sub{color:var(--color-fg-muted);margin:6px 0 16px;font-size:var(--cds-font-size-body)}
 .pt-welcome-stats{display:grid;grid-template-columns:repeat(auto-fit,minmax(140px,1fr));gap:var(--cds-gap-md);margin-bottom:var(--cds-gap-lg)}
 .pt-welcome-stats .pt-tile-value{font-size:1.5rem}

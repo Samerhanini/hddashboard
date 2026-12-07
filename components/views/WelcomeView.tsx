@@ -4,9 +4,9 @@ import { useMemo } from 'react';
 import { useMyTasks } from '@/lib/hooks';
 import type { MyTaskRow } from '@/lib/types';
 
-// Welcome screen (the home button): "Welcome" with the greeting in Spanish,
-// Turkish, Hindi and Arabic on the right, and the signed-in user's open Zoho
-// tasks across all their projects, one card per project.
+// Welcome screen (the home button): "Welcome" and the signed-in user's open
+// Zoho tasks across all their projects, one card per project. (The greeting
+// in Spanish, Turkish, Hindi and Arabic lives in the topbar now.)
 // Clicking a task (or a card title) opens that project.
 
 const TZ = 'America/New_York';
@@ -80,18 +80,7 @@ export default function WelcomeView({
 
   return (
     <div className="pt-welcome">
-      <div className="pt-welcome-head">
-        <h1 className="pt-welcome-title">Welcome</h1>
-        <p className="pt-welcome-langs" aria-label="Welcome in Spanish, Turkish, Hindi and Arabic">
-          <span lang="es">Bienvenido</span>
-          {' · '}
-          <span lang="tr">Hoş geldiniz</span>
-          {' · '}
-          <span lang="hi">स्वागत है</span>
-          {' · '}
-          <span lang="ar" dir="rtl">أهلاً وسهلاً</span>
-        </p>
-      </div>
+      <h1 className="pt-welcome-title">Welcome</h1>
       <p className="pt-welcome-sub">
         {greeting}, {firstName} &middot; {dateLine}
       </p>
