@@ -78,8 +78,13 @@ export default function Dashboard({ userbar, userEmail, userName }: { userbar?: 
     // The local "completed" marking was removed (Nov 27, 2026): status is set in Zoho now.
     try { localStorage.removeItem('pt-completed-projects'); } catch { /* storage blocked */ }
     setView(readView());
-    const h = deptFromHash();
-    if (h) { setDept(h); setSection(sectionForDept(h)); }
+    // Starting the page always lands on Home + All (Dec 6, 2026): a stale
+    // #HD-style hash from a previous session must not pull the sidebar back
+    // into a department. The hash is cleared so a reload stays on Home too.
+    setSection('home');
+    setPortfolio(null);
+    setPage('home');
+    if (window.location.hash) history.replaceState(null, '', window.location.pathname + window.location.search);
     const onHash = () => { const d = deptFromHash(); if (d) { setDept(d); setSection(sectionForDept(d)); setProjectId(null); } };
     window.addEventListener('hashchange', onHash);
     return () => window.removeEventListener('hashchange', onHash);
@@ -226,6 +231,15 @@ export default function Dashboard({ userbar, userEmail, userName }: { userbar?: 
     legalDocRequest, requestLegalDoc: setLegalDocRequest, openLegalDoc,
   };
 
+  // Home greeting under the burger (Dec 6, 2026): the Good morning/afternoon/evening + date line WelcomeView used to show under the heading.
+  const greetHour = Number(
+    new Intl.DateTimeFormat('en-US', { timeZone: 'America/New_York', hour: 'numeric', hour12: false }).format(new Date()),
+  );
+  const greeting = greetHour < 12 ? 'Good morning' : greetHour < 17 ? 'Good afternoon' : 'Good evening';
+  const greetName = userName.trim().split(/\s+/)[0] || 'there';
+  const greetDate = new Intl.DateTimeFormat('en-US', {
+    timeZone: 'America/New_York', weekday: 'long', year: 'numeric', month: 'long', day: 'numeric',
+  }).format(new Date());
   const navToggle = (
     <button type="button" className="pt-nav-toggle" aria-label={navOpen ? 'Hide menu' : 'Show menu'} aria-expanded={navOpen} onClick={toggleNav}>
       <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" aria-hidden="true"><path d="M4 7h16M4 12h16M4 17h16" /></svg>
@@ -252,6 +266,9 @@ export default function Dashboard({ userbar, userEmail, userName }: { userbar?: 
                     <ThemeToggle />
                     {userbar}
                   </div>
+                  <p className="pt-topbar-greet">
+                    {greeting}, {greetName} &middot; {greetDate}
+                  </p>
                 </div>
               ) : (
                 <>
