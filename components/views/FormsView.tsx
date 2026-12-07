@@ -426,9 +426,9 @@ function PartyCard({ n, party, onChange, onRemove, canRemove }: { n: number; par
     <div className="pt-party">
       <div className="pt-party-head">
         <button type="button" className="pt-party-toggle" aria-expanded={open} aria-label={`${open ? 'Collapse' : 'Expand'} Party ${n}: ${name}`} onClick={() => setOpen(!open)}>
+          <span className="pt-party-chev" aria-hidden="true">{open ? '▾' : '▸'}</span>
           <span className="pt-party-num">Party {n}</span>
           <span className="pt-party-name">{name}</span>
-          <span className="pt-party-chev" aria-hidden="true">{open ? '▾' : '▸'}</span>
         </button>
         {canRemove && <button type="button" className="pt-party-remove" aria-label={`Remove Party ${n}`} title="Remove this party" onClick={onRemove}>×</button>}
       </div>
