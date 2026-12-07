@@ -9,16 +9,24 @@ import { loadProjects } from './zohoProjects';
 // the "Legal" tab of the Project Roles Matrix sheet. The project
 // and property Legal views read that tab.
 //
-// The service account owns the files (no domain-wide delegation is
-// configured), so the folder — and each file, belt and braces — is shared
-// with Samer as a writer, or the links would 403 for him.
-// Nothing here touches Zoho.
+// The files live in the "Hanini Hub" shared drive (Dec 6, 2026), in the
+// "Hanini Hub — Legal Documents" folder there — NOT in the service
+// account's own Drive: a service account has no storage quota, so creating
+// files there fails ("Service Accounts do not have storage quota"), and
+// the Docs API can't create documents for a subject-less service account
+// at all. The service account is a Content Manager on the shared drive,
+// so the files get the drive's quota. The folder — and each file, belt
+// and braces — is shared with Samer as a writer, or the links would 403
+// for him. Every Drive call carries supportsAllDrives, or shared-drive
+// items 404. Nothing here touches Zoho.
 
 const DRIVE_API = 'https://www.googleapis.com/drive/v3';
 const DOCS_API = 'https://docs.googleapis.com/v1/documents';
 const UPLOAD_API = 'https://www.googleapis.com/upload/drive/v3/files';
 const SCOPES = ['https://www.googleapis.com/auth/drive', 'https://www.googleapis.com/auth/documents'];
-const FOLDER_NAME = 'Hanini Hub — Legal Documents';
+/** Shared drive "Hanini Hub" (id 0AF6ecmHJBvIoUk9PVA) — the folder below lives there. Env override, same pattern as the sheet ids. */
+const LEGAL_DOCS_FOLDER_ID = '1ip49YKJ4FYamnvnucWDW0DYeI2nHf5EV';
+const legalDocsFolderId = () => (process.env.LEGAL_DOCS_FOLDER_ID || LEGAL_DOCS_FOLDER_ID).trim();
 const TAB = 'Legal';
 const HEADER = ['Date', 'Project', 'Property', 'Document', 'Parties', 'Doc URL', 'PDF URL', 'Doc ID', 'PDF ID', 'Saved by'];
 const RANGE = `${TAB}!A1:J500`;
@@ -77,30 +85,21 @@ async function docsFetch(path: string, token: string, init?: RequestInit): Promi
   return body;
 }
 
-/** The "Hanini Hub — Legal Documents" folder in the service account's Drive; created on first use. */
+/** The "Hanini Hub — Legal Documents" folder in the "Hanini Hub" shared drive. Fixed id (created Dec 6, 2026); verified once per warm function, then cached. */
 let folderIdCache: string | null = null;
 async function ensureFolder(token: string): Promise<string> {
   if (folderIdCache) return folderIdCache;
-  const q = encodeURIComponent(`name = '${FOLDER_NAME}' and mimeType = 'application/vnd.google-apps.folder' and trashed = false`);
-  const found = await driveFetch(`/files?q=${q}&fields=files(id,name)&pageSize=10`, token);
-  const files = (found.files as { id?: string }[] | undefined) || [];
-  if (files[0]?.id) {
-    folderIdCache = files[0].id;
-  } else {
-    const created = await driveFetch('/files', token, {
-      method: 'POST',
-      body: JSON.stringify({ name: FOLDER_NAME, mimeType: 'application/vnd.google-apps.folder' }),
-    });
-    if (typeof created.id !== 'string' || !created.id) throw new Error('Could not create the Legal Documents folder in Drive.');
-    folderIdCache = created.id;
-  }
+  const folderId = legalDocsFolderId();
+  const found = await driveFetch(`/files/${encodeURIComponent(folderId)}?fields=id,mimeType&supportsAllDrives=true`, token);
+  if (found.mimeType !== 'application/vnd.google-apps.folder') throw new Error('The Legal Documents folder id is not a folder in Drive.');
+  folderIdCache = folderId;
   return folderIdCache;
 }
 
 /** Share one file with Samer as a writer. Best effort — a failure is logged, never fatal. */
 async function shareWithSamer(token: string, fileId: string): Promise<void> {
   try {
-    await driveFetch(`/files/${encodeURIComponent(fileId)}/permissions`, token, {
+    await driveFetch(`/files/${encodeURIComponent(fileId)}/permissions?supportsAllDrives=true`, token, {
       method: 'POST',
       body: JSON.stringify({ type: 'user', role: 'writer', emailAddress: ADMIN_EMAIL, sendNotificationEmail: false }),
     });
@@ -112,10 +111,10 @@ async function shareWithSamer(token: string, fileId: string): Promise<void> {
 /** Share the folder with Samer once (checked first, so re-saves don't stack duplicate permissions). */
 async function ensureFolderShared(token: string, folderId: string): Promise<void> {
   try {
-    const perms = await driveFetch(`/files/${encodeURIComponent(folderId)}/permissions?fields=permissions(emailAddress,role)`, token);
+    const perms = await driveFetch(`/files/${encodeURIComponent(folderId)}/permissions?fields=permissions(emailAddress,role)&supportsAllDrives=true`, token);
     const list = (perms.permissions as { emailAddress?: string; role?: string }[] | undefined) || [];
     if (list.some((p) => (p.emailAddress || '').toLowerCase() === ADMIN_EMAIL && p.role === 'writer')) return;
-    await driveFetch(`/files/${encodeURIComponent(folderId)}/permissions`, token, {
+    await driveFetch(`/files/${encodeURIComponent(folderId)}/permissions?supportsAllDrives=true`, token, {
       method: 'POST',
       body: JSON.stringify({ type: 'user', role: 'writer', emailAddress: ADMIN_EMAIL, sendNotificationEmail: false }),
     });
@@ -129,11 +128,11 @@ async function createGoogleDoc(token: string, folderId: string, title: string, p
   // Created through the Drive API, not the Docs API: documents.create fails
   // for a service account with no delegated subject ("The caller does not
   // have permission" — a service account has no My Drive for the Docs API
-  // to create into), while Drive files.create works (proven by the folder
-  // this same account created). The doc lands directly in the folder, so
-  // no move step is needed. Text still goes in through the Docs API, which
-  // works fine on a document the service account owns.
-  const created = await driveFetch('/files', token, {
+  // to create into), while Drive files.create works in a shared drive the
+  // account manages. The doc lands directly in the folder, so no move step
+  // is needed. Text still goes in through the Docs API, which works fine
+  // on a document the service account owns.
+  const created = await driveFetch('/files?supportsAllDrives=true', token, {
     method: 'POST',
     body: JSON.stringify({ name: title, mimeType: 'application/vnd.google-apps.document', parents: [folderId] }),
   });
@@ -150,7 +149,7 @@ async function createGoogleDoc(token: string, folderId: string, title: string, p
 
 /** Export the doc as a PDF and upload the bytes into the same folder. */
 async function uploadPdf(token: string, folderId: string, docId: string, baseName: string): Promise<string> {
-  const res = await fetch(`${DRIVE_API}/files/${encodeURIComponent(docId)}/export?mimeType=application/pdf`, {
+  const res = await fetch(`${DRIVE_API}/files/${encodeURIComponent(docId)}/export?mimeType=application/pdf&supportsAllDrives=true`, {
     headers: { Authorization: `Bearer ${token}` },
   });
   if (!res.ok) throw new Error(`Google Drive couldn’t export the PDF (${res.status}).`);
@@ -161,7 +160,7 @@ async function uploadPdf(token: string, folderId: string, docId: string, baseNam
     `--${boundary}\r\nContent-Type: application/json; charset=UTF-8\r\n\r\n${meta}\r\n--${boundary}\r\nContent-Type: application/pdf\r\n\r\n`,
   );
   const tail = Buffer.from(`\r\n--${boundary}--`);
-  const up = await fetch(`${UPLOAD_API}?uploadType=multipart`, {
+  const up = await fetch(`${UPLOAD_API}?uploadType=multipart&supportsAllDrives=true`, {
     method: 'POST',
     headers: { Authorization: `Bearer ${token}`, 'Content-Type': `multipart/related; boundary=${boundary}` },
     body: Buffer.concat([head, pdfBytes, tail]),
