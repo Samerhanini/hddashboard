@@ -5,7 +5,7 @@ import { LEGAL_DOC_KINDS, loadSavedLegalDocs, saveLegalDoc, type LegalDocKind } 
 import { badInput } from '@/lib/server/respond';
 import { requireSession } from '@/lib/server/session';
 
-// Saved legal documents: the "Saved Legal Docs" tab of the Project Roles
+// Saved legal documents: the "Legal" tab of the Project Roles
 // Matrix sheet, indexed by the project name and/or property string the form
 // filed them under. GET filters by exact project and/or property (?project=
 // &property=); POST creates the Google Doc + PDF in Drive and indexes them.
@@ -44,7 +44,7 @@ export async function POST(req: NextRequest) {
   let b: Record<string, unknown> | null = null;
   try { const j = await req.json(); b = j && typeof j === 'object' ? j : null; } catch { b = null; }
   if (!b || !str(b.kind, 20) || !LEGAL_DOC_KINDS.includes(String(b.kind) as LegalDocKind)
-    || !str(b.projectName, 200) || !str(b.property, 300) || !str(b.counterparty, 200)
+    || !str(b.projectName, 200) || !str(b.property, 300) || !str(b.parties, 500)
     || !str(b.plainText, 50000) || !(b.plainText as string).trim()
     || (!((b.projectName as string) || '').trim() && !((b.property as string) || '').trim())) {
     return badInput('Invalid legal document — fill in Project Name or Property address first.');
@@ -56,7 +56,7 @@ export async function POST(req: NextRequest) {
         projectName: (b.projectName as string).trim(),
         property: (b.property as string).trim(),
         plainText: b.plainText as string,
-        counterparty: (b.counterparty as string).trim(),
+        parties: (b.parties as string).trim(),
       },
       (session?.user?.email || '').trim(),
     );
