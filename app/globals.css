@@ -766,3 +766,24 @@ body{padding:12px 24px 24px}
 .pt-pf-box-closed .pt-pf-box-title{margin-bottom:0}
 .pt-pf-subsection{margin-top:14px;padding-top:12px;border-top:1px solid var(--color-border-line)}
 .pt-pf-subtitle{margin:0 0 10px;font-size:var(--cds-font-size-body);font-weight:var(--cds-font-weight-medium)}
+.pt-pf-chart{margin:0 0 10px;padding-bottom:6px;border-bottom:1px solid var(--color-border-line);overflow:hidden}
+.pt-pf-chart svg{display:block}
+.pt-pf-chart-head{display:flex;align-items:center;justify-content:space-between;gap:12px;margin:0 0 2px}
+.pt-pf-chart-title{display:inline-flex;align-items:center;gap:8px;font-size:13px;font-weight:600}
+.pt-pf-chart-title i{width:14px;height:4px;border-radius:2px}
+.pt-pf-chart-best{font-size:12px;padding:2px 10px;border-radius:10px;background:color-mix(in srgb, var(--color-good, #3d9970) 14%, transparent);color:var(--color-good, #3d9970)}
+.pt-pf-chart-pills{display:inline-flex;gap:6px;flex-wrap:wrap}
+.pt-pf-chart-range{font-size:12px;padding:2px 10px;border-radius:10px;background:color-mix(in srgb, var(--color-border-line) 50%, transparent);opacity:.85}
+.pt-pf-chart-empty{margin:8px 0;font-size:13px}
+.pt-pf-chart-guide{stroke:var(--color-border-line);stroke-width:1;stroke-dasharray:2 4;opacity:.7}
+.pt-pf-cmp-row{cursor:pointer;border-left:3px solid transparent}
+.pt-pf-cmp-row:hover{background:color-mix(in srgb, var(--color-border-line) 45%, transparent)}
+.pt-pf-cmp-row-on,.pt-pf-cmp-row-on:hover{background:color-mix(in srgb, var(--pf-row) 13%, transparent);border-left-color:var(--pf-row)}
+.pt-pf-cmp-row-on dt{color:inherit;font-weight:600}
+.pt-pf-chart-grid{stroke:var(--color-border-line);stroke-width:1;stroke-dasharray:3 4;opacity:.8}
+.pt-pf-chart-tick{font-size:11px;fill:currentColor;opacity:.6}
+.pt-pf-chart-x{font-size:12px;font-weight:600;fill:currentColor}
+.pt-pf-chart-x-live{fill:#2f6fbd}
+.pt-pf-chart-val{font-size:11px;font-weight:600}
+.pt-pf-cmp-winner{border-color:var(--color-good, #3d9970);box-shadow:0 0 0 1px var(--color-good, #3d9970), 0 4px 14px color-mix(in srgb, var(--color-good, #3d9970) 18%, transparent)}
+.pt-pf-cmp-win-tag{display:inline-block;margin-top:3px;font-size:11px;font-weight:600;padding:1px 8px;border-radius:9px;background:color-mix(in srgb, var(--color-good, #3d9970) 15%, transparent);color:var(--color-good, #3d9970)}
