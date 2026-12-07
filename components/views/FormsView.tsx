@@ -141,7 +141,7 @@ function PasteFill({ fields, onFill }: { fields: FillField[]; onFill: (values: R
   );
 }
 
-/** One numbered input group (People, Financials, Terms) in the left column. */
+/** One numbered input group (Parties, Financials, Terms) in the left column. */
 function FormGroup({ n, title, children }: { n: number; title: string; children: ReactNode }) {
   return (
     <section className="pt-fsec">
@@ -342,7 +342,7 @@ function NdaForm({ brand, values, onChange, blocks, plainText, onPrint, onCopy, 
     <div className="pt-form-body pt-form-split">
       <div className="pt-form-left">
         <PasteFill fields={NDA_FILL_FIELDS} onFill={applyPaste} />
-        <FormGroup n={1} title="People">
+        <FormGroup n={1} title="Parties">
           <div className="pt-parties">
             {values.parties.map((p, i) => (
               <PartyCard
@@ -537,9 +537,9 @@ function CrmNameField({ value, onChange, onUse }: { value: string; onChange: (v:
   );
 }
 
-/** One party card in the People section: role, contact from Zoho CRM, company, address and signer. Collapses to just the name. Five lines: Role / Contact name + Company name / Street + City and state / Email / Signer + Signer title. */
+/** One party card in the Parties section: role, contact from Zoho CRM, company, address and signer. Collapses to just the name. Five lines: Role / Contact name + Company name / Street + City and state / Email / Signer + Signer title. */
 function PartyCard({ n, party, onChange, onRemove, canRemove }: { n: number; party: Party; onChange: (p: Party) => void; onRemove: () => void; canRemove: boolean }) {
-  const [open, setOpen] = useState(true);
+  const [open, setOpen] = useState(false);
   const name = partyName(party) || 'Unnamed party';
   const set = (k: Exclude<keyof Omit<Party, 'id'>, 'role'>) => (v: string) => onChange({ ...party, [k]: v });
   const setRole = (v: PartyRole) => onChange({ ...party, role: v });
@@ -662,7 +662,7 @@ function LoiForm({ brand, kind, values, plainText, onChange, parties, onPartiesC
     <div className="pt-form-body pt-form-split">
       <div className="pt-form-left">
       <PasteFill fields={fillFields} onFill={applyPaste} />
-      <FormGroup n={1} title="People">
+      <FormGroup n={1} title="Parties">
         <div className="pt-parties">
           {parties.map((p, i) => (
             <PartyCard
