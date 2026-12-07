@@ -248,8 +248,15 @@ export default function ProformaView() {
                   </button>
                   {on && (
                     <div className="pt-pf-sq-desc">
-                      <b>{s.name}</b>
-                      {s.summary && <span>{s.summary}</span>}
+                      <span className="pt-pf-sq-desc-top">
+                        <b>{s.name}</b>
+                        <span className="pt-pf-sq-desc-state">{loading ? 'Switching the model…' : 'In the model now'}</span>
+                      </span>
+                      {s.summary && (
+                        <span className="pt-pf-sq-desc-tags">
+                          {s.summary.split(' · ').filter(Boolean).map((t) => <span key={t} className="pt-pf-tag">{t}</span>)}
+                        </span>
+                      )}
                     </div>
                   )}
                 </Fragment>
@@ -305,8 +312,7 @@ function Compare({ views, meta, scenarios }: { views: View[]; meta: ProformaMeta
     if (nums.length > 1 && new Set(nums).size > 1) best[l] = Math.max(...nums);
   }
   return (
-    <div className="pt-pf-box">
-      <h3 className="pt-pf-box-title">Compare <span className="pt-pf-muted">· the best number in each row is green</span></h3>
+    <Box id="compare" title="Compare" note="the best number in each row is green">
       <div className="pt-pf-cmp-cards">
         {cards.map((c) => (
           <div key={c.key} className="pt-pf-cmp-card">
@@ -333,7 +339,7 @@ function Compare({ views, meta, scenarios }: { views: View[]; meta: ProformaMeta
           </div>
         ))}
       </div>
-    </div>
+    </Box>
   );
 }
 
@@ -401,8 +407,7 @@ function Results({ metrics, timeline, sections, loading = '' }: {
   const head = HEADLINE.map((h) => metrics.find((m) => same(m.label, h)) ?? { label: h, value: '' });
   return (
     <>
-      <div className="pt-pf-box">
-        <h3 className="pt-pf-box-title">Results{loading && metrics.length > 0 && <span className="pt-pf-muted"> · saved numbers until the model is ready</span>}</h3>
+      <Box id="results" title="Results" note={loading && metrics.length > 0 ? 'saved numbers until the model is ready' : undefined}>
         <div className="pt-pf-kpis">
           {head.map((m) => (
             <div key={m.label} className="pt-pf-kpi" title={m.value ? `${m.label}: ${m.value}` : m.label}>
@@ -414,7 +419,7 @@ function Results({ metrics, timeline, sections, loading = '' }: {
             </div>
           ))}
         </div>
-      </div>
+      </Box>
       {loading && (
         <>
           <LoadingBox title="Schedule" name={loading} />
@@ -428,13 +433,36 @@ function Results({ metrics, timeline, sections, loading = '' }: {
           <Timeline items={timeline!} />
         </div>
       )}
-      {!loading && <div className="pt-pf-box">
-        <h3 className="pt-pf-box-title">Sources &amp; Uses</h3>
+      {!loading && <Box id="su" title="Sources & Uses">
         <div className="pt-pf-sections" style={{ gridTemplateColumns: `repeat(${Math.max(1, sections.length)}, minmax(0, 1fr))` }}>
           {sections.map((sec) => <SectionCard key={sec.title} section={sec} />)}
         </div>
-      </div>}
+      </Box>}
     </>
+  );
+}
+
+/** A section box with a minimize/expand toggle in its title (Aldeeri, Dec 7). The choice is remembered in this browser. */
+function Box({ id, title, note, children }: { id: string; title: string; note?: string; children: React.ReactNode }) {
+  const key = `pt-pf-open-${id}`;
+  const [open, setOpen] = useState(true);
+  useEffect(() => { try { if (localStorage.getItem(key) === '0') setOpen(false); } catch { /* private mode */ } }, [key]);
+  const toggle = () => setOpen((o) => {
+    try { localStorage.setItem(key, o ? '0' : '1'); } catch { /* private mode */ }
+    return !o;
+  });
+  return (
+    <div className={`pt-pf-box${open ? '' : ' pt-pf-box-closed'}`}>
+      <h3 className="pt-pf-box-title">
+        <button type="button" className="pt-pf-box-toggle" onClick={toggle} aria-expanded={open} aria-controls={`pt-pf-box-${id}`}>
+          <span className="pt-pf-chev" aria-hidden="true">{open ? '\u25BE' : '\u25B8'}</span>
+          <span>{title}</span>
+          {note && open && <span className="pt-pf-muted"> · {note}</span>}
+          <span className="pt-pf-box-hint">{open ? 'Minimize' : 'Expand'}</span>
+        </button>
+      </h3>
+      {open && <div id={`pt-pf-box-${id}`}>{children}</div>}
+    </div>
   );
 }
 
