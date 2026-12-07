@@ -6,7 +6,7 @@ import { loadProjects } from './zohoProjects';
 
 // Saved legal documents (Dec 6, 2026): an NDA or LOI filled in on the Legal
 // page is saved to Google Drive as BOTH a Google Doc and a PDF, and indexed in
-// the "Saved Legal Docs" tab of the Project Roles Matrix sheet. The project
+// the "Legal" tab of the Project Roles Matrix sheet. The project
 // and property Legal views read that tab.
 //
 // The service account owns the files (no domain-wide delegation is
@@ -19,8 +19,8 @@ const DOCS_API = 'https://docs.googleapis.com/v1/documents';
 const UPLOAD_API = 'https://www.googleapis.com/upload/drive/v3/files';
 const SCOPES = ['https://www.googleapis.com/auth/drive', 'https://www.googleapis.com/auth/documents'];
 const FOLDER_NAME = 'Hanini Hub — Legal Documents';
-const TAB = 'Saved Legal Docs';
-const HEADER = ['Date', 'Project', 'Property', 'Document', 'Counterparty', 'Doc URL', 'PDF URL', 'Doc ID', 'PDF ID', 'Saved by'];
+const TAB = 'Legal';
+const HEADER = ['Date', 'Project', 'Property', 'Document', 'Parties', 'Doc URL', 'PDF URL', 'Doc ID', 'PDF ID', 'Saved by'];
 const RANGE = `${TAB}!A1:J500`;
 
 export type LegalDocKind = 'nda' | 'psa' | 'jv' | 'lease' | 'dev';
@@ -41,7 +41,8 @@ export interface SaveLegalDocInput {
   property: string;
   /** The document's plain text, as the form already renders it. */
   plainText: string;
-  counterparty: string;
+  /** Every party's company (or contact name), joined with '; '. */
+  parties: string;
 }
 
 export interface SaveLegalDocResult {
@@ -185,7 +186,7 @@ async function matchProjectName(raw: string): Promise<string | null> {
   }
 }
 
-/** Make sure the "Saved Legal Docs" tab exists with its header; creates both on first use. */
+/** Make sure the "Legal" tab exists with its header; creates both on first use. */
 async function ensureSheet(): Promise<void> {
   let values: unknown[][];
   try {
@@ -230,7 +231,7 @@ export async function loadSavedLegalDocs(): Promise<ApiRows<SavedLegalDocRow>> {
       project: pick(r, 'project'),
       property: pick(r, 'property'),
       document: pick(r, 'document'),
-      counterparty: pick(r, 'counterparty'),
+      parties: pick(r, 'parties') || pick(r, 'counterparty'),
       docUrl,
       pdfUrl,
       docId: pick(r, 'doc id'),
@@ -263,7 +264,7 @@ export async function saveLegalDoc(input: SaveLegalDocInput, savedBy: string): P
   if (!project && !property) throw new Error('Fill in Project Name or Property address first — the save needs somewhere to file it.');
   const date = new Date().toISOString().slice(0, 10);
   const filing = project || property;
-  const baseName = [filing, title, input.counterparty.trim(), date].filter(Boolean).join(' — ');
+  const baseName = [filing, title, input.parties.trim(), date].filter(Boolean).join(' — ');
 
   const token = await googleAccessToken(SCOPES);
   const folderId = await ensureFolder(token);
@@ -279,7 +280,7 @@ export async function saveLegalDoc(input: SaveLegalDocInput, savedBy: string): P
     project,
     property,
     document: title,
-    counterparty: input.counterparty.trim(),
+    parties: input.parties.trim(),
     docUrl: `https://docs.google.com/document/d/${docId}/edit`,
     pdfUrl: `https://drive.google.com/file/d/${pdfId}/view`,
     docId,
@@ -290,7 +291,7 @@ export async function saveLegalDoc(input: SaveLegalDocInput, savedBy: string): P
   try {
     await ensureSheet();
     await matrixValuesAppend(RANGE, [[
-      row.date, row.project, row.property, row.document, row.counterparty,
+      row.date, row.project, row.property, row.document, row.parties,
       row.docUrl, row.pdfUrl, row.docId, row.pdfId, row.savedBy,
     ]]);
   } catch (err) {
