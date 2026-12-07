@@ -2,6 +2,7 @@
 
 import { useMemo } from 'react';
 import { useMySanadTasks, useMyTasks } from '@/lib/hooks';
+import { useDashboard } from '../DashboardContext';
 import type { MyTaskRow, SanadTaskRow } from '@/lib/types';
 
 // Welcome screen (the home button): "Welcome" and the signed-in user's open
@@ -47,8 +48,11 @@ export default function WelcomeView({
   userName: string;
   onOpenProject: (projectId: string) => void;
 }) {
-  const tasks = useMyTasks();
-  const sanad = useMySanadTasks();
+  // Preview as a level has no single person, so there is no task list to show.
+  const { preview } = useDashboard();
+  const levelPreview = preview?.kind === 'role';
+  const tasks = useMyTasks(!levelPreview);
+  const sanad = useMySanadTasks(!levelPreview);
 
   const today = nyDate(new Date());
 
@@ -102,6 +106,7 @@ export default function WelcomeView({
       </div>
       <section>
         <h2 className="pt-h2">Your tasks</h2>
+        {levelPreview && <p className="pt-empty">A level preview has no task list. Preview a person to see their tasks.</p>}
         {tasks.status === 'loading' && <p className="pt-empty">Loading your tasks…</p>}
         {tasks.status === 'error' && <p className="pt-empty">Couldn&rsquo;t load your tasks.</p>}
         {tasks.status === 'ok' && tasks.data.length === 0 && (
