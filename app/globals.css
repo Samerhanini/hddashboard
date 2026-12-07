@@ -696,3 +696,33 @@ body{padding:12px 24px 24px}
 .pt-pf-sq-group-label{font-size:11px;color:var(--color-fg-muted);white-space:nowrap;max-width:260px;overflow:hidden;text-overflow:ellipsis}
 .pt-pf-sq-group-row{display:flex;gap:8px}
 .pt-pf-sq{font-size:14px}
+/* Proforma: each part of the page in its own box; S&U and Compare as cards (Dec 7 feedback). */
+.pt-pf-box{border:1px solid var(--color-border-line);border-radius:var(--cds-radius);background:var(--color-panel);padding:12px;margin:0 0 var(--cds-gap-md)}
+.pt-pf-box-title{margin:0 0 10px;font-size:var(--cds-font-size-body);font-weight:var(--cds-font-weight-medium)}
+.pt-pf-box-title .pt-pf-muted{font-weight:400}
+.pt-pf-box .pt-pf-kpis{margin-bottom:0}
+.pt-pf-box .pt-pf-tl{margin:0}
+.pt-pf-box .pt-pf-tl-track{margin-top:20px}
+.pt-pf-box .pt-pf-sections{gap:12px;align-items:stretch}
+.pt-pf-box .pt-pf-section{border:1px solid var(--color-border-line);border-radius:var(--cds-radius);background:var(--color-panel-alt);padding:12px}
+.pt-pf-box .pt-pf-section-title{font-size:var(--cds-font-size-caption);font-weight:400;color:var(--color-fg-muted)}
+.pt-pf-box .pt-pf-section-total{font-size:1.5rem;line-height:1.2;font-weight:600;margin-top:2px}
+.pt-pf-box .pt-pf-bar{height:10px;border-radius:5px;overflow:hidden;margin:10px 0}
+.pt-pf-card-lines{list-style:none;margin:0;padding:0;display:flex;flex-direction:column;gap:6px;font-size:var(--cds-font-size-caption)}
+.pt-pf-card-lines li{display:flex;align-items:center;gap:6px;min-width:0}
+.pt-pf-card-line-label{flex:1;min-width:0;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.pt-pf-card-line-amt{font-weight:var(--cds-font-weight-medium);font-variant-numeric:tabular-nums}
+.pt-pf-cmp-cards{display:grid;grid-template-columns:repeat(auto-fill,minmax(220px,1fr));gap:12px}
+.pt-pf-cmp-card{border:1px solid var(--color-border-line);border-radius:var(--cds-radius);background:var(--color-panel-alt);padding:12px;min-width:0}
+.pt-pf-cmp-card-head{display:flex;align-items:center;gap:10px}
+.pt-pf-cmp-card-head .pt-square{cursor:default;flex:none}
+.pt-pf-cmp-card-name{display:flex;flex-direction:column;min-width:0}
+.pt-pf-cmp-card-name b{font-weight:var(--cds-font-weight-medium)}
+.pt-pf-cmp-card-sum{margin:8px 0 0;font-size:11px;color:var(--color-fg-muted);white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.pt-pf-cmp-card-rows{margin:10px 0 0;display:flex;flex-direction:column;gap:2px}
+.pt-pf-cmp-card-rows>div{display:flex;justify-content:space-between;gap:8px;padding:4px 6px;border-radius:4px;font-size:var(--cds-font-size-caption)}
+.pt-pf-cmp-card-rows dt{color:var(--color-fg-muted)}
+.pt-pf-cmp-card-rows dd{margin:0;font-weight:var(--cds-font-weight-medium);font-variant-numeric:tabular-nums}
+.pt-pf-cmp-best{background:color-mix(in srgb, var(--color-good) 14%, transparent)}
+.pt-pf-cmp-best dd{color:var(--color-good)}
+.pt-pf-compare-hint{border-top:none;margin-top:0}

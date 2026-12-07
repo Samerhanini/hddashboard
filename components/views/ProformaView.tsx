@@ -1,8 +1,8 @@
 'use client';
 
-import { Fragment, useEffect, useRef, useState } from 'react';
+import { useEffect, useRef, useState } from 'react';
 import { HDFM_URL } from '@/lib/types';
-import type { ProformaFact, ProformaLine, ProformaMeta, ProformaMilestone, ProformaScenario, ProformaSection, ProformaSnapshot } from '@/lib/types';
+import type { ProformaFact, ProformaMeta, ProformaMilestone, ProformaScenario, ProformaSection, ProformaSnapshot } from '@/lib/types';
 import { useProforma } from '@/lib/hooks';
 import { useDashboard } from '../DashboardContext';
 
@@ -28,16 +28,6 @@ const when = (iso?: string) => {
   if (!iso) return '';
   const d = new Date(iso);
   return isNaN(+d) ? '' : d.toLocaleString([], { month: 'short', day: 'numeric', hour: 'numeric', minute: '2-digit' });
-};
-const day = (iso?: string) => {
-  if (!iso) return '';
-  const d = new Date(iso);
-  return isNaN(+d) ? '' : d.toLocaleDateString([], { month: 'short', day: 'numeric' });
-};
-const time = (iso?: string) => {
-  if (!iso) return '';
-  const d = new Date(iso);
-  return isNaN(+d) ? '' : d.toLocaleTimeString([], { hour: 'numeric', minute: '2-digit' });
 };
 const same = (a?: string, b?: string) => !!a && !!b && a.toLowerCase() === b.toLowerCase();
 
@@ -92,15 +82,11 @@ const HEADLINE = ['IRR', 'MOIC', 'Profit', 'Exit Value', 'Stabilized Year NOI', 
 const SLOTS = 5;
 const OTHER = 'Other';
 
-type Unit = 'amount' | 'perGsf' | 'perUnit';
-const UNITS: { key: Unit; label: string }[] = [{ key: 'amount', label: '$' }, { key: 'perGsf', label: '$/GSF' }, { key: 'perUnit', label: '$/Unit' }];
 
-/** Sources & Uses from the HDFM master model. Top to bottom: a status line saying what the
-    shared model is calculating right now; the project's scenarios as tier-style squares; a bar
-    for the picked scenario with its one next step (switch the model to it, save a snapshot);
-    headline metric tiles; a visual timeline; Uses, Construction Sources and Perm Sources side
-    by side; and a read-only Compare of the live model and saved snapshots. Switching the model
-    always asks first, because the HDFM is shared. */
+/** The Proforma tab, kept simple. Top to bottom: project facts; the project's scenarios as
+    tier-style squares; a bar for the picked scenario with its one next step (switch the model to
+    it, save a snapshot); then boxes for Results, Schedule, Sources & Uses (cards) and Compare
+    (read-only cards). Switching the model always asks first, because the HDFM is shared. */
 export default function ProformaView() {
   const { project } = useDashboard();
   const pf = useProforma();
@@ -230,13 +216,7 @@ export default function ProformaView() {
   const status: { tone: 'ok' | 'away' | 'busy'; text: React.ReactNode } | null = !meta ? null
     : switching ? { tone: 'busy', text: <><b>Switching the model to {switching.name}…</b> The numbers update as soon as it has recalculated, usually within a few seconds.</> }
     : isActive && !meta.settled ? { tone: 'busy', text: <><b>The model is recalculating {meta.scenarioName || project?.name}.</b> These numbers may still change.</> }
-    : { tone: isActive ? 'ok' : 'away', text: <>
-        <b>The model is on {meta.project || meta.code}{meta.scenarioName ? ` · ${meta.scenarioName}` : ''}</b>
-        <span className="pt-pf-status-meta">
-          {' · '}{pf.source === 'sample' ? 'sample data' : 'live'}{pf.asOf ? ` · updated ${time(pf.asOf)}` : ''}
-          {!isActive && inModel ? ' · it calculates one project at a time, so this project shows saved snapshots' : ''}
-        </span>
-      </> };
+    : null;
 
   let body: React.ReactNode;
   if (pf.status === 'loading' || pf.status === 'idle') body = <ProformaSkeleton />;
@@ -264,9 +244,9 @@ export default function ProformaView() {
               : <p>Pick one of {project?.name ?? 'this project'}&rsquo;s scenarios above to see its numbers.</p>}
           </div>
         )}
-        {views.length > 1 && <Compare views={views} meta={meta} live={pf.data} scenarios={scenarios} />}
+        {views.length > 1 && <Compare views={views} meta={meta} scenarios={scenarios} />}
         {views.length === 1 && (
-          <p className="pt-pf-muted pt-pf-compare-hint">Compare lines up two or more scenarios. Save a snapshot of another scenario to compare it with {views[0].name}.</p>
+          <p className="pt-pf-muted pt-pf-compare-hint">Save another scenario to compare it with {views[0].name}.</p>
         )}
       </>
     );
@@ -280,7 +260,7 @@ export default function ProformaView() {
         <div>
           <h2 className="pt-h2">{project ? `${project.name} — Proforma` : 'Proforma'}</h2>
           <p className="pt-sub">
-            Sources &amp; Uses from the HDFM master model
+            Numbers from the HDFM model
             {pf.status === 'ok' && pf.message && <span className="pt-warn"> · couldn&rsquo;t refresh, showing the last numbers</span>}
           </p>
         </div>
@@ -336,7 +316,7 @@ export default function ProformaView() {
           </div>
           <div className="pt-pf-legend-mini" aria-hidden="true">
             <span><i className="pt-pf-sq-dot pt-pf-sq-dot-live" /> In the model now</span>
-            <span><i className="pt-pf-sq-dot pt-pf-sq-dot-saved" /> Saved snapshot</span>
+            <span><i className="pt-pf-sq-dot pt-pf-sq-dot-saved" /> Saved</span>
           </div>
         </div>
       )}
@@ -345,12 +325,7 @@ export default function ProformaView() {
         <div className={`pt-pf-context${pickedIsLive ? ' pt-pf-context-live' : ''}`}>
           <div className="pt-pf-context-text">
             <b>{pickedScenario.name}</b>
-            <span className="pt-pf-context-state">
-              {switching && same(switching.name, pickedScenario.name) ? 'switching…'
-                : pickedIsLive ? `live${meta.settled ? '' : ', recalculating'}`
-                : pickedSnap ? `saved snapshot from ${when(pickedSnap.savedAt)}${pickedSnap.savedBy ? ` by ${pickedSnap.savedBy}` : ''} · not live`
-                : 'no saved numbers'}
-            </span>
+            {switching && same(switching.name, pickedScenario.name) && <span className="pt-pf-context-state">switching…</span>}
             {pickedScenario.summary && <span className="pt-pf-context-sum">{pickedScenario.summary}</span>}
           </div>
           <div className="pt-pf-context-actions">
@@ -399,92 +374,49 @@ interface Note { kind: 'ok' | 'warn' | 'error'; text: string }
 type View = { key: string; name: string; live: true } | { key: string; name: string; live: false; snap: ProformaSnapshot };
 
 
-/** Read-only side-by-side view of the live model and the saved snapshots: returns, the scenario
-    inputs from Client Input, and every Sources & Uses line. Picking columns here only changes
-    this table; nothing in Compare touches the model. */
-function Compare({ views, meta, live, scenarios }: { views: View[]; meta: ProformaMeta; live: ProformaSection[]; scenarios: ProformaScenario[] }) {
-  const [hidden, setHidden] = useState<string[]>([]);
-  const [diffOnly, setDiffOnly] = useState(false);
-  const all = views.map((v) => v.live
-    ? { key: v.key, name: v.name, tag: 'live', metrics: meta.metrics ?? [], sections: live }
-    : { key: v.key, name: v.name, tag: `saved ${day(v.snap.savedAt)}`, metrics: v.snap.metrics ?? [], sections: v.snap.sections });
-  const cols = all.filter((c) => !hidden.includes(c.key));
-  const labels = <T,>(lists: T[][], label: (t: T) => string) => {
-    const out: string[] = [];
-    for (const l of lists) for (const t of l) if (!out.includes(label(t))) out.push(label(t));
-    return out;
-  };
-  // Headline metrics first (IRR, MOIC, …), then the rest in sheet order.
-  const rank = (l: string) => { const i = HEADLINE.findIndex((h) => same(h, l)); return i < 0 ? HEADLINE.length : i; };
-  const metricRows = labels(cols.map((c) => c.metrics), (m) => m.label).map((l, i) => ({ l, i }))
-    .sort((a, b) => rank(a.l) - rank(b.l) || a.i - b.i).map((x) => x.l);
-  const inputOf = (c: typeof cols[number], l: string) => scenarios.find((s) => same(s.name, c.name))?.inputs[l] || '–';
-  const inputRows = (meta.inputLabels ?? []).filter((l) => cols.some((c) => inputOf(c, l) !== '–'));
-  const sectionTitles = labels(cols.map((c) => c.sections), (s) => s.title);
-  const metric = (c: typeof cols[number], l: string) => c.metrics.find((m) => m.label === l)?.value || '–';
-  const lineOf = (c: typeof cols[number], title: string, label: string) =>
-    c.sections.find((s) => s.title === title)?.lines.find((x) => x.label === label);
-  const differs = (vals: string[]) => new Set(vals).size > 1;
-  const toggle = (k: string) => setHidden((h) => h.includes(k) ? h.filter((x) => x !== k) : [...h, k]);
-
-  const row = (key: string, label: string, vals: string[], opts: { total?: boolean } = {}) => {
-    const diff = cols.length > 1 && differs(vals);
-    if (diffOnly && !diff && !opts.total) return null;
-    return (
-      <tr key={key} className={`${opts.total ? 'pt-pf-total' : ''}${diff ? ' pt-pf-cmp-diff' : ''}`}>
-        <td className="pt-pf-sc-label">{label}</td>
-        {vals.map((v, i) => <td key={i} className="pt-num">{v}</td>)}
-      </tr>
-    );
-  };
-  const group = (title: string) => <tr className="pt-pf-cmp-group"><td colSpan={cols.length + 1}>{title}</td></tr>;
-
+/** Read only: one card per scenario with the headline numbers. The best number in each row is
+    green. Nothing here changes the model. */
+function Compare({ views, meta, scenarios }: { views: View[]; meta: ProformaMeta; scenarios: ProformaScenario[] }) {
+  const cards = views.map((v) => ({
+    key: v.key, name: v.name, live: v.live,
+    summary: scenarios.find((s) => same(s.name, v.name))?.summary ?? '',
+    metrics: v.live ? meta.metrics ?? [] : v.snap.metrics ?? [],
+  }));
+  const value = (c: typeof cards[number], l: string) => c.metrics.find((m) => same(m.label, l))?.value ?? '';
+  const best: Record<string, number> = {};
+  for (const l of HEADLINE) {
+    const nums = cards.map((c) => value(c, l)).filter((v) => v && !/^[-–—]$/.test(v.trim())).map(num);
+    if (nums.length > 1 && new Set(nums).size > 1) best[l] = Math.max(...nums);
+  }
   return (
-    <div className="pt-pf-compare">
-      <div className="pt-pf-compare-head">
-        <h3 className="pt-pf-h3">Compare</h3>
-        <span className="pt-pf-muted">Read only · Website Live scenarios · rows that differ are highlighted</span>
-        <div className="pt-pf-chips">
-          {all.map((c) => (
-            <button key={c.key} type="button" className={`pt-print-btn pt-pf-chip${hidden.includes(c.key) ? '' : ' pt-pf-chip-on'}`}
-              aria-pressed={!hidden.includes(c.key)} onClick={() => toggle(c.key)}>
-              {c.name}
-            </button>
-          ))}
-          <button type="button" className={`pt-print-btn pt-pf-chip${diffOnly ? ' pt-pf-chip-on' : ''}`} aria-pressed={diffOnly} onClick={() => setDiffOnly((x) => !x)}>
-            Only differences
-          </button>
-        </div>
-      </div>
-      {cols.length === 0 ? <p className="pt-pf-muted">Pick at least one column.</p> : (
-        <div className="pt-table-wrap">
-          <table className="pt-table pt-pf-cmp">
-            <thead>
-              <tr>
-                <th />
-                {cols.map((c) => <th key={c.key} className="pt-num">{c.name}<span className="pt-pf-cmp-tag">{c.tag}</span></th>)}
-              </tr>
-            </thead>
-            <tbody>
-              {metricRows.length > 0 && group('Returns')}
-              {metricRows.map((l) => row(`m-${l}`, l, cols.map((c) => metric(c, l))))}
-              {inputRows.length > 0 && group('Inputs')}
-              {inputRows.map((l) => row(`i-${l}`, l, cols.map((c) => inputOf(c, l))))}
-              {sectionTitles.map((title) => {
-                const lines = labels(cols.map((c) => c.sections.find((s) => s.title === title)?.lines ?? []), (x) => x.label)
-                  .filter((label) => cols.some((c) => { const x = lineOf(c, title, label); return !!x && (x.isTotal || num(x.amount) !== 0); }));
+    <div className="pt-pf-box">
+      <h3 className="pt-pf-box-title">Compare <span className="pt-pf-muted">· the best number in each row is green</span></h3>
+      <div className="pt-pf-cmp-cards">
+        {cards.map((c) => (
+          <div key={c.key} className="pt-pf-cmp-card">
+            <div className="pt-pf-cmp-card-head">
+              <span className={`pt-square pt-pf-sq${c.live ? ' pt-pf-sq-live' : ''}`} aria-hidden="true">{squareText(c.name)}</span>
+              <span className="pt-pf-cmp-card-name">
+                <b>{c.name}</b>
+                <span className="pt-pf-muted">{c.live ? 'In the model now' : 'Saved'}</span>
+              </span>
+            </div>
+            {c.summary && <p className="pt-pf-cmp-card-sum" title={c.summary}>{c.summary}</p>}
+            <dl className="pt-pf-cmp-card-rows">
+              {HEADLINE.map((l) => {
+                const v = value(c, l);
+                const isBest = l in best && !!v && num(v) === best[l];
                 return (
-                  <Fragment key={`s-${title}`}>
-                    {group(title)}
-                    {lines.map((label) => row(`l-${title}-${label}`, label, cols.map((c) => lineOf(c, title, label)?.amount || '–'),
-                      { total: cols.some((c) => lineOf(c, title, label)?.isTotal) }))}
-                  </Fragment>
+                  <div key={l} className={isBest ? 'pt-pf-cmp-best' : undefined} title={l}>
+                    <dt>{plain(l)}</dt>
+                    <dd>{v ? shortMoney(v) : '–'}</dd>
+                  </div>
                 );
               })}
-            </tbody>
-          </table>
-        </div>
-      )}
+            </dl>
+          </div>
+        ))}
+      </div>
     </div>
   );
 }
@@ -527,53 +459,56 @@ function ProjectFacts({ facts }: { facts: ProformaFact[] }) {
   );
 }
 
-/** One scenario's results: metric boxes, timeline, Sources & Uses. */
+/** Plain names for the metric boxes (the model's own name is the tooltip). */
+const PLAIN: Record<string, string> = {
+  IRR: 'Yearly return', MOIC: 'Money back', Profit: 'Profit', 'Exit Value': 'Sale price',
+  'Stabilized Year NOI': 'Yearly income', 'Cash on Cash': 'Cash return',
+};
+const plain = (label: string) => PLAIN[label] ?? label;
+
+/** Plain names for the Sources & Uses cards. */
+function cardTitle(title: string): string {
+  if (/uses/i.test(title)) return 'What it costs';
+  if (/constr/i.test(title)) return 'Who pays during construction';
+  if (/perm|takeout/i.test(title)) return 'Who pays after construction';
+  return title;
+}
+
+/** One scenario's results: metric boxes, schedule, Sources & Uses cards, each in its own box. */
 function Results({ metrics, timeline, sections }: {
   metrics: ProformaFact[];
   timeline?: ProformaMilestone[];
   sections: ProformaSection[];
 }) {
-  const [showZero, setShowZero] = useState(false);
-  const [unit, setUnit] = useState<Unit>('amount');
   const head = HEADLINE.map((h) => metrics.find((m) => same(m.label, h)) ?? { label: h, value: '' });
-  const uses = sections.find((s) => /uses/i.test(s.title));
-  const usesTotal = uses ? totalOf(uses) : 0;
-  const sources = sections.filter((s) => s !== uses);
-  const off = sources.filter((s) => Math.abs(totalOf(s) - usesTotal) > 1);
-  const hiddenCount = sections.reduce((a, s) => a + s.lines.filter((l) => !l.isTotal && num(l.amount) === 0).length, 0);
   return (
     <>
-      <div className="pt-pf-kpis">
-        {head.map((m) => (
-          <div key={m.label} className="pt-pf-kpi" title={m.value ? `${m.label}: ${m.value}` : m.label}>
-            <span className={`pt-square pt-pf-kpi-sq${(BADGE[m.label] ?? '').length > 3 ? ' pt-pf-kpi-sq-long' : ''}`} aria-hidden="true">{BADGE[m.label] ?? initials(m.label)}</span>
-            <span className="pt-pf-kpi-text">
-              <span className="pt-pf-kpi-label">{m.label}</span>
-              <span className="pt-pf-kpi-value">{m.value ? shortMoney(m.value) : '–'}</span>
-            </span>
-          </div>
-        ))}
-      </div>
-      {(timeline?.length ?? 0) > 0 && <Timeline items={timeline!} />}
-      <div className="pt-pf-su-head">
-        <h3 className="pt-pf-h3">Sources &amp; Uses</h3>
-        {uses && sources.length > 0 && (off.length === 0
-          ? <span className="pt-pf-up">✓ Sources = Uses</span>
-          : <span className="pt-pf-down">{off.map((s) => s.title).join(', ')} differ{off.length === 1 ? 's' : ''} from Uses</span>)}
-        <div className="pt-pf-seg-btns" role="group" aria-label="Show amounts as">
-          {UNITS.map((u) => (
-            <button key={u.key} type="button" className={unit === u.key ? 'pt-pf-seg-on' : undefined} aria-pressed={unit === u.key} onClick={() => setUnit(u.key)}>{u.label}</button>
+      <div className="pt-pf-box">
+        <h3 className="pt-pf-box-title">Results</h3>
+        <div className="pt-pf-kpis">
+          {head.map((m) => (
+            <div key={m.label} className="pt-pf-kpi" title={m.value ? `${m.label}: ${m.value}` : m.label}>
+              <span className={`pt-square pt-pf-kpi-sq${(BADGE[m.label] ?? '').length > 3 ? ' pt-pf-kpi-sq-long' : ''}`} aria-hidden="true">{BADGE[m.label] ?? initials(m.label)}</span>
+              <span className="pt-pf-kpi-text">
+                <span className="pt-pf-kpi-label">{plain(m.label)}</span>
+                <span className="pt-pf-kpi-value">{m.value ? shortMoney(m.value) : '–'}</span>
+              </span>
+            </div>
           ))}
         </div>
       </div>
-      <div className="pt-pf-sections" style={{ gridTemplateColumns: `repeat(${Math.max(1, sections.length)}, minmax(0, 1fr))` }}>
-        {sections.map((s) => <SectionBlock key={s.title} section={s} showZero={showZero} unit={unit} />)}
-      </div>
-      {hiddenCount > 0 && (
-        <button type="button" className="pt-pf-link pt-pf-zero" onClick={() => setShowZero((x) => !x)}>
-          {showZero ? 'Hide lines at $0' : `Show ${hiddenCount} line${hiddenCount === 1 ? '' : 's'} at $0`}
-        </button>
+      {(timeline?.length ?? 0) > 0 && (
+        <div className="pt-pf-box">
+          <h3 className="pt-pf-box-title">Schedule</h3>
+          <Timeline items={timeline!} />
+        </div>
       )}
+      <div className="pt-pf-box">
+        <h3 className="pt-pf-box-title">Sources &amp; Uses</h3>
+        <div className="pt-pf-sections" style={{ gridTemplateColumns: `repeat(${Math.max(1, sections.length)}, minmax(0, 1fr))` }}>
+          {sections.map((sec) => <SectionCard key={sec.title} section={sec} />)}
+        </div>
+      </div>
     </>
   );
 }
@@ -635,7 +570,6 @@ function Timeline({ items }: { items: ProformaMilestone[] }) {
             <span>
               <span className="pt-pf-tl-date">{p.date || '–'}</span>
               <span className="pt-pf-tl-label">{p.label}</span>
-              <span className="pt-pf-tl-month">{p.month}</span>
             </span>
           </li>
         ))}
@@ -646,73 +580,43 @@ function Timeline({ items }: { items: ProformaMilestone[] }) {
 
 interface Part { label: string; amount: number; share: number; slot: number }
 
-/** One column of Sources & Uses: title + total, a segmented bar, a compact table. */
-function SectionBlock({ section, showZero, unit }: { section: ProformaSection; showZero: boolean; unit: Unit }) {
+/** One Sources & Uses card: plain title, the total in big type, a coloured bar, and each line with its amount. Lines at $0 are left out. */
+function SectionCard({ section }: { section: ProformaSection }) {
   const totalLine = section.lines.find((l) => l.isTotal);
-  const items = section.lines.filter((l) => !l.isTotal);
+  const items = section.lines.filter((l) => !l.isTotal && num(l.amount) > 0);
   const total = totalOf(section);
-  const isSources = /sources/i.test(section.title);
+  const money = (x: number) => '$' + Math.round(x).toLocaleString('en-US');
 
-  // Colour follows the line in sheet order: the first five non-zero lines get a slot, the rest fold into Other.
-  const nonZero = items.filter((l) => num(l.amount) > 0);
-  const parts: Part[] = nonZero.slice(0, SLOTS).map((l, i) => ({ label: l.label, amount: num(l.amount), share: total ? num(l.amount) / total : 0, slot: i }));
-  const otherAmt = nonZero.slice(SLOTS).reduce((a, l) => a + num(l.amount), 0);
+  // Colour follows the line in sheet order: the first five lines get a slot, the rest fold into Other.
+  const parts: Part[] = items.slice(0, SLOTS).map((l, i) => ({ label: l.label, amount: num(l.amount), share: total ? num(l.amount) / total : 0, slot: i }));
+  const otherAmt = items.slice(SLOTS).reduce((a, l) => a + num(l.amount), 0);
   if (otherAmt > 0) parts.push({ label: OTHER, amount: otherAmt, share: total ? otherAmt / total : 0, slot: -1 });
   const slotOf = new Map(parts.map((p) => [p.label, p.slot]));
 
-  const shown = showZero ? items : items.filter((l) => num(l.amount) !== 0);
-  const money = (x: number) => '$' + Math.round(x).toLocaleString('en-US');
-  const val = (l: ProformaLine) => l[unit] || '–';
-  const unitLabel = UNITS.find((u) => u.key === unit)!.label;
-
   return (
-    <div className="pt-pf-section">
-      <div className="pt-pf-section-head">
-        <h4 className="pt-pf-section-title">{section.title}</h4>
-        <span className="pt-pf-section-total">{totalLine?.amount || money(total)}</span>
-      </div>
+    <div className="pt-pf-section" title={section.title}>
+      <h4 className="pt-pf-section-title">{cardTitle(section.title)}</h4>
+      <div className="pt-pf-section-total">{shortMoney(totalLine?.amount || money(total))}</div>
       {parts.length > 0 && (
         <div className="pt-pf-bar" role="img" aria-label={`${section.title}: ` + parts.map((p) => `${p.label} ${money(p.amount)} (${pct(p.share)})`).join(', ')}>
           {parts.map((p) => (
             <div key={p.label} className={`pt-pf-seg ${p.slot < 0 ? 'pt-pf-seg-other' : `pt-pf-seg-${p.slot}`}`} style={{ flexGrow: p.amount }}
-              title={`${p.label}: ${money(p.amount)} (${pct(p.share)})`}>
-              {p.share >= 0.12 && <span>{pct(p.share)}</span>}
-            </div>
+              title={`${p.label}: ${money(p.amount)} (${pct(p.share)})`} />
           ))}
         </div>
       )}
-      <table className="pt-pf-table">
-        <thead>
-          <tr>
-            <th>Item</th>
-            <th className="pt-num">Share</th>
-            {isSources && <th className="pt-num" title="Running total of the capital stack, from the model">Stack</th>}
-            <th className="pt-num">{unitLabel}</th>
-          </tr>
-        </thead>
-        <tbody>
-          {shown.map((l, i) => {
-            const amt = num(l.amount);
-            const slot = slotOf.has(l.label) ? slotOf.get(l.label)! : amt > 0 ? -1 : null;
-            return (
-              <tr key={`${l.label}-${i}`}>
-                <td>{slot !== null ? <i className={slot < 0 ? 'pt-pf-sw pt-pf-seg-other' : `pt-pf-sw pt-pf-seg-${slot}`} /> : <i className="pt-pf-sw" />}{l.label}</td>
-                <td className="pt-num">{amt && total ? pct(amt / total) : '–'}</td>
-                {isSources && <td className="pt-num">{l.pct || '–'}</td>}
-                <td className="pt-num">{val(l)}</td>
-              </tr>
-            );
-          })}
-          {totalLine && (
-            <tr className="pt-pf-total">
-              <td>{totalLine.label}</td>
-              <td className="pt-num">100%</td>
-              {isSources && <td className="pt-num" />}
-              <td className="pt-num">{val(totalLine)}</td>
-            </tr>
-          )}
-        </tbody>
-      </table>
+      <ul className="pt-pf-card-lines">
+        {items.map((l, i) => {
+          const slot = slotOf.has(l.label) ? slotOf.get(l.label)! : -1;
+          return (
+            <li key={`${l.label}-${i}`} title={`${l.label}: ${l.amount}${total ? ` (${pct(num(l.amount) / total)})` : ''}`}>
+              <i className={slot < 0 ? 'pt-pf-sw pt-pf-seg-other' : `pt-pf-sw pt-pf-seg-${slot}`} />
+              <span className="pt-pf-card-line-label">{l.label}</span>
+              <span className="pt-pf-card-line-amt">{shortMoney(l.amount)}</span>
+            </li>
+          );
+        })}
+      </ul>
     </div>
   );
 }
