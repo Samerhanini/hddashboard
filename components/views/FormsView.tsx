@@ -27,15 +27,18 @@ function fmtDate(iso: string): string {
 }
 
 /** One party to a legal document: the company, its contact, its address and who signs for it. */
-export type PartyRole = '' | 'Buyer' | 'Seller' | 'Landlord' | 'Tenant' | 'Broker' | 'Escrow agent';
-export const PARTY_ROLES: Exclude<PartyRole, ''>[] = ['Buyer', 'Seller', 'Landlord', 'Tenant', 'Broker', 'Escrow agent'];
-type Party = { id: string; role: PartyRole; contactName: string; company: string; street: string; cityStateZip: string; email: string; signer: string; signerTitle: string };
+export type PartyRole = '' | 'Buyer' | 'Seller' | 'Landlord' | 'Tenant' | 'Broker' | 'Escrow agent' | 'Partner';
+export const PARTY_ROLES: Exclude<PartyRole, ''>[] = ['Buyer', 'Seller', 'Landlord', 'Tenant', 'Broker', 'Escrow agent', 'Partner'];
+/** A party's title within its role (e.g. a Partner who is the GP). Metadata only — it never changes the letter wording. */
+export type RoleTitle = '' | 'GP' | 'LP' | 'Managing Partner' | 'Partner 1' | 'Partner 2' | 'Partner 3';
+export const PARTY_ROLE_TITLES: Exclude<RoleTitle, ''>[] = ['GP', 'LP', 'Managing Partner', 'Partner 1', 'Partner 2', 'Partner 3'];
+type Party = { id: string; role: PartyRole; roleTitle: RoleTitle; contactName: string; company: string; street: string; cityStateZip: string; email: string; signer: string; signerTitle: string };
 type NdaFields = { parties: Party[]; project: string; purpose: string; effectiveDate: string; termYears: string; governingLaw: string };
 
 let partySeq = 0;
 const newPartyId = () => `party-${++partySeq}`;
-const haniniParty = (role: PartyRole = ''): Party => ({ id: 'party-hanini', role, contactName: 'Samer Hanini', company: 'Hanini Group', street: '87 Halsey Street', cityStateZip: 'Newark, NJ 07102', email: '', signer: 'Samer Hanini', signerTitle: 'Managing Member' });
-const emptyParty = (role: PartyRole = ''): Party => ({ id: newPartyId(), role, contactName: '', company: '', street: '', cityStateZip: '', email: '', signer: '', signerTitle: '' });
+const haniniParty = (role: PartyRole = ''): Party => ({ id: 'party-hanini', role, roleTitle: '', contactName: 'Samer Hanini', company: 'Hanini Group', street: '87 Halsey Street', cityStateZip: 'Newark, NJ 07102', email: '', signer: 'Samer Hanini', signerTitle: 'Managing Member' });
+const emptyParty = (role: PartyRole = ''): Party => ({ id: newPartyId(), role, roleTitle: '', contactName: '', company: '', street: '', cityStateZip: '', email: '', signer: '', signerTitle: '' });
 
 const partyName = (p: Party) => p.contactName.trim() || p.company.trim() || '';
 
@@ -572,6 +575,13 @@ function PartyCard({ n, party, onChange, onRemove, canRemove }: { n: number; par
                 <select value={party.role} onChange={(e) => setRole(e.target.value as PartyRole)}>
                   <option value="">Select a role</option>
                   {PARTY_ROLES.map((r) => <option key={r} value={r}>{r}</option>)}
+                </select>
+              </label>
+              <label className="pt-form-field pt-party-role-title">
+                <span>Role Title</span>
+                <select value={party.roleTitle} onChange={(e) => set('roleTitle')(e.target.value as RoleTitle)}>
+                  <option value="">Select a role title</option>
+                  {PARTY_ROLE_TITLES.map((r) => <option key={r} value={r}>{r}</option>)}
                 </select>
               </label>
             </div>

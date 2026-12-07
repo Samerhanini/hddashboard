@@ -575,6 +575,7 @@ button.pt-welcome-link:hover .pt-welcome-name{text-decoration:underline}
 .pt-form-row>.pt-form-field{flex:1 1 0;min-width:0}
 /* The Role dropdown sits on its own line and stays narrow. */
 .pt-form-row>.pt-form-field.pt-party-role{flex:0 0 168px}
+.pt-form-row>.pt-form-field.pt-party-role-title{flex:0 0 200px}
 @media (max-width:520px){.pt-fsec .pt-form-fields>.pt-form-field{flex-basis:100%}}
 @media (max-width:1000px){.pt-form-split{grid-template-columns:1fr}.pt-form-right{position:static;max-height:none;overflow:visible}}
 .pt-loi-crm-row{display:flex;gap:var(--cds-gap-sm);flex-wrap:wrap}
