@@ -2,7 +2,7 @@
 
 import type {
   AgendaNoteRow, AppfolioIncomeStatementRow, AppfolioLeaseExpirationRow, AppfolioLoanRow, AppfolioRentRollRow, AppfolioSpendRow, AppfolioWorkOrderRow, CrmContactRow, HoursRow, LegalDocRow, ManualTaskNote, MeetingRow,
-  MyTaskRow, PhaseRow, ProformaSection, ProjectRateRow, PropertyPortfolioRow, QbArRow, QbSalesRow, RosterRow, TaskRow, TodayEvent,
+  MyTaskRow, PhaseRow, ProformaSection, ProjectRateRow, ProjectRow, PropertyPortfolioRow, QbArRow, QbSalesRow, RosterRow, TaskRow, TodayEvent,
 } from './types';
 import { useDataset } from './useDataset';
 import { RULES } from './validate';
@@ -25,6 +25,9 @@ export const useProjectHours = (projectId: string | null) =>
 /** projectRates: billable rate per hour for each user on the selected project (Zoho Projects users). */
 export const useProjectRates = (projectId: string | null) =>
   useDataset<ProjectRateRow>(projectId ? `/api/projects/${projectId}/rates` : null);
+
+/** projects: every Zoho project (name, status, portfolio) — the LOI Project Name search. */
+export const useProjects = (on = true) => useDataset<ProjectRow>(on ? '/api/projects' : null);
 
 export const useQbSales = (on = true) => useDataset<QbSalesRow>(on ? '/api/quickbooks/sales' : null);
 export const useQbAr = (on = true) => useDataset<QbArRow>(on ? '/api/quickbooks/ar' : null);
