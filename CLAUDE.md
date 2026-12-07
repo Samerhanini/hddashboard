@@ -1,60 +1,294 @@
-# Hanini Projects & Tasks — website
+# Hanini Hub — handoff brief for Claude
 
-## Goal
-Rebuild the "Projects & Tasks" dashboard (originally a claude.ai dashboard artifact) as a standalone,
-private website for Hanini staff. Same layout, views and behaviour; live data from our systems.
+A working brief for making changes to the Hanini Hub dashboard. Written Dec 5, 2026.
+This file IS the repo's `CLAUDE.md` (it replaced the November build plan Dec 7,
+2026; that plan is in git history, and `reference/` is its source material,
+kept as history). It describes the app **as it is now**. Keep it current with
+every change: update the "Where things stand" header (main hash + newest-first
+PR list) after each merge.
 
-Everything about the original is in `reference/`:
-- `reference/page.html` — markup (department tabs, project tiles, seven views)
-- `reference/styles.css` — styles (with approximate design tokens at the top)
-- `reference/ui.js` — all drawing/interaction logic (each `dash.draw(...)` block ≈ one React component)
-- `reference/data-loaders.js` — how each raw API answer becomes rows (the row shapes the UI expects)
-- `reference/datasets.json` — every data source: which system, endpoint/tool, arguments, IDs
-- `reference/agenda-template.json` — the weekly agenda outline
+## What this is
 
-Treat `reference/` as read-only source material. Keep the row shapes from `data-loaders.js` so UI logic ports over cleanly.
+**Hanini Hub** is the private internal dashboard for Hanini Group (real estate:
+development, design, construction, property management, New Jersey). Staff sign in
+with Google, restricted to `@hanini.com`.
+
+- Live: https://hanini.vercel.app
+- Repo: https://github.com/Samerhanini/hddashboard (private)
+- Hosting: Vercel, project `hanini` (renamed from `hddashboard` Dec 6), team `hanini1`. Every merge to `main`
+  auto-deploys to production.
+- Owner: Samer Hanini (samer@hanini.com). He directs changes in short messages
+  and checks everything live himself. Build what he asked for, verify it live,
+  report what you did and what is still open. Do not over-explain.
 
 ## Stack
-- Next.js (App Router) + TypeScript, deployed on Vercel.
-- d3 v7 for the Gantt chart and formatting (as in the original).
-- Plain CSS ported from `reference/styles.css` (CSS modules or a global stylesheet; no Tailwind needed).
-- SWR (or React Query) for client data fetching against our own `/api/*` routes.
-- Auth: Auth.js (NextAuth) with Google sign-in, restricted to `@hanini.com` accounts. Every page and API route requires a session.
 
-## Architecture rules
-- ALL third-party calls happen server-side in `app/api/*` route handlers. Never expose tokens or keys to the browser.
-- Credentials come from environment variables only (see `.env.example`). Never commit `.env.local`.
-- One API route per dataset in `datasets.json`, e.g. `/api/projects`, `/api/projects/[projectId]/tasks`,
-  `/api/projects/[projectId]/phases`, `/api/projects/[projectId]/hours`, `/api/roster`, `/api/agenda`,
-  `/api/meetings?bldg=`, `/api/crm/contacts?q=`, `/api/quickbooks/sales`, `/api/quickbooks/ar`, `/api/appfolio/*`.
-- Validate every filter input with the regexes in `datasets.json` → `rules` before using it.
-- Cache read routes briefly (e.g. 5 minutes) to avoid API rate limits; bust the roster cache after writes.
-- Roster write-backs (`ptWriteCells`, `ptAddRow`, `ptRemoveRow` in ui.js) become POST/PATCH/DELETE routes on `/api/roster`
-  using the Google Sheets API with the service account. Keep the safety check before deleting a row.
+- Next.js 16 (App Router) + TypeScript. `npm run dev`, `npm run build`,
+  `npm run typecheck` (`tsc --noEmit` — run this before every PR; it must be clean).
+- d3 v7 for the Gantt chart and number formatting. SWR for client data fetching
+  against the app's own `/api/*` routes.
+- Plain global CSS in `app/globals.css` (`.pt-*` classes). No Tailwind.
+- Auth: Auth.js (NextAuth) with Google sign-in, `@hanini.com` only. Every page
+  and API route requires a session. **All third-party calls happen server-side
+  in `lib/server/*` and `app/api/*`. Never expose tokens or keys to the browser.**
+- Credentials come from environment variables only (see `.env.example`).
+  Never commit `.env.local`. **Never print, repeat, or log any token, client
+  secret, or key — in replies, code, or logs.**
 
-## Data sources (server-side)
-- Zoho Projects (portal 854982967): OAuth refresh-token flow → access token. Projects list, tasks by project
-  (open filter + all-pages), phase (milestone) details, and per-person hours from Bulk Time Logs
-  (`/projects/{id}/timelogs?view_type=projectspan`, scope `ZohoProjects.timesheets.READ` — each
-  log entry counts under the person who logged it; the old task-total split is only a fallback
-  while that scope is missing). Billable rates per hour come from the same project's users
-  (`/projects/{id}/users`, scope `ZohoProjects.users.READ` — each user's `invoice` /
-  `budget.rate_per_hour`, the BILLABLE rate; `budget.cost_per_hour`, the internal staff
-  cost, is never read or shown). US data center unless env says otherwise.
-- Zoho CRM: same Zoho OAuth client (scopes for CRM), Contacts search.
-- Google Sheets + Drive: service account (JSON key in env). Sheet `1h-64cziAfN6mlFV0nv_2m_DoNnB2BoUqiKVobIkWqQI`,
-  tabs `Roster` (tab id 401964840) and `Agenda`. Drive: search "Notes by Gemini" docs, export as text, parse Summary/Next steps.
-  The Gemini notes may sit in personal drives: they must be shared with the service account (or use domain-wide delegation).
-- QuickBooks Online (UrbanCore Builders LLC): OAuth2 refresh token + realm ID. Reports `CustomerSales` and `AgedReceivables`.
-  QuickBooks refresh tokens rotate — persist the newest one (e.g. Vercel KV / a small DB), not just env.
-- AppFolio: static JSON snapshots in `data/appfolio_spend.json` and `data/appfolio_loans.json` (shown as "snapshot of <date>").
+## Repo layout — what owns what
 
-## Matching rules (keep exactly)
-- Department = project name prefix HD / UC / BS.
-- QuickBooks match: `ptQbMatch` in ui.js. AppFolio match: `ptAfMatch`. Meeting building key: `ptBldgOf`.
-- Agenda notes keyed by project name + ISO week (`2026-W48`) + section + item.
+- `app/` — pages, `layout.tsx`, `manifest.ts`, `globals.css`, `api/*` routes.
+  `app/page.tsx` builds the userbar. `proxy.ts` gates auth (and excludes the
+  manifest/icons from auth).
+- `auth.ts` — Google provider; requests `calendar.readonly` scope and forces a
+  consent screen (`prompt: 'consent select_account'`) so the calendar scope is
+  granted.
+- `components/Dashboard.tsx` — the shell: page state, topbar, sidebar gating,
+  view state. `components/DashboardContext.tsx` — shared state (section,
+  department, portfolio, project, view, role, `canEdit`, `canManageAccess`,
+  `selectedProperty`, `skView`).
+- `components/TierNav.tsx` — the sidebar tiers (below).
+- `components/ViewNav.tsx` — the T5 project-view bar. `components/SkViewNav.tsx`
+  — the equivalent bar on the Properties page.
+- `components/ProjectBrowser.tsx` — T4 project tiles + Active/Opportunities bar.
+  `components/PropertyBrowser.tsx` — T4 property tiles in SK.
+- `components/views/` — one file per view/page: `WelcomeView` (home),
+  `PeopleView` (CRM contacts), `OverviewView` (People tab / roster),
+  `AgendaView`, `ScheduleView`, `FinanceView` (QuickBooks + AppFolio cards),
+  `ResourcesView` (hours by person), `ProformaView`, `LegalView` + `MediaView`
+  (placeholders), `MeetingsView`, `SettingsView`, `FormsView` (the Legal page:
+  NDA + LOI templates), `PropertiesView`, `SkPnLView`, `SkLeasingView`,
+  `SkWorkOrdersView`, `brands.ts` (brand themes), `loiTemplates.ts`,
+  `pasteFill.ts`.
+- `lib/types.ts` — shared types, `View` union, `VIEWS`, `OP_HIDDEN_VIEWS`,
+  `DEPTS`, `AccessLevel` + `ACCESS_LEVELS`, `normalizeRole`, `canEditRole`,
+  `canManageAccessRole`.
+- `lib/rules.ts` — `TIER1_SECTIONS`, `PORTFOLIO_BUTTONS`, `SK_PORTFOLIO_BUTTONS`,
+  `deptFamily`, `projectVisible`, `canSeeProperties`, `isOpportunityProject`,
+  matching helpers (`afMatch`, `qbMatch`).
+- `lib/server/` — server-only loaders: `zoho.ts` (**the OAuth client — not to
+  be confused with `lib/server/parse/zoho.ts`, the parsers module**),
+  `zohoProjects.ts`, `zohoCrm.ts`, `access.ts` (Access tab),
+  `propertyPortfolios.ts`, `finance.ts`, `googleSheets.ts`, `googleDrive.ts`,
+  `googleCalendar.ts`, `taskNotes.ts`, `matrixTiers.ts`, `projectOverrides.ts`,
+  `myTasks.ts`, `proforma.ts`, `roster.ts`, `session.ts`.
+- `lib/hooks.ts` — SWR hooks (`useDataset`, `usePeople`, `usePropertyPortfolios`,
+  etc.). `lib/fixtures/` — sample data used when a source has no key.
+- `data/` — AppFolio JSON snapshots (see Data sources).
+- `reference/` — the original claude.ai artifact. Read-only history.
 
-## Working style
-- Build incrementally, one view at a time, and run `npm run dev` to check each.
-- Start with mock data from fixtures if credentials aren't set yet; switch to live when env vars exist.
-- Ask before adding new dependencies beyond the stack above.
+## Running locally
+
+```bash
+git clone https://github.com/Samerhanini/hddashboard.git
+cd hddashboard
+npm install
+cp .env.example .env.local   # fill it in; without keys the app shows sample data
+npm run dev                  # http://localhost:3000
+```
+
+Env vars (names only — get values from Samer or Vercel, never invent them):
+`AUTH_SECRET`, `AUTH_GOOGLE_ID`, `AUTH_GOOGLE_SECRET`, `AUTH_ALLOWED_DOMAIN`,
+`ZOHO_CLIENT_ID`, `ZOHO_CLIENT_SECRET`, `ZOHO_REFRESH_TOKEN`, `ZOHO_DC`,
+`ZOHO_PORTAL_ID`, `GOOGLE_SERVICE_ACCOUNT_JSON`, `ROSTER_SPREADSHEET_ID`,
+`ROSTER_SHEET_TAB_ID`, `QBO_CLIENT_ID`, `QBO_CLIENT_SECRET`,
+`QBO_REFRESH_TOKEN`, `QBO_REALM_ID`, `QBO_ENVIRONMENT`, `KV_REST_API_URL`,
+`KV_REST_API_TOKEN`, `CRM_SHEET_API_KEY`.
+
+## Shipping a change
+
+1. `git pull` first — Samer, Sina (another agent), and Claude all push to this
+   repo. `git fetch origin main` before comparing or branching.
+2. Branch from `main`, make the change, run `npm run typecheck` (must be clean).
+3. Open a PR against `main`, squash-merge once checks pass. Vercel deploys
+   `main` automatically.
+4. **Verify live on production** (`https://hanini.vercel.app`) as
+   samer@hanini.com — never a preview URL (sign-in on preview URLs fails with
+   `redirect_uri_mismatch`). Confirm the exact behaviour requested, measure
+   sizes/heights when Samer gives numbers, and report pass/fail per check.
+5. Keep PRs small and single-purpose. Name branches descriptively
+   (e.g. `t5-legal-100px`, `op-t5-hide-views`).
+
+## UI vocabulary (Samer's names — use them with him)
+
+- **Tier 1** — sidebar top row: 8 squares of 48px. Home (house icon), then
+  department letters **HD, BS, UC, SK, VN, OP**, then the Settings gear (admins
+  only). Filters projects by department family: Dev = HD + HDO (Opportunities
+  stay with Dev), Design = BS + BSO, Build = UC, Venture = HC, Opps = OP
+  (J26 projects — **not** Opportunities), Asset = SK → Properties page.
+  `.pt-square` is 48×48px; letter squares use 15px/600 type.
+- **Tier 2** — portfolio squares: **All, HG, AX, HR** on project pages;
+  **All, HG, HR, 3D** in SK (from the Properties tab on the Roles Matrix sheet).
+  The 2 Kirk/JK projects show only under All.
+- **Tier 3 (Master Views)** — Projects, **Legal**, People + 1 blank square.
+  (Legal was "Documents" until Dec 5, 2026 — the NDA/LOI page. The internal
+  page id is still `'documents'`.)
+- **T4** — the Projects section: project tiles in the sidebar (or property
+  tiles in SK, each with a portfolio badge + loan count).
+- **T5** — the project view bar at the top of a project: People, Agenda,
+  Schedule, Finance, Proforma, Legal, Media. (Meetings left the bar Dec 5 and
+  lives as a button at the top right of the Agenda page; Resources left the bar
+  the same day and lives as a button at the top right of the Finance page.)
+  In OP the bar shows only Finance, Legal, Media. On the Properties page the
+  bar is Overview, P&L, Leasing, Work Orders.
+- **Tier 6** — the brand theme buttons on the Legal page: 48px T1-style
+  squares with initials HD, HG, HC, BS, UC, SK (each in its brand's accent
+  color; full brand name on hover). They recolor the NDA/LOI letterhead.
+- Home page — "Welcome to Hanini Hub": stat cards + one fixed-height (320px)
+  task card per project, 3 columns, internal scroll. Main column caps at
+  1600px on every page; sidebar is 224px.
+- Department colors: HD/HDO/HC blue `#2f6fbd`, UC orange `#d9822b`, BS/BSO
+  burgundy `#800020`, OP green `#3d9970`. Opportunity badges (HO/BO) are
+  inverted wireframes.
+- Header buttons on Agenda/People pages use `.pt-print-btn` (rectangular,
+  32px tall, right-aligned in a flex group) — not the old `.pt-hidden-btn` pill.
+
+## Data sources
+
+- **Zoho Projects** (portal `854982967`, US data centre): 85 projects; tasks,
+  phases (milestones), hours from Bulk Time Logs. One Self Client refresh token
+  covers Projects + CRM. Task statuses: Open, In Progress, In Review, To be
+  Tested, On Hold, Delayed, Closed, Cancelled — there is **no "Completed"**
+  status; completed tasks are "Closed". Phases report `is_completed` at the
+  top level of the phase response.
+- **Zoho CRM** ("hanini" org): 1,373 contacts. People page splits them into
+  Development 933 / Design 94 / Construction 223 / Property Management 2 by
+  the union of the `Department` and `Department_new` fields; HG Team, LS, SA
+  and personals never appear there (121 contacts are in no department).
+- **HG-Project Roles Matrix sheet** (`1UYTc4oaOUQYIeLAADJpOSRqazCxQoCpqcCXIHG9rFsY`):
+  Roles x Projects (People tab order + CRM confirmation, green `#D9EAD3`),
+  Project (portfolio/department/status overrides), Agenda (template view for
+  non-HD projects), Task Notes (manual Agenda notes), Access (Settings access
+  rules), Properties (40 AppFolio properties with portfolio assignments).
+- **Roster sheet** (`1h-64cziAfN6mlFV0nv_2m_DoNnB2BoUqiKVobIkWqQI`, tab `Roster`):
+  drives the People tab. Service account
+  `hddashboard-roster@hd-dashboard-515821.iam.gserviceaccount.com` (GCP project
+  `hd-dashboard-515821`) has Editor on both sheets.
+- **AppFolio** (Skye Property Management): static JSON snapshots in `data/`,
+  **not** a live API. `appfolio_spend.json` + `appfolio_loans.json` (as of
+  2026-11-26: 40 properties, 30 loans) and the Dec 5 snapshots
+  `appfolio_income_statement.json`, `appfolio_rent_roll.json`,
+  `appfolio_lease_expirations.json`, `appfolio_work_orders.json`
+  (as of 2026-12-05). Fresh exports come from AppFolio CSVs via the local
+  scripts `build_appfolio_snapshots.py` / `build_appfolio_sk_snapshots.py`
+  (kept in the repo root, never deployed).
+- **QuickBooks Online** (UrbanCore Builders LLC): sales + A/R, figures for UC
+  projects only. **Sales/AR are still sample data** — the live connection is
+  the one unconnected piece.
+- **Meetings tab**: Gemini "Notes by Gemini" docs from the Google Meet Drive
+  folder, parsed into summary + next steps. 8 notes are still unreadable (403,
+  not shared with the service account); ~1/3 of notes are owned by others.
+- **Agenda notes**: auto-matched from the latest 5 meeting notes (closest line
+  per task, threshold 2 matched tokens, first names only, each line used once).
+  Manual notes (the `+` button) save to the Task Notes tab **and** post as a
+  comment on the Zoho Projects task (posted as Samer); sheet save wins if
+  Zoho fails. Clearing a note posts nothing.
+- **Proforma tab**: reads Sources & Uses from the HDFM master model. **Blocked:
+  the HDFM sheet is not shared with the service account**, so `/api/proforma`
+  errors — Samer needs to share it as Viewer; no code change needed after that.
+- Home task feed: open tasks across all projects assigned to the signed-in
+  user (full name or first name match); a total Zoho load failure must error,
+  never render as an empty list. The home schedule section was removed; the
+  calendar route exists but the UI no longer shows it.
+
+## Access model (Settings page)
+
+- Levels: **Super Admin** (everything, manages access for everyone),
+  **Admin** (everything, manages access, but can't change the Super Admin or
+  add/promote Admins), **Manager** (own departments + projects, can edit),
+  **Associate** (same view, read-only), **Intern** (listed projects only,
+  read-only). Blank role = Manager. No Access row = sees everything (fail-open).
+  Samer (samer@hanini.com) is Super Admin by email regardless of his row.
+- Departments in Settings: HD, HDO, UC, BS, BSO, HC, **SK, VN**, OP.
+  **VN** grants HC-department projects (Ventures — Al Haffar). **SK** grants the
+  Properties page (SK has no Zoho department). The SK square hides without it.
+  The two SK-named Zoho projects (`SK - App Folio Profiles`, `SK-Management Hub`)
+  have no department in Zoho and surface only via All or by name.
+- Read-only levels are enforced server-side on `/api/task-notes` and
+  `/api/roster`, and the UI hides editors for them. The Tier 1 Settings square
+  shows only for Super Admins and Admins.
+- Department overrides live in `lib/rules.ts` (`DEPT_OVERRIDES`): HDO =
+  HD111MAI-SCH + HDRUSTMALL-Main; BSO = 7 On Hold BS projects. `-J26-` in a
+  project name ⇒ OP.
+
+## Standing rules
+
+- **Never print, repeat, or log any token, client secret, or key.** (Samer's
+  rule, Nov 26, 2026.)
+- **No writes to Zoho CRM or Zoho Projects without Samer's explicit go-ahead
+  each time** — no merges, deletes, department pushes, or task edits. The only
+  Zoho write path built is Agenda-note comments (above). Read-only is fine.
+- **Never show `budget.cost_per_hour`** (internal staff cost). Billable rates
+  only (`invoice` field, falling back to `budget.rate_per_hour`).
+- Verify every change live on production before reporting it done. Treat
+  automated verification reports as loose paraphrase — re-check quoted copy
+  and specifics against the shipped code when they matter.
+- Samer's review preference: for visual dashboard work he wants to see it
+  before it goes live, unless he says "go live" / "lets go live". Small
+  changes he asks for directly (labels, buttons, layout tweaks) go live
+  without a preview.
+- `components/DeptTabs.tsx` was deleted on remote `main` (PR #46) but still
+  shows in some local clones with a stale git index, producing one expected
+  `tsc` error (`selectDept` does not exist). Ignore that one error; any other
+  typecheck error is real. (A fresh clone does not have it.)
+- Do not add new dependencies without asking. Do not rename the
+  `reference/` folder or the FormsView letterhead "Hanini Group" wording
+  (company name, not app name).
+
+## Where things stand (Dec 7, 2026, main `28aede6`)
+
+Recent work, newest first: **#111 Sign-in page uses device-width viewport so it fits a phone screen (merged Dec 7, ~12:06 AM, main 28aede6) — the dashboard's fixed 1440px viewport pushed the sign-in button below the fold on a phone; the sign-in page alone now exports its own viewport (device-width, initial scale 1). Verified live Dec 7 ~12:07 AM on Samer's iPhone: heading, subtitle, and "Sign in with Google" button all visible at once, no scrolling. Phone blank-page mystery closed: it was never blank, the button was below the fold.** · **#110 Save legal docs into the Hanini Hub shared drive (merged Dec 6, ~11:47 PM, main aac42e9) — the service account has no storage quota, so files now go into the "Hanini Hub" shared drive's "Hanini Hub — Legal Documents" folder (fixed folder id 1ip49YKJ4FYamnvnucWDW0DYeI2nHf5EV, env-overridable LEGAL_DOCS_FOLDER_ID); every Drive call carries supportsAllDrives. VERIFIED LIVE Dec 6 ~11:52 PM: all five test documents saved under HD24COMM-Main (NDA + 4 LOIs, Party 2 Test Counterparty LLC) — each shows "Saved to Drive: Google Doc · PDF", all five list on the 24 Commerce Documents tab, all 10 files sit in the shared-drive folder, and the Legal sheet tab holds 5 rows. Save to Property / Project WORKS end to end. Test saves left in place per Samer's instruction.** · **#109 Save legal docs: create the Doc through Drive, not the Docs API (merged Dec 6, ~11:27 PM, main cf739ff) — the Docs API documents.create call failed for the service account with 'The caller does not have permission' (no My Drive for a subject-less service account), so createGoogleDoc now creates the Doc through the Drive API directly into the folder. Re-test Dec 6 ~11:29 PM: the permission error is GONE, but the save now fails with 'Service Accounts do not have storage quota' — the service account can create folders but not files; the fix Google names is a shared drive (or domain-wide delegation). Resolved Dec 6 ~11:42 PM: Samer chose a new 'Hanini Hub' shared drive (he's only a reader on HG-General; Lubna Yasin is its organizer). Shared drive created (id 0AF6ecmHJBvIoUk9PVA), folder 'Hanini Hub — Legal Documents' inside it (id 1ip49YKJ4FYamnvnucWDW0DYeI2nHf5EV), service account added as Content Manager. See #110. NOTE: the Role / Role Title dropdown styling fix (globals.css, built Dec 6 ~11:00 PM) is still UNPUSHED — separate PR, do not bundle it.** · **Rename to hanini.vercel.app — DONE Dec 6 (Vercel project renamed hddashboard → hanini; hanini.vercel.app added as a second Production domain, old hddashboard-five.vercel.app still works; GCP OAuth client "Vercel" lists both callback URIs; sign-in verified end to end on hanini.vercel.app Dec 6 ~10:55 PM; matrix CRM Apps Script Code.gs DASHBOARD_URL updated to hanini.vercel.app and saved Dec 6 ~11:13 PM). RESOLVED Dec 6 ~midnight: it was never blank — on his iPhone Chrome the sign-in page renders large and the "Sign in with Google" button sits below the fold; he had to scroll down to find it. (Verified the page itself renders fine in the in-app browser on his iPhone, cloud browser, Mac Chrome, and curl as iPhone UA.) Open follow-up, not yet asked: make the sign-in page fit a phone screen so the button shows without scrolling.** #108 Project Documents tab shows saved documents only (template cards off the project Documents tab; it lists only saved documents; templates stay on the master Legal page; the department-tick system is now unused but left in place) · #107 Party cards: Partner role and Role Title dropdown (Role gains Partner; Role Title dropdown — GP, LP, Managing Partner, Partner 1, Partner 2, Partner 3 — next to it on line 1; both metadata, neither changes the letter) · #106 Languages box starts right after Sign out again (greeting absolutely positioned so the long greeting text no longer stretches the left column; box starts 9px after Sign out, verified live) · #105 Greeting line back under the burger; start on Home and All (name-and-date line restored under the burger, big "Welcome" heading removed, page start forces Home in T1 + All in T2 and clears stale department hashes; verified live Dec 6, 10:26 PM: greeting text, no Welcome heading, Home + All selected) · #104 Legal page polish: Parties, collapsed cards, uniform card titles (section 1 is Parties with Party 1 and Party 2 loading collapsed; LOI descriptions uniform; card titles 22px) · #103 Use exact legal-tab FormsView with Save to Drive label (follow-up restoring the exact granted FormsView; verified on main the button still reads "Save to Property / Project", so the rename is live) · #102 Fix topbar buttons stacking; remove greeting line (PR #100 had deleted the .pt-topbar-row rule, stacking the three buttons vertically; grid reverted to the plain flex topbar, greeting line gone — **correction in #105: the greeting line was the wrong thing to remove; it came back under the burger and the big "Welcome" heading went instead; page start also forces Home + All**) · #101 Saved legal docs index moves to the Legal tab (index now on the "Legal" tab with a Parties column listing all parties; the "Save to Property / Project" button label shipped with it) · #100 Languages box spans Sign out to logo; adds Portuguese (home topbar is a two-row grid; box runs from Sign out to the hub logo; 18px unbolded; "Bem-vindo" sixth greeting) · #99 Legal cards: no department toggles, bigger titles, descriptions (toggles off every card; titles back to 28px; description line restored; per-department visibility now editable only on the sheet's Legal Docs tab) · #98 T5 Legal tab renamed Documents (project page tab + heading; master Tier 3 Legal page unchanged) · #97 Sign out by light/dark; languages spread out (Sign out back in the burger row; Welcome leads the five greetings, spread evenly, semibold) · #96 Languages box: exact 48px and centred (border-box on the box; logo's margin-left:auto dropped so the box's auto margins centre it — fixed the measured 50px height and ~125px left-of-centre) · #95 Greeting under the burger (Good evening line below the burger, lined up with Tier 1 row 2) · #94 Topbar alignment + languages box (48px controls top-align with Tier 1 row 1; multilingual Welcome in a 48px box in the topbar, centred between Sign out and the hub logo) · #93 Dark hub logo matches T1 Home tile ("hub" in #2f6fbd blue on the 12%-blue-tinted dark tile, replacing white on solid navy) · #92 Welcome heading in five languages ("Welcome" + Bienvenido · Hoş geldiniz · स्वागत है · أهلاً وسهلاً on the right) · #91 Legal documents: Save to Drive (Google Doc + PDF) — "Save to Property / Project" button on NDA/LOI forms, service-account folder "Hanini Hub — Legal Documents" shared with samer@hanini.com, index in the "Legal" tab on the Roles Matrix sheet (Date | Project | Property | Document | Parties | Doc URL | PDF URL | Doc ID | PDF ID | Saved by; all parties, not just the counterparty), saved section in the project Legal tab and on the Properties Overview; saved files are plain text only, no letterhead; placeholder fix included · #90 Hub logo light and dark versions (dark is Option C, white on solid navy, public/hub-logo-dark.png; theme toggle switches via html[data-theme="dark"], CSS-only; globals.css rules landed at end of file after an upload grant failure — functionally identical) · #89 Hub logo to the far right of the home topbar (margin-left:auto, still 100x100) · #88 Hub logo at 100px + LOI Project Name with Zoho search (verified live Dec 6, 9:08 PM: logo exactly 100×100, controls centred; party cards five-line; Project Name below Property address, typing "744" lists Zoho projects, picking HD744BRO-Main fills it; sections still 1 People / 2 Property or Project Description / 3 Financials / 4 Terms) · #87 Hub logo on the home page (Claude's Option A — navy "hub" on white with navy border — cropped from the options sheet to public/hub-logo.png, home topbar only) · #86 Party cards: five-line layout (Role / Contact + Company / Street + City, state / Email / Signer + Signer title; Email now on NDA cards too) · #85 LOI sections (1 People, 2 Property or Project
+Description, 3 Financials, 4 Terms; Property address is an AppFolio search
+over the 40 properties; party roles gain 'Escrow agent') · #84 parties list on
+every legal doc (same People section everywhere; Role dropdown Buyer/Seller/
+Landlord/Tenant/Broker on the same line as Contact Name; LOI letters read
+their people from the parties list, one signature block per counterparty) ·
+#83 NDA party cards: collapse chevron left of the Party label · #82 NDA
+parties compact (the Contact name field IS the Zoho CRM search; street + city
+share a line, signer + title share a line) · #81 NDA parties list (the NDA People section is a
+parties list — Party 1 Hanini prefilled, Party 2 empty, + Add party, min 2;
+each party card has its own Zoho CRM picker plus company, address, signer and
+title, and collapses to just the name; intro, §9 and signature blocks follow
+the list; superseded by #84, which put the same list on the LOIs) · #80 Proforma readable
+scenario picker · #77 Legal tab filtering fix (project Legal tab now
+resolves the project's department with `legalDeptForProject` in lib/rules.ts —
+name-prefix fallback, since rowDept is null for ordinary projects — and shows a
+loading note while ticks load) · #76 Corrected Legal model (the Tier 3 Legal
+page is the master view: it shows ALL documents always, toggles are the config;
+each project's T5 Legal tab shows only the documents ticked for that project's
+department; clicking a doc in the project tab opens its form on the master page
+via legalDocRequest) · #75 Legal document department toggles (each card has
+five 20px toggles HD/BS/UC/SK/VN; ticks save to a "Legal Docs" tab on the Roles
+Matrix sheet via `lib/server/legalDocs.ts` + `/api/legal-docs`; card titles
+18px; description lines removed; cards are divs with button behaviour) · #74
+Legal document cards 100px tall (NDA + 4 LOIs; reverts #73) · #73 T5 Legal
+button 100px (reverted by #74) · #72 T3 Documents→ Legal + Tier 6 brand squares · #71 Resources moved into Finance · #70 Agenda
+buttons match People (32px, right-aligned) · #69 Legal + Media T5 buttons,
+Meetings moved into Agenda · #68 OP T5 hides People/Agenda/Schedule/Proforma ·
+#67 OP T4 cleanup · #66 SK + VN departments in Settings · #65 SK views
+(Overview/P&L/Leasing/Work Orders from AppFolio) · #64 access levels ·
+#63 Settings gear to Tier 1 · #62 Settings hint to the top · #61 T4 property
+tiles in SK · #60 SK property portfolios + "Master Views" · #59 "DEPARTMENT"
+title removed · #58 Active/Opportunities bar · #57 Tier 1 letters · #56 Tier 1
+rename to codes · #55 Settings team list name-only · #54 Tier 1 icons redo.
+
+## Open items (do not start these without Samer saying so)
+
+- **Legal and Media view content**: buttons + placeholder pages exist; Samer
+  has not said what belongs in them.
+- **OP Meetings**: since #69, OP projects cannot reach the Meetings view (no
+  button in the bar, no Agenda view in OP). Flagged to Samer; awaiting his call.
+- **Proforma data blocked** (HDFM sheet not shared — see above).
+- **Logo**: recommended direction is to keep the red "h" and build the hub
+  into the letter (arch as hub node with spokes); a concept image exists but a
+  designer must vectorize it before it can replace `app/icon.png`.
+- **QuickBooks sales/AR still sample** (see above).
+- **8 Gemini meeting notes still 403** (share them, or domain-wide delegation
+  via `GOOGLE_IMPERSONATE_USER`).
+- **HG team Access rows**: 21 people seeded Dec 4; only Samer's row (Super
+  Admin) and one test save are confirmed — whether Samer has ticked departments
+  for the rest is unknown.
+- **Contacts review sheet**: the Department dropdown on the HG Main tab is
+  degraded (not a real dropdown list); rebuilding it needs his go-ahead.
+- The "Zoho Contacts Review" sheet and the contacts cleanup are a separate
+  workstream (own chat) — do not mix it into dashboard changes.
