@@ -643,3 +643,10 @@ body{padding:12px 24px 24px}
 .pt-theme-toggle svg{width:22px;height:22px}
 .pt-theme-toggle:hover{color:var(--color-fg);border-color:var(--color-fg-muted)}
 @media print{.pt-theme-toggle{display:none !important}}
+
+/* Light/dark hub logo (Dec 6, 2026): light is navy-on-white, dark is white-on-navy; the theme switch sets <html data-theme="dark">. */
+.pt-hub-logo-dark{display:none}
+:root[data-theme="dark"] .pt-hub-logo-light{display:none}
+:root[data-theme="dark"] .pt-hub-logo-dark{display:block}
+
+
