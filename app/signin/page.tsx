@@ -1,8 +1,15 @@
-import type { Metadata } from 'next';
+import type { Metadata, Viewport } from 'next';
 import { redirect } from 'next/navigation';
 import { ALLOWED_DOMAIN, auth, authConfigured, signIn } from '@/auth';
 
 export const metadata: Metadata = { title: 'Sign in · Hanini Hub' };
+
+// The dashboard renders at a fixed 1440px viewport (see layout.tsx), but
+// that pushes the sign-in button below the fold on a phone — Samer had to
+// scroll to find it (Dec 6, 2026). The sign-in page alone uses the device
+// width, so the card fits a phone screen with the button visible at once.
+// Desktop is unaffected (the card is 380px max, centred either way).
+export const viewport: Viewport = { width: 'device-width', initialScale: 1 };
 
 /** Only same-site paths are allowed as the place to return to after signing in. */
 function safeReturn(v: string | string[] | undefined): string {
