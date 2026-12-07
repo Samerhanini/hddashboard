@@ -483,8 +483,8 @@ function CrmNameField({ value, onChange, onUse }: { value: string; onChange: (v:
   );
 }
 
-/** One party card in the People section: role, contact from Zoho CRM, company, address and signer. Collapses to just the name. */
-function PartyCard({ n, party, onChange, onRemove, canRemove, showEmail }: { n: number; party: Party; onChange: (p: Party) => void; onRemove: () => void; canRemove: boolean; showEmail?: boolean }) {
+/** One party card in the People section: role, contact from Zoho CRM, company, address and signer. Collapses to just the name. Five lines: Role / Contact name + Company name / Street + City and state / Email / Signer + Signer title. */
+function PartyCard({ n, party, onChange, onRemove, canRemove }: { n: number; party: Party; onChange: (p: Party) => void; onRemove: () => void; canRemove: boolean }) {
   const [open, setOpen] = useState(true);
   const name = partyName(party) || 'Unnamed party';
   const set = (k: Exclude<keyof Omit<Party, 'id'>, 'role'>) => (v: string) => onChange({ ...party, [k]: v });
@@ -520,9 +520,9 @@ function PartyCard({ n, party, onChange, onRemove, canRemove, showEmail }: { n: 
                   {PARTY_ROLES.map((r) => <option key={r} value={r}>{r}</option>)}
                 </select>
               </label>
-              <CrmNameField value={party.contactName} onChange={set('contactName')} onUse={useContact} />
             </div>
             <div className="pt-form-row">
+              <CrmNameField value={party.contactName} onChange={set('contactName')} onUse={useContact} />
               <Field label="Company name" crm value={party.company} onChange={set('company')} placeholder="e.g. Acme Capital LLC" />
             </div>
             <div className="pt-form-row">
@@ -530,14 +530,12 @@ function PartyCard({ n, party, onChange, onRemove, canRemove, showEmail }: { n: 
               <Field label="City, state ZIP" crm value={party.cityStateZip} onChange={set('cityStateZip')} placeholder="e.g. Newark, NJ 07102" />
             </div>
             <div className="pt-form-row">
+              <Field label="Email" crm value={party.email} onChange={set('email')} placeholder="e.g. name@company.com" />
+            </div>
+            <div className="pt-form-row">
               <Field label="Signer" value={party.signer} onChange={set('signer')} placeholder="Who signs for this party" />
               <Field label="Signer title" value={party.signerTitle} onChange={set('signerTitle')} placeholder="e.g. Managing Member" />
             </div>
-            {showEmail && (
-              <div className="pt-form-row">
-                <Field label="Email" crm value={party.email} onChange={set('email')} placeholder="e.g. name@company.com" />
-              </div>
-            )}
           </div>
         </div>
       )}
@@ -618,7 +616,6 @@ function LoiForm({ brand, kind, values, onChange, parties, onPartiesChange, onPr
               onChange={setParty(p.id)}
               onRemove={() => onPartiesChange(parties.filter((x) => x.id !== p.id))}
               canRemove={parties.length > 2}
-              showEmail
             />
           ))}
         </div>
