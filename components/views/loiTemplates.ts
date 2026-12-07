@@ -57,6 +57,7 @@ const common = (): FieldDef[] => [
   { key: 'date', label: 'Letter date', type: 'date', initial: today() },
   { key: 'expires', label: 'Offer expires', type: 'date', initial: inDays(14) },
   { key: 'property', label: 'Property address', placeholder: 'e.g. 744 Broad Street, Newark, New Jersey' },
+  { key: 'projectName', label: 'Project Name', placeholder: 'Search Zoho projects…' },
 ];
 
 /** The people fields the LOIs used to render flat, now filled from the parties list. Kept for paste-fill: pasted names and companies land on the parties. */
@@ -262,7 +263,7 @@ export const FORM_SECTIONS: { id: FormSection; title: string }[] = [
   { id: 'terms', title: 'Terms' },
 ];
 const PEOPLE_KEYS = new Set(['guarantor']);
-const PROPERTY_KEYS = new Set(['property', 'blockLots', 'improvements', 'project', 'rsf', 'suite', 'use']);
+const PROPERTY_KEYS = new Set(['property', 'projectName', 'blockLots', 'improvements', 'project', 'rsf', 'suite', 'use']);
 const FINANCIAL_KEYS = new Set([
   'price', 'deposit1', 'deposit2', 'escrowAgent', 'financing',
   'capital', 'ourPct', 'theirPct', 'constructionCost', 'distributions', 'fees', 'feeSplit',
