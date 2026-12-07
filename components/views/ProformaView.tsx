@@ -3,6 +3,7 @@
 import { Fragment, useEffect, useRef, useState } from 'react';
 import { HDFM_URL } from '@/lib/types';
 import type { ProformaFact, ProformaMeta, ProformaMilestone, ProformaScenario, ProformaSection, ProformaSnapshot } from '@/lib/types';
+import { area as d3area, curveMonotoneX, line as d3line } from 'd3';
 import { useProforma } from '@/lib/hooks';
 import { useDashboard } from '../DashboardContext';
 
@@ -319,12 +320,13 @@ function Compare({ views, meta, scenarios }: { views: View[]; meta: ProformaMeta
       <CompareChart picked={picked} rows={cards.map((c) => ({ key: c.key, name: c.name, live: c.live, values: Object.fromEntries(HEADLINE.map((l) => [l, value(c, l)])) }))} />
       <div className="pt-pf-cmp-cards">
         {cards.map((c) => (
-          <div key={c.key} className="pt-pf-cmp-card">
+          <div key={c.key} className={`pt-pf-cmp-card${picked[0] in best && num(value(c, picked[0])) === best[picked[0]] && !!value(c, picked[0]) ? ' pt-pf-cmp-winner' : ''}`}>
             <div className="pt-pf-cmp-card-head">
               <span className={`pt-square pt-pf-sq${c.live ? ' pt-pf-sq-live' : ''}`} aria-hidden="true">{squareText(c.name)}</span>
               <span className="pt-pf-cmp-card-name">
                 <b>{c.name}</b>
                 <span className="pt-pf-muted">{c.live ? 'In the model now' : 'Saved'}</span>
+                {picked[0] in best && !!value(c, picked[0]) && num(value(c, picked[0])) === best[picked[0]] && <span className="pt-pf-cmp-win-tag">★ Best {plain(picked[0]).toLowerCase()}</span>}
               </span>
             </div>
             {c.summary && <p className="pt-pf-cmp-card-sum" title={c.summary}>{c.summary}</p>}
@@ -398,8 +400,8 @@ const tickText = (n: number, unit: string) =>
   unit === '%' ? `${+n.toFixed(1)}%` : unit === 'x' ? `${+n.toFixed(2)}x` : unit === '$' ? shortMoney(`$${Math.round(n)}`) : `${Math.round(n)}`;
 
 /** One line chart across the scenarios (Aldeeri, Dec 7): x = the scenarios, spread over the whole
-    Compare box; the chips pick which numbers to draw. The y-axis follows the picked numbers: their
-    real values when they share a unit, else each line as % of its best scenario. */
+    Compare box; y = the one number picked by clicking its row in the cards. Smooth line, soft fill,
+    best scenario in green. */
 function CompareChart({ rows, picked }: { rows: { key: string; name: string; live: boolean; values: Record<string, string> }[]; picked: string[] }) {
   const wrap = useRef<HTMLDivElement>(null);
   const [width, setWidth] = useState(800);
@@ -412,57 +414,70 @@ function CompareChart({ rows, picked }: { rows: { key: string; name: string; liv
     ro.observe(el);
     return () => ro.disconnect();
   }, []);
-  const metrics = HEADLINE.filter((l) => rows.some((r) => !isBlank(r.values[l])));
-  const lines = picked.filter((l) => metrics.includes(l));
-  const colorOf = lineColor;
-  const units = new Set(lines.map((l) => UNIT[l] ?? ''));
-  const indexed = units.size > 1;
-  const unit = indexed ? '' : [...units][0] ?? '';
-  const series = lines.map((l) => {
-    const raw = rows.map((r) => (isBlank(r.values[l]) ? NaN : num(r.values[l])));
-    const best = Math.max(...raw.filter((n) => !isNaN(n)));
-    return { label: l, y: raw.map((n) => (isNaN(n) ? NaN : indexed ? (best ? (n / best) * 100 : 0) : n)), color: colorOf(l) };
-  });
-  const all = series.flatMap((s) => s.y.filter((n) => !isNaN(n)));
-  let lo = all.length ? Math.min(...all) : 0;
-  let hi = all.length ? Math.max(...all) : 1;
-  const pad = (hi - lo) * 0.15 || Math.abs(hi) * 0.1 || 1;
-  lo -= pad; hi += pad;
-  const H = 150, L = 56, R = 24, T = 18, B = 22;
-  const IN = 36; // keep the end points clear of the axis labels
+  const label = picked.find((l) => rows.some((r) => !isBlank(r.values[l])));
+  if (!label) return <div className="pt-pf-chart" ref={wrap}><p className="pt-pf-muted pt-pf-chart-empty">Click a row in the cards below to chart it</p></div>;
+  const color = lineColor(label);
+  const unit = UNIT[label] ?? '';
+  const vals = rows.map((r) => (isBlank(r.values[label]) ? NaN : num(r.values[label])));
+  const known = vals.filter((n) => !isNaN(n));
+  const bestVal = Math.max(...known);
+  const bestIdx = vals.indexOf(bestVal);
+  const lowIdx = vals.indexOf(Math.min(...known));
+  let lo = Math.min(...known), hi = bestVal;
+  const pad = (hi - lo) * 0.25 || Math.abs(hi) * 0.1 || 1;
+  lo -= pad; hi += pad * 0.9;
+  const H = 150, L = 52, R = 20, T = 26, B = 24, IN = 40;
   const x = (i: number) => (rows.length === 1 ? (L + width - R) / 2 : L + IN + (i * (width - L - R - 2 * IN)) / (rows.length - 1));
   const y = (v: number) => T + ((hi - v) * (H - T - B)) / (hi - lo);
-  const ticks = Array.from({ length: 3 }, (_, i) => lo + ((hi - lo) * i) / 2);
+  const pts = vals.map((v, i) => [x(i), v] as [number, number]).filter(([, v]) => !isNaN(v));
+  const path = d3line<[number, number]>().x((p) => p[0]).y((p) => y(p[1])).curve(curveMonotoneX)(pts) ?? '';
+  const fill = d3area<[number, number]>().x((p) => p[0]).y0(H - B).y1((p) => y(p[1])).curve(curveMonotoneX)(pts) ?? '';
+  const ticks = [lo + (hi - lo) * 0.15, (lo + hi) / 2, hi - (hi - lo) * 0.15];
+  const gid = `pf-grad-${label.replace(/\W/g, '')}`;
+  const shown = (i: number) => shortMoney(rows[i].values[label]);
   return (
     <div className="pt-pf-chart" ref={wrap}>
-      <div className="pt-pf-chart-legend">
-        {lines.map((l) => <span key={l}><i style={{ background: colorOf(l) }} aria-hidden="true" />{plain(l)}</span>)}
-        {indexed && <span className="pt-pf-muted">mixed units, so each line is % of its best scenario</span>}
-        {!lines.length && <span className="pt-pf-muted">Click a row in the cards below to chart it</span>}
+      <div className="pt-pf-chart-head">
+        <span className="pt-pf-chart-title"><i style={{ background: color }} aria-hidden="true" />{plain(label)}</span>
+        {known.length > 1 && (
+          <span className="pt-pf-chart-pills">
+            <span className="pt-pf-chart-best">★ Winner: <b>{rows[bestIdx].name}</b> · {shown(bestIdx)}</span>
+            <span className="pt-pf-chart-range">Lowest: {rows[lowIdx].name} · {shown(lowIdx)}</span>
+          </span>
+        )}
       </div>
-      <svg width={width} height={H} role="img" aria-label={`Line chart of ${lines.map(plain).join(', ') || 'nothing'} by scenario`}>
-        {lines.length > 0 && ticks.map((t) => (
+      <svg width={width} height={H} role="img" aria-label={`${plain(label)} by scenario`}>
+        <defs>
+          <linearGradient id={gid} x1="0" x2="0" y1="0" y2="1">
+            <stop offset="0%" stopColor={color} stopOpacity={0.22} />
+            <stop offset="100%" stopColor={color} stopOpacity={0} />
+          </linearGradient>
+        </defs>
+        {ticks.map((t) => (
           <g key={t}>
             <line x1={L} x2={width - R} y1={y(t)} y2={y(t)} className="pt-pf-chart-grid" />
-            <text x={L - 8} y={y(t) + 4} textAnchor="end" className="pt-pf-chart-tick">{indexed ? `${Math.round(t)}%` : tickText(t, unit)}</text>
+            <text x={L - 8} y={y(t) + 4} textAnchor="end" className="pt-pf-chart-tick">{tickText(t, unit)}</text>
           </g>
         ))}
         {rows.map((r, i) => (
-          <text key={r.key} x={x(i)} y={H - 6} textAnchor="middle" className={`pt-pf-chart-x${r.live ? ' pt-pf-chart-x-live' : ''}`}>{r.name}</text>
+          <g key={r.key}>
+            <line x1={x(i)} x2={x(i)} y1={T - 6} y2={H - B} className="pt-pf-chart-guide" />
+            <text x={x(i)} y={H - 6} textAnchor="middle" className={`pt-pf-chart-x${r.live ? ' pt-pf-chart-x-live' : ''}`}>{r.name}{r.live ? ' · now' : ''}</text>
+          </g>
         ))}
-        {series.map((s) => {
-          const pts = s.y.map((v, i) => [x(i), v] as const).filter(([, v]) => !isNaN(v));
+        <path d={fill} fill={`url(#${gid})`} />
+        <path d={path} fill="none" stroke={color} strokeWidth={3} strokeLinecap="round" />
+        {vals.map((v, i) => {
+          if (isNaN(v)) return null;
+          const best = i === bestIdx && known.length > 1;
+          const c = best ? 'var(--color-good, #3d9970)' : color;
           return (
-            <g key={s.label}>
-              <polyline fill="none" stroke={s.color} strokeWidth={2.5} strokeLinejoin="round" points={pts.map(([px, v]) => `${px},${y(v)}`).join(' ')} />
-              {s.y.map((v, i) => (isNaN(v) ? null : (
-                <g key={i}>
-                  <circle cx={x(i)} cy={y(v)} r={4} fill="var(--color-panel)" stroke={s.color} strokeWidth={2.5}>
-                    <title>{`${rows[i].name} · ${s.label}: ${rows[i].values[s.label]}`}</title>
-                  </circle>
-                  {series.length <= 2 && <text x={x(i)} y={y(v) - 8} textAnchor="middle" className="pt-pf-chart-val" fill={s.color}>{shortMoney(rows[i].values[s.label])}</text>}
-                </g>
-              )))}
+            <g key={i}>
+              {best && <circle cx={x(i)} cy={y(v)} r={11} fill={c} opacity={0.16} />}
+              <circle cx={x(i)} cy={y(v)} r={best ? 6 : 4.5} fill={best ? c : 'var(--color-panel, #fff)'} stroke={c} strokeWidth={2.5}>
+                <title>{`${rows[i].name} · ${label}: ${rows[i].values[label]}`}</title>
+              </circle>
+              <text x={x(i)} y={y(v) - (best ? 14 : 11)} textAnchor="middle" className="pt-pf-chart-val" fill={c}>{best ? `★ ${shown(i)}` : shown(i)}</text>
             </g>
           );
         })}
