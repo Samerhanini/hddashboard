@@ -1,4 +1,5 @@
 import type { ProformaSnapshot } from '../types';
+import { legacyScenarioCode } from './proformaLegacyNames';
 import { proformaSnapshotTab, sheetsAddTab, sheetsValuesGet, sheetsValuesUpdateRaw } from './googleSheets';
 
 // Scenario snapshots saved with the Proforma tab's Save snapshot button. The HDFM
@@ -57,14 +58,26 @@ async function readStored(): Promise<Stored> {
     const values = await sheetsValuesGet(tabRange(`A2:G${LAST_ROW}`));
     const rows: ProformaSnapshot[] = [];
     const rowOf: Record<string, number> = {};
-    values.forEach((r, i) => {
-      const snap = parseRow(r);
+    const renames: Promise<unknown>[] = [];
+    const parsed = values.map((r) => parseRow(r));
+    const taken = new Set(parsed.flatMap((s) => (s ? [snapshotKey(s.code, s.name)] : [])));
+    parsed.forEach((snap, i) => {
       if (!snap) return;
+      // Old scenario names (Base, Freddie…) become the model's codes, once, in the sheet too.
+      const renamed = legacyScenarioCode(snap.code, snap.name);
+      if (renamed && !taken.has(snapshotKey(snap.code, renamed))) {
+        taken.add(snapshotKey(snap.code, renamed));
+        snap.name = renamed;
+        renames.push(
+          sheetsValuesUpdateRaw(tabRange(`B${i + 2}`), [[renamed]]).catch((err) => console.error('snapshot rename failed', err)),
+        );
+      }
       const key = snapshotKey(snap.code, snap.name);
       if (key in rowOf) return; // first row wins, as on save
       rowOf[key] = i + 2;
       rows.push(snap);
     });
+    await Promise.all(renames);
     return { rows, rowOf, nextRow: values.length + 2 };
   } catch (err) {
     // A missing tab answers "Unable to parse range": no snapshots yet.
