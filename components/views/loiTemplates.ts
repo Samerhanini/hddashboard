@@ -253,27 +253,29 @@ export const LOI_SPECS: Record<LoiKind, LoiSpec> = {
   },
 };
 
-/** The three input groups on the Forms page, in order. */
-export type FormSection = 'people' | 'financials' | 'terms';
+/** The four input groups on the Forms page, in order. */
+export type FormSection = 'people' | 'property' | 'financials' | 'terms';
 export const FORM_SECTIONS: { id: FormSection; title: string }[] = [
   { id: 'people', title: 'People' },
+  { id: 'property', title: 'Property or Project Description' },
   { id: 'financials', title: 'Financials' },
   { id: 'terms', title: 'Terms' },
 ];
 const PEOPLE_KEYS = new Set(['guarantor']);
+const PROPERTY_KEYS = new Set(['property', 'blockLots', 'improvements', 'project', 'rsf', 'suite', 'use']);
 const FINANCIAL_KEYS = new Set([
   'price', 'deposit1', 'deposit2', 'escrowAgent', 'financing',
   'capital', 'ourPct', 'theirPct', 'constructionCost', 'distributions', 'fees', 'feeSplit',
   'rentPsf', 'escalation', 'netType', 'freeMonths', 'tiPsf', 'securityMonths',
   'totalCost', 'equityPct', 'investorPct', 'developerPct', 'predev', 'devFee', 'returns',
 ]);
-export const sectionOf = (key: string): FormSection => (PEOPLE_KEYS.has(key) ? 'people' : FINANCIAL_KEYS.has(key) ? 'financials' : 'terms');
+export const sectionOf = (key: string): FormSection => (PEOPLE_KEYS.has(key) ? 'people' : PROPERTY_KEYS.has(key) ? 'property' : FINANCIAL_KEYS.has(key) ? 'financials' : 'terms');
 
-/** A form's fields grouped by section; Terms opens with the property and the letter dates. */
+/** A form's fields grouped by section; Terms opens with the letter dates. */
 export function fieldsBySection(kind: LoiKind): Record<FormSection, FieldDef[]> {
-  const out: Record<FormSection, FieldDef[]> = { people: [], financials: [], terms: [] };
+  const out: Record<FormSection, FieldDef[]> = { people: [], property: [], financials: [], terms: [] };
   for (const f of allFields(kind)) out[sectionOf(f.key)].push(f);
-  const first = ['property', 'date', 'expires'];
+  const first = ['date', 'expires'];
   out.terms.sort((a, z) => (first.includes(a.key) ? first.indexOf(a.key) : 99) - (first.includes(z.key) ? first.indexOf(z.key) : 99));
   return out;
 }
