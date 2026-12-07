@@ -1,6 +1,6 @@
 'use client';
 
-import { useEffect, useRef, useState } from 'react';
+import { Fragment, useEffect, useRef, useState } from 'react';
 import { HDFM_URL } from '@/lib/types';
 import type { ProformaFact, ProformaMeta, ProformaMilestone, ProformaScenario, ProformaSection, ProformaSnapshot } from '@/lib/types';
 import { useProforma } from '@/lib/hooks';
@@ -24,11 +24,6 @@ function num(s: string | undefined): number {
 }
 
 const pct = (x: number) => (x >= 0.995 ? '100%' : x >= 0.1 ? `${Math.round(x * 100)}%` : `${(x * 100).toFixed(1)}%`);
-const when = (iso?: string) => {
-  if (!iso) return '';
-  const d = new Date(iso);
-  return isNaN(+d) ? '' : d.toLocaleString([], { month: 'short', day: 'numeric', hour: 'numeric', minute: '2-digit' });
-};
 const same = (a?: string, b?: string) => !!a && !!b && a.toLowerCase() === b.toLowerCase();
 
 /** "$30,000,000" -> "$30.0M", "$450,000" -> "$450K"; anything else unchanged. Tiles only (the full value is the tooltip). */
@@ -48,24 +43,6 @@ const SCENARIO_CODE = /^([A-Z?])\.(\d+)$/;
 
 /** Text in a scenario square: the code itself ("D.2"), else two initials for an older free-text name. */
 const squareText = (name: string) => (SCENARIO_CODE.test(name) ? name : initials(name));
-
-/** The project's scenarios grouped by loan letter (A, B, D…), each labelled with its loan pair
-    ("D · Freddie → Freddie"). Names that aren't codes form one unlabelled group. */
-function groupScenarios(list: ProformaScenario[]): { key: string; label: string; items: ProformaScenario[] }[] {
-  const out: { key: string; label: string; items: ProformaScenario[] }[] = [];
-  for (const s of list) {
-    const m = SCENARIO_CODE.exec(s.name);
-    const key = m ? m[1] : '';
-    let g = out.find((x) => x.key === key);
-    if (!g) {
-      const pair = [s.inputs['Construction Loan'], s.inputs['Takeout Loan']].filter(Boolean).join(' → ');
-      g = { key, label: key ? `${key}${pair ? ` · ${pair}` : ''}` : 'Other', items: [] };
-      out.push(g);
-    }
-    g.items.push(s);
-  }
-  return out.sort((a, b) => (a.key || '~').localeCompare(b.key || '~'));
-}
 
 /** Two-letter badge for a scenario square: "Base" -> "BA", "Freddie (Merchants)" -> "FM". */
 function initials(name: string): string {
@@ -92,7 +69,6 @@ export default function ProformaView() {
   const pf = useProforma();
   const [refreshing, setRefreshing] = useState(false);
   const [switching, setSwitching] = useState<{ code: string; name: string } | null>(null);
-  const [saving, setSaving] = useState(false);
   const [note, setNote] = useState<Note | null>(null);
   const [creating, setCreating] = useState(false);
   /** The scenario picked with the squares, per project (a view choice; it doesn't change the model). */
@@ -120,7 +96,6 @@ export default function ProformaView() {
   const pickedScenario = scenarios.find((s) => same(s.name, pickedName));
   const pickedIsLive = same(pickedName, liveName);
   const pickedSnap = snaps.find((s) => same(s.name, pickedName));
-  const snapOf = (name: string) => snaps.find((s) => same(s.name, name));
 
   // Columns of Compare: the live model (when it is on this project) and every saved snapshot.
   const views: View[] = [
@@ -139,84 +114,55 @@ export default function ProformaView() {
     setRefreshing(false);
   };
 
-  const switchTo = async (s: ProformaScenario) => {
-    const where = project?.name ?? s.code;
-    const ok = await ask({
-      title: `Switch the model to ${s.name}?`,
-      detail: `${where} · ${s.summary || s.name}`,
-      body: 'The HDFM is shared, so this changes the model for everyone using it, including the HDFM website and anyone with the sheet open. It recalculates in a few seconds.',
-      confirm: 'Switch model',
-    });
-    if (!ok) return;
+  /** Each pick gets a number, so a newer pick stops an older one's waiting. */
+  const pickRun = useRef(0);
+
+  /** Picking a scenario: show its saved numbers at once, switch the model to it (no confirm,
+      Aldeeri's call, Dec 7), and load the live numbers underneath once the model has them. */
+  const pick = async (s: ProformaScenario) => {
     setNote(null);
+    setPicked((p) => ({ ...p, [s.code]: s.name }));
+    if (same(s.name, liveName) && meta?.settled) return;
+    const run = ++pickRun.current;
     setSwitching({ code: s.code, name: s.name });
     const res = await send('/api/proforma/activate', 'POST', { code: s.code, name: s.name });
+    if (run !== pickRun.current) return;
     if (!res.ok) {
       setSwitching(null);
       setNote({ kind: 'error', text: res.error });
       return;
     }
-    await waitForModel(s.code, s.name);
+    await waitForModel(s.code, s.name, run);
   };
 
-  /** Show the live model for `code` and poll (skipping the cache) until it reports `name` and has recalculated. */
-  const waitForModel = async (sCode: string, name: string) => {
+  /** Poll the model (skipping the cache) until it reports `name`, has recalculated, and two reads in a row agree. */
+  const waitForModel = async (sCode: string, name: string, run = ++pickRun.current) => {
     setSwitching({ code: sCode, name });
     setPicked((p) => ({ ...p, [sCode]: name }));
     const until = Date.now() + SWITCH_WAIT_MS;
-    while (alive.current && Date.now() < until) {
+    let last = '';
+    let done = false;
+    while (alive.current && run === pickRun.current && Date.now() < until) {
       await sleep(SWITCH_POLL_MS);
       try {
         const r = await fetch('/api/proforma?fresh=1', { credentials: 'same-origin' });
-        const m = r.ok ? ((await r.json()) as { proforma?: ProformaMeta }).proforma : undefined;
-        if (m && m.code === sCode && same(m.scenarioName, name) && m.settled) break;
+        const d = r.ok ? ((await r.json()) as { rows?: unknown; proforma?: ProformaMeta }) : undefined;
+        const m = d?.proforma;
+        if (m && m.code === sCode && same(m.scenarioName, name) && m.settled) {
+          const key = JSON.stringify([d?.rows, m.metrics, m.timeline]);
+          if (key === last) { done = true; break; }
+          last = key;
+        }
       } catch { /* keep polling */ }
     }
-    if (!alive.current) return;
+    if (!alive.current || run !== pickRun.current) return;
     pf.refresh();
     setSwitching(null);
-    setNote(Date.now() < until
-      ? { kind: 'ok', text: `The model is on ${name} now. Save a snapshot to keep these numbers for comparing.` }
-      : { kind: 'warn', text: `The model is still recalculating ${name}. The numbers will update on their own shortly.` });
-  };
-
-  const saveSnap = async () => {
-    if (!meta?.code || !meta.scenarioName) return;
-    setSaving(true);
-    setNote(null);
-    const res = await send('/api/proforma/snapshots', 'POST', { code: meta.code, name: meta.scenarioName });
-    if (alive.current) {
-      setSaving(false);
-      setNote(res.ok ? { kind: 'ok', text: `Saved a snapshot of ${meta.scenarioName}.` } : { kind: 'error', text: res.error });
-      pf.refresh();
-    }
-  };
-
-  const removeSnap = async (s: ProformaSnapshot) => {
-    if (!(await ask({
-      title: `Delete the snapshot of ${s.name}?`,
-      detail: `Saved ${when(s.savedAt)}${s.savedBy ? ` by ${s.savedBy}` : ''}`,
-      body: 'Its saved numbers are removed from Compare. The model itself isn’t changed.',
-      confirm: 'Delete snapshot',
-      danger: true,
-    }))) return;
-    const res = await send('/api/proforma/snapshots', 'DELETE', { code: s.code, name: s.name, savedAt: s.savedAt });
-    if (!alive.current) return;
-    setNote(res.ok ? { kind: 'ok', text: `Deleted the snapshot of ${s.name}.` } : { kind: 'error', text: res.error });
-    pf.refresh();
+    if (!done) setNote({ kind: 'warn', text: `The model is taking longer than usual with ${name}. The numbers will update on their own.` });
   };
 
   const busy = refreshing || !!pf.validating;
-  const canSave = isActive && !!meta?.scenarioName && !!meta?.settled && !switching && pf.source === 'live';
-  const saveTitle = !meta?.settled ? 'The model is still recalculating.'
-    : pf.source !== 'live' ? 'Snapshots can only be saved from the live model.'
-    : `Save the live results of ${meta?.scenarioName ?? ''} to compare later`;
 
-  // What the shared model is doing, in one line (replaces the old stacked banners).
-  const status: { tone: 'ok' | 'away' | 'busy'; text: React.ReactNode } | null = !meta ? null
-    : switching ? { tone: 'busy', text: <><b>Switching the model to {switching.name}…</b> The numbers update as soon as it has recalculated, usually within a few seconds.</> }
-    : isActive && !meta.settled ? { tone: 'busy', text: <><b>The model is recalculating {meta.scenarioName || project?.name}.</b> These numbers may still change.</> }
-    : null;
 
   let body: React.ReactNode;
   if (pf.status === 'loading' || pf.status === 'idle') body = <ProformaSkeleton />;
@@ -230,29 +176,30 @@ export default function ProformaView() {
       </p>
     );
   } else {
-    const shown = switching ? null
+    const loadingHere = !!switching && switching.code === code;
+    const shown = loadingHere
+      ? { metrics: pickedSnap?.metrics ?? [], timeline: undefined, sections: [] as ProformaSection[] }
       : pickedIsLive ? { metrics: meta.metrics ?? [], timeline: meta.timeline, sections: pf.data }
       : pickedSnap ? { metrics: pickedSnap.metrics ?? [], timeline: pickedSnap.timeline, sections: pickedSnap.sections }
       : null;
     body = (
       <>
-        {shown && <Results metrics={shown.metrics} timeline={shown.timeline} sections={shown.sections} />}
-        {!shown && !switching && (
+        {shown && <Results metrics={shown.metrics} timeline={shown.timeline} sections={shown.sections} loading={loadingHere ? pickedName : ''} />}
+        {!shown && (
           <div className="pt-pf-pick-prompt">
             {pickedScenario
-              ? <p>{pickedScenario.name} has no saved numbers yet. Switch the model to it to calculate them.</p>
+              ? <p>{pickedScenario.name} has no saved numbers yet. Pick it to load it from the model.</p>
               : <p>Pick one of {project?.name ?? 'this project'}&rsquo;s scenarios above to see its numbers.</p>}
           </div>
         )}
-        {views.length > 1 && <Compare views={views} meta={meta} scenarios={scenarios} />}
-        {views.length === 1 && (
-          <p className="pt-pf-muted pt-pf-compare-hint">Save another scenario to compare it with {views[0].name}.</p>
+        {!loadingHere && views.length > 1 && <Compare views={views} meta={meta} scenarios={scenarios} />}
+        {!loadingHere && views.length === 1 && (
+          <p className="pt-pf-muted pt-pf-compare-hint">Compare fills in after the nightly update at midnight US Eastern.</p>
         )}
       </>
     );
   }
 
-  const tagOf = (s: ProformaScenario): '' | 'live' | 'saved' => same(s.name, liveName) ? 'live' : snapOf(s.name) ? 'saved' : '';
 
   return (
     <section className="pt-card" id="project-proforma">
@@ -272,12 +219,6 @@ export default function ProformaView() {
         </div>
       </div>
 
-      {status && (
-        <div className={`pt-pf-status pt-pf-status-${status.tone}`} role="status" aria-live="polite">
-          <i className="pt-pf-status-dot" aria-hidden="true" />
-          <span>{status.text}</span>
-        </div>
-      )}
 
       {inModel && details.length > 0 && <ProjectFacts facts={details} />}
 
@@ -285,63 +226,35 @@ export default function ProformaView() {
         <div className="pt-pf-scenario-row">
           <div className="pt-pf-row-label" id="pt-pf-scenario-label">Scenarios</div>
           <div className="pt-pf-squares" role="radiogroup" aria-labelledby="pt-pf-scenario-label">
-            {groupScenarios(scenarios).map((g) => (
-              <div key={g.key} className="pt-pf-sq-group" role="group" aria-label={g.label}>
-                <div className="pt-pf-sq-group-label" title={g.label}>{g.label}</div>
-                <div className="pt-pf-sq-group-row">
-                  {g.items.map((s, i) => {
-                    const tag = tagOf(s);
-                    const on = same(s.name, switching && switching.code === code ? switching.name : pickedName);
-                    return (
-                      <button key={`${s.name}-${i}`} type="button" role="radio" aria-checked={on} disabled={!!switching}
-                        className={`pt-square pt-pf-sq${on ? ' pt-square-on' : ''}${tag === 'live' ? ' pt-pf-sq-live' : ''}`}
-                        title={`${s.name}${s.summary ? ` · ${s.summary}` : ''}${tag === 'live' ? ' · in the model now' : tag === 'saved' ? ' · saved snapshot' : ' · no saved numbers'}`}
-                        aria-label={`${s.name}${tag === 'live' ? ', live' : tag === 'saved' ? ', saved' : ''}`}
-                        onClick={() => { setNote(null); setPicked((p) => ({ ...p, [code]: s.name })); }}>
-                        {squareText(s.name)}
-                        {tag && <i className={`pt-pf-sq-dot pt-pf-sq-dot-${tag}`} aria-hidden="true" />}
-                      </button>
-                    );
-                  })}
-                </div>
-              </div>
-            ))}
-            <div className="pt-pf-sq-group">
-              <div className="pt-pf-sq-group-label">&nbsp;</div>
-              <button type="button" className={`pt-square pt-square-blank pt-pf-sq-new${creating ? ' pt-square-on' : ''}`} onClick={() => setCreating((c) => !c)}
-                aria-expanded={creating} disabled={!!switching} aria-label="New scenario" title="Make a new scenario for this project, starting from an existing one">
-                +
-              </button>
-            </div>
+            <button type="button" className={`pt-square pt-square-blank pt-pf-sq-new${creating ? ' pt-square-on' : ''}`} onClick={() => setCreating((c) => !c)}
+              aria-expanded={creating} aria-label="New scenario" title="Make a new scenario for this project, starting from an existing one">
+              +
+            </button>
+            {[...scenarios.filter((s) => !same(s.name, pickedName)), ...scenarios.filter((s) => same(s.name, pickedName))].map((s) => {
+              const on = same(s.name, pickedName);
+              const isLive = same(s.name, liveName);
+              return (
+                <Fragment key={s.name}>
+                  <button type="button" role="radio" aria-checked={on}
+                    className={`pt-square pt-pf-sq${on ? ' pt-square-on pt-pf-sq-picked' : ''}${isLive ? ' pt-pf-sq-live' : ''}`}
+                    title={`${s.name}${s.summary ? ` · ${s.summary}` : ''}${isLive ? ' · in the model now' : ''}`}
+                    aria-label={`${s.name}${isLive ? ', in the model now' : ''}`}
+                    onClick={() => { if (!(on && isLive)) void pick(s); }}>
+                    {squareText(s.name)}
+                    {isLive && <i className="pt-pf-sq-dot pt-pf-sq-dot-live" aria-hidden="true" />}
+                  </button>
+                  {on && (
+                    <div className="pt-pf-sq-desc">
+                      <b>{s.name}</b>
+                      {s.summary && <span>{s.summary}</span>}
+                    </div>
+                  )}
+                </Fragment>
+              );
+            })}
           </div>
           <div className="pt-pf-legend-mini" aria-hidden="true">
             <span><i className="pt-pf-sq-dot pt-pf-sq-dot-live" /> In the model now</span>
-            <span><i className="pt-pf-sq-dot pt-pf-sq-dot-saved" /> Saved</span>
-          </div>
-        </div>
-      )}
-
-      {inModel && meta && pickedScenario && !creating && (
-        <div className={`pt-pf-context${pickedIsLive ? ' pt-pf-context-live' : ''}`}>
-          <div className="pt-pf-context-text">
-            <b>{pickedScenario.name}</b>
-            {switching && same(switching.name, pickedScenario.name) && <span className="pt-pf-context-state">switching…</span>}
-            {pickedScenario.summary && <span className="pt-pf-context-sum">{pickedScenario.summary}</span>}
-          </div>
-          <div className="pt-pf-context-actions">
-            {pickedSnap && !pickedIsLive && (
-              <button type="button" className="pt-pf-link" onClick={() => removeSnap(pickedSnap)}>Delete snapshot</button>
-            )}
-            {pickedIsLive ? (
-              <button type="button" className="pt-print-btn pt-pf-primary" onClick={saveSnap} disabled={!canSave || saving} aria-busy={saving} title={saveTitle}>
-                {saving ? 'Saving…' : pickedSnap ? 'Save snapshot again' : 'Save snapshot'}
-              </button>
-            ) : (
-              <button type="button" className="pt-print-btn pt-pf-primary" onClick={() => switchTo(pickedScenario)} disabled={!!switching}
-                title="Make this the model's active scenario (changes the model for everyone)">
-                Switch model to {pickedScenario.name}
-              </button>
-            )}
           </div>
         </div>
       )}
@@ -359,7 +272,7 @@ export default function ProformaView() {
       )}
       {confirmDialog}
       {note && <div className={`pt-pf-note pt-pf-note-${note.kind}`} role={note.kind === 'error' ? 'alert' : 'status'}>{note.text}</div>}
-      <div className={(busy || switching) && pf.status === 'ok' ? 'pt-pf-body pt-pf-busy' : 'pt-pf-body'}>{body}</div>
+      <div className={busy && !switching && pf.status === 'ok' ? 'pt-pf-body pt-pf-busy' : 'pt-pf-body'}>{body}</div>
     </section>
   );
 }
@@ -475,41 +388,61 @@ function cardTitle(title: string): string {
 }
 
 /** One scenario's results: metric boxes, schedule, Sources & Uses cards, each in its own box. */
-function Results({ metrics, timeline, sections }: {
+function Results({ metrics, timeline, sections, loading = '' }: {
   metrics: ProformaFact[];
   timeline?: ProformaMilestone[];
   sections: ProformaSection[];
+  /** Name of the scenario being loaded from the model: the metrics show its saved numbers (if any) and the rest shows loading. */
+  loading?: string;
 }) {
   const head = HEADLINE.map((h) => metrics.find((m) => same(m.label, h)) ?? { label: h, value: '' });
   return (
     <>
       <div className="pt-pf-box">
-        <h3 className="pt-pf-box-title">Results</h3>
+        <h3 className="pt-pf-box-title">Results{loading && metrics.length > 0 && <span className="pt-pf-muted"> · saved numbers until the model is ready</span>}</h3>
         <div className="pt-pf-kpis">
           {head.map((m) => (
             <div key={m.label} className="pt-pf-kpi" title={m.value ? `${m.label}: ${m.value}` : m.label}>
               <span className={`pt-square pt-pf-kpi-sq${(BADGE[m.label] ?? '').length > 3 ? ' pt-pf-kpi-sq-long' : ''}`} aria-hidden="true">{BADGE[m.label] ?? initials(m.label)}</span>
               <span className="pt-pf-kpi-text">
                 <span className="pt-pf-kpi-label">{plain(m.label)}</span>
-                <span className="pt-pf-kpi-value">{m.value ? shortMoney(m.value) : '–'}</span>
+                <span className="pt-pf-kpi-value">{m.value ? shortMoney(m.value) : loading ? <i className="pt-pf-shimmer pt-pf-shimmer-val" aria-label="Loading" /> : '–'}</span>
               </span>
             </div>
           ))}
         </div>
       </div>
-      {(timeline?.length ?? 0) > 0 && (
+      {loading && (
+        <>
+          <LoadingBox title="Schedule" name={loading} />
+          <LoadingBox title="Sources & Uses" name={loading} tall />
+          <LoadingBox title="Compare" name={loading} />
+        </>
+      )}
+      {!loading && (timeline?.length ?? 0) > 0 && (
         <div className="pt-pf-box">
           <h3 className="pt-pf-box-title">Schedule</h3>
           <Timeline items={timeline!} />
         </div>
       )}
-      <div className="pt-pf-box">
+      {!loading && <div className="pt-pf-box">
         <h3 className="pt-pf-box-title">Sources &amp; Uses</h3>
         <div className="pt-pf-sections" style={{ gridTemplateColumns: `repeat(${Math.max(1, sections.length)}, minmax(0, 1fr))` }}>
           {sections.map((sec) => <SectionCard key={sec.title} section={sec} />)}
         </div>
-      </div>
+      </div>}
     </>
+  );
+}
+
+/** A box that is waiting for the model: its title, a calm shimmer, and what it is waiting for. */
+function LoadingBox({ title, name, tall }: { title: string; name: string; tall?: boolean }) {
+  return (
+    <div className="pt-pf-box pt-pf-loading" aria-busy="true">
+      <h3 className="pt-pf-box-title">{title}</h3>
+      <div className={`pt-pf-shimmer${tall ? ' pt-pf-shimmer-tall' : ''}`} />
+      <p className="pt-pf-muted pt-pf-loading-text"><i className="pt-pf-spin" aria-hidden="true" /> Loading {name} from the model…</p>
+    </div>
   );
 }
 
