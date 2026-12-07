@@ -279,6 +279,31 @@ export interface LegalDocRow {
   departments: Record<LegalDocDept, boolean>;
 }
 
+/**
+ * One legal document saved to Google Drive (the "Saved Legal Docs" tab of the
+ * Project Roles Matrix sheet, Dec 6, 2026). The Drive files are the record;
+ * the sheet is the index the project and property Legal views read.
+ */
+export interface SavedLegalDocRow {
+  id: string;
+  /** YYYY-MM-DD, the day it was saved. */
+  date: string;
+  /** Matched Zoho project name ('' when filed under a property only). */
+  project: string;
+  /** Property address as typed on the form ('' when filed under a project only). */
+  property: string;
+  /** 'NDA' or one of the LOI card titles ('Purchase LOI', …). */
+  document: string;
+  /** The other side's company (or contact name when there is no company). */
+  counterparty: string;
+  docUrl: string;
+  pdfUrl: string;
+  docId: string;
+  pdfId: string;
+  /** Email of whoever pressed Save to Drive. */
+  savedBy: string;
+}
+
 export const ACCESS_LEVELS: { value: AccessLevel; label: string; description: string }[] = [
   { value: 'super-admin', label: 'Super Admin', description: 'Sees everything and manages access for everyone.' },
   { value: 'admin', label: 'Admin', description: 'Sees everything and manages access — but can’t change the Super Admin or add new Admins.' },
