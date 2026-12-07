@@ -7,7 +7,7 @@ import type { LegalDocDept, LegalDocId } from '@/lib/types';
 import { LOI_SPECS, type LoiKind } from './loiTemplates';
 import SavedLegalDocsList from './SavedLegalDocs';
 
-/** Project Legal tab (Dec 5, 2026): shows the documents ticked for this
+/** Project Documents tab (Dec 5, 2026): shows the documents ticked for this
  * project's department in the master Legal view (Tier 3, the whole company's
  * list). Clicking one opens its form on the master Legal page. A project with
  * no Legal department (OP, or no department at all) shows every document. */
@@ -27,7 +27,7 @@ export default function LegalView() {
     return (
       <section className="pt-card" id="project-legal">
         <div className="pt-proj-head">
-          <h2 className="pt-h2">Legal</h2>
+          <h2 className="pt-h2">Documents</h2>
         </div>
         <div className="pt-empty">Loading legal documents…</div>
       </section>
@@ -36,7 +36,7 @@ export default function LegalView() {
   return (
     <section className="pt-card" id="project-legal">
       <div className="pt-proj-head">
-        <h2 className="pt-h2">Legal</h2>
+        <h2 className="pt-h2">Documents</h2>
       </div>
       {visible.length === 0 ? (
         <div className="pt-empty">No legal documents for {dept} yet — tick them on the Legal page.</div>

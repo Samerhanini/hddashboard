@@ -15,15 +15,15 @@ const ITEMS: { view: View; label: string; icon: React.ReactNode }[] = [
   { view: 'schedule', label: 'Schedule', icon: <svg {...svgProps}><rect x="3" y="4.5" width="18" height="16" rx="2" /><path d="M3 9h18M8 3v3M16 3v3M7 13h6M10 16.5h7" /></svg> },
   { view: 'finance', label: 'Finance', icon: <svg {...svgProps}><circle cx="12" cy="12" r="9" /><path d="M15 8.5c-.6-.9-1.7-1.5-3-1.5-1.7 0-3 .9-3 2.3 0 3.2 6 1.8 6 5 0 1.4-1.3 2.4-3 2.4-1.4 0-2.6-.6-3.2-1.6M12 5.5v13" /></svg> },
   { view: 'proforma', label: 'Proforma', icon: <svg {...svgProps}><path d="M5 20v-6M12 20V6M19 20v-9M3 20h18" /></svg> },
-  { view: 'legal', label: 'Legal', icon: <svg {...svgProps}><path d="M12 3l7 3v5c0 5-3.5 8-7 9-3.5-1-7-4-7-9V6l7-3z" /></svg> },
+  { view: 'legal', label: 'Documents', icon: <svg {...svgProps}><path d="M12 3l7 3v5c0 5-3.5 8-7 9-3.5-1-7-4-7-9V6l7-3z" /></svg> },
   { view: 'media', label: 'Media', icon: <svg {...svgProps}><rect x="3" y="6" width="18" height="12" rx="2" /><path d="M10 9.5l5 2.5-5 2.5v-5z" /></svg> },
 ];
 
-/** The view buttons — People, Agenda, Schedule, Finance, Proforma, Legal, Media.
+/** The view buttons — People, Agenda, Schedule, Finance, Proforma, Documents, Media.
  * Meetings left the bar (Dec 5, 2026) and now lives as a button at the top right
  * of the Agenda page; Resources did the same into the Finance page. In OP,
  * People, Agenda, Schedule and Proforma are also hidden, so OP shows only
- * Finance, Legal, Media. */
+ * Finance, Documents, Media. */
 export default function ViewNav() {
   const { view, selectView, dept } = useDashboard();
   const items = dept === 'OP' ? ITEMS.filter((it) => !OP_HIDDEN_VIEWS.includes(it.view)) : ITEMS;
