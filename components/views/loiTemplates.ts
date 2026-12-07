@@ -84,7 +84,7 @@ const confid = 'The parties shall keep the terms of this letter and all informat
 export const LOI_SPECS: Record<LoiKind, LoiSpec> = {
   psa: {
     card: 'Purchase LOI',
-    cardSub: 'Letter of intent to purchase (PSA)',
+    cardSub: 'Letter of intent to purchase',
     ourRole: 'Purchaser',
     theirRole: 'Seller',
     re: (v) => `Letter of Intent, Proposed Purchase of ${b(v, 'property')}`,
@@ -171,7 +171,7 @@ export const LOI_SPECS: Record<LoiKind, LoiSpec> = {
   },
   lease: {
     card: 'Lease LOI',
-    cardSub: 'Letter of intent to lease (commercial)',
+    cardSub: 'Letter of intent to lease',
     ourRole: 'Landlord',
     theirRole: 'Tenant',
     re: (v) => `Letter of Intent to Lease, ${b(v, 'suite')}, ${b(v, 'property')}`,
@@ -214,7 +214,7 @@ export const LOI_SPECS: Record<LoiKind, LoiSpec> = {
   },
   dev: {
     card: 'Development LOI',
-    cardSub: 'Development partnership with a capital partner',
+    cardSub: 'Letter of intent for a development partnership',
     ourRole: 'Developer',
     theirRole: 'Investor',
     re: (v) => `Letter of Intent, Development Partnership for ${b(v, 'property')}`,
@@ -257,7 +257,7 @@ export const LOI_SPECS: Record<LoiKind, LoiSpec> = {
 /** The four input groups on the Forms page, in order. */
 export type FormSection = 'people' | 'property' | 'financials' | 'terms';
 export const FORM_SECTIONS: { id: FormSection; title: string }[] = [
-  { id: 'people', title: 'People' },
+  { id: 'people', title: 'Parties' },
   { id: 'property', title: 'Property or Project Description' },
   { id: 'financials', title: 'Financials' },
   { id: 'terms', title: 'Terms' },
