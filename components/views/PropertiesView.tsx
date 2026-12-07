@@ -3,6 +3,7 @@
 import { useEffect, useMemo, useState } from 'react';
 import { useAfLoans, useAfSpend, usePropertyPortfolios } from '@/lib/hooks';
 import { useDashboard } from '../DashboardContext';
+import SavedLegalDocsList from './SavedLegalDocs';
 
 // Properties — every property in AppFolio (from the AppFolio snapshots), with
 // spend and the loans on each one. Loans join to a property by building number
@@ -137,6 +138,12 @@ export default function PropertiesView() {
             </table>
           </div>
         </>
+      )}
+      {!loading && !error && (
+        <SavedLegalDocsList
+          propertyName={selectedProperty}
+          propertyStreet={selectedProperty ? (s.data.find((p) => p.property === selectedProperty)?.street ?? null) : null}
+        />
       )}
     </div>
   );

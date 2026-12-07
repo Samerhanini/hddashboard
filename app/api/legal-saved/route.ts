@@ -1,0 +1,68 @@
+import { NextResponse, type NextRequest } from 'next/server';
+import { auth } from '@/auth';
+import { canEditForEmail } from '@/lib/server/access';
+import { LEGAL_DOC_KINDS, loadSavedLegalDocs, saveLegalDoc, type LegalDocKind } from '@/lib/server/legalSaved';
+import { badInput } from '@/lib/server/respond';
+import { requireSession } from '@/lib/server/session';
+
+// Saved legal documents: the "Saved Legal Docs" tab of the Project Roles
+// Matrix sheet, indexed by the project name and/or property string the form
+// filed them under. GET filters by exact project and/or property (?project=
+// &property=); POST creates the Google Doc + PDF in Drive and indexes them.
+// Read-only levels (Associate, Intern) can't save — same rule as the other
+// write routes. Reads are never cached, so a save shows on the next load.
+
+export async function GET(req: NextRequest) {
+  const denied = await requireSession();
+  if (denied) return denied;
+  try {
+    const { rows } = await loadSavedLegalDocs();
+    const project = (req.nextUrl.searchParams.get('project') || '').trim().toLowerCase();
+    const property = (req.nextUrl.searchParams.get('property') || '').trim().toLowerCase();
+    const filtered = rows.filter((r) => {
+      if (project && r.project.trim().toLowerCase() !== project) return false;
+      if (property && r.property.trim().toLowerCase() !== property) return false;
+      return true;
+    });
+    return NextResponse.json({ rows: filtered, source: 'live' }, { headers: { 'Cache-Control': 'no-store' } });
+  } catch (err) {
+    console.error('legal saved load failed', err);
+    return NextResponse.json({ error: 'failed', message: 'Google Sheets didn’t answer. Try again in a moment.' }, { status: 502 });
+  }
+}
+
+const str = (v: unknown, max: number): v is string => typeof v === 'string' && v.length <= max;
+
+export async function POST(req: NextRequest) {
+  const denied = await requireSession();
+  if (denied) return denied;
+  // Read-only levels (Associate, Intern) can't save documents to Drive.
+  const session = await auth();
+  if (!(await canEditForEmail(session?.user?.email))) {
+    return NextResponse.json({ error: 'forbidden', message: 'Your access level is read-only.' }, { status: 403 });
+  }
+  let b: Record<string, unknown> | null = null;
+  try { const j = await req.json(); b = j && typeof j === 'object' ? j : null; } catch { b = null; }
+  if (!b || !str(b.kind, 20) || !LEGAL_DOC_KINDS.includes(String(b.kind) as LegalDocKind)
+    || !str(b.projectName, 200) || !str(b.property, 300) || !str(b.counterparty, 200)
+    || !str(b.plainText, 50000) || !(b.plainText as string).trim()
+    || (!((b.projectName as string) || '').trim() && !((b.property as string) || '').trim())) {
+    return badInput('Invalid legal document — fill in Project Name or Property address first.');
+  }
+  try {
+    const { row, sheetWarning } = await saveLegalDoc(
+      {
+        kind: String(b.kind) as LegalDocKind,
+        projectName: (b.projectName as string).trim(),
+        property: (b.property as string).trim(),
+        plainText: b.plainText as string,
+        counterparty: (b.counterparty as string).trim(),
+      },
+      (session?.user?.email || '').trim(),
+    );
+    return NextResponse.json({ ok: true, row, sheetWarning });
+  } catch (err) {
+    console.error('legal saved save failed', err);
+    return NextResponse.json({ error: 'failed', message: err instanceof Error ? err.message : 'Google Drive didn’t answer. The document may or may not have been saved; check the “Hanini Hub — Legal Documents” folder before trying again.' }, { status: 502 });
+  }
+}

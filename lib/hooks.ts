@@ -2,7 +2,7 @@
 
 import type {
   AgendaNoteRow, AppfolioIncomeStatementRow, AppfolioLeaseExpirationRow, AppfolioLoanRow, AppfolioRentRollRow, AppfolioSpendRow, AppfolioWorkOrderRow, CrmContactRow, HoursRow, LegalDocRow, ManualTaskNote, MeetingRow,
-  MyTaskRow, PhaseRow, ProformaSection, ProjectRateRow, ProjectRow, PropertyPortfolioRow, QbArRow, QbSalesRow, RosterRow, TaskRow, TodayEvent,
+  MyTaskRow, PhaseRow, ProformaSection, ProjectRateRow, ProjectRow, PropertyPortfolioRow, QbArRow, QbSalesRow, RosterRow, SavedLegalDocRow, TaskRow, TodayEvent,
 } from './types';
 import { useDataset } from './useDataset';
 import { RULES } from './validate';
@@ -35,6 +35,16 @@ export const useAfSpend = (on = true) => useDataset<AppfolioSpendRow>(on ? '/api
 export const useAfLoans = (on = true) => useDataset<AppfolioLoanRow>(on ? '/api/appfolio/loans' : null);
 export const usePropertyPortfolios = (on = true) => useDataset<PropertyPortfolioRow>(on ? '/api/property-portfolios' : null);
 export const useLegalDocs = (on = true) => useDataset<LegalDocRow>(on ? '/api/legal-docs' : null);
+
+/** Saved legal documents (the "Saved Legal Docs" tab): filter by Zoho project
+ * name and/or the property string, or fetch all when neither is given. */
+export const useSavedLegalDocs = (project?: string | null, property?: string | null) => {
+  const q = new URLSearchParams();
+  if (project) q.set('project', project);
+  if (property) q.set('property', property);
+  const s = q.toString();
+  return useDataset<SavedLegalDocRow>(`/api/legal-saved${s ? `?${s}` : ''}`);
+};
 
 /** SK views (Dec 5 2026): the four AppFolio snapshot datasets for the Properties page. */
 export const useAfIncomeStatement = (on = true) =>

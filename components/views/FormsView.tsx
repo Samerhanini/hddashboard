@@ -153,6 +153,64 @@ function FormGroup({ n, title, children }: { n: number; title: string; children:
   );
 }
 
+/** The other side's company (or contact name) — the counterparty a saved document is filed under. */
+const counterpartyOf = (parties: Party[]): string => parties[1]?.company.trim() || parties[1]?.contactName.trim() || '';
+
+type SaveState =
+  | { status: 'idle' }
+  | { status: 'needs-filing' }
+  | { status: 'saving' }
+  | { status: 'saved'; docUrl: string; pdfUrl: string; sheetWarning: boolean }
+  | { status: 'error'; message: string };
+
+/** Save this filled-in document to Google Drive (Google Doc + PDF) via /api/legal-saved.
+ * Needs a filing key — Project Name or Property address — or it asks for one first. */
+function SaveToDriveButton({ kind, title, projectName, property, plainText, counterparty }: {
+  kind: DocKind; title: string; projectName: string; property: string; plainText: string; counterparty: string;
+}) {
+  const [state, setState] = useState<SaveState>({ status: 'idle' });
+  const save = async () => {
+    if (!projectName.trim() && !property.trim()) { setState({ status: 'needs-filing' }); return; }
+    setState({ status: 'saving' });
+    try {
+      const res = await fetch('/api/legal-saved', {
+        method: 'POST', credentials: 'same-origin', headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ kind, title, projectName, property, plainText, counterparty }),
+      });
+      const body = (await res.json().catch(() => ({}))) as Record<string, unknown>;
+      if (!res.ok) {
+        const msg = typeof body.message === 'string' && body.message ? body.message : typeof body.error === 'string' ? body.error : `Save failed (${res.status}).`;
+        throw new Error(msg);
+      }
+      const row = body.row as { docUrl?: string; pdfUrl?: string } | undefined;
+      setState({ status: 'saved', docUrl: row?.docUrl || '', pdfUrl: row?.pdfUrl || '', sheetWarning: body.sheetWarning === true });
+    } catch (err) {
+      setState({ status: 'error', message: err instanceof Error ? err.message : 'Save failed.' });
+    }
+  };
+  return (
+    <>
+      <button type="button" className="pt-acc-save" onClick={() => void save()} disabled={state.status === 'saving'}>
+        {state.status === 'saving' ? 'Saving to Drive…' : 'Save to Drive'}
+      </button>
+      {state.status === 'needs-filing' && (
+        <p className="pt-paste-note" style={{ flexBasis: '100%' }}>Fill in Project Name or Property address first — the save needs somewhere to file it.</p>
+      )}
+      {state.status === 'error' && (
+        <p className="pt-paste-note" style={{ flexBasis: '100%' }}>{state.message}</p>
+      )}
+      {state.status === 'saved' && (
+        <p className="pt-paste-note" style={{ flexBasis: '100%' }}>
+          Saved to Drive: {state.docUrl ? <a href={state.docUrl} target="_blank" rel="noreferrer">Google Doc</a> : '—'}
+          {state.docUrl && state.pdfUrl ? ' · ' : ''}
+          {state.pdfUrl ? <a href={state.pdfUrl} target="_blank" rel="noreferrer">PDF</a> : '—'}
+          {state.sheetWarning ? ' (The Drive files are saved, but the sheet index didn’t update — the links above still work.)' : ''}
+        </p>
+      )}
+    </>
+  );
+}
+
 /** Documents — NDA, a simple LOI, and the four Hanini master-template LOIs. Fill in the fields (contact from Zoho CRM), preview, print or copy. */
 // eslint-disable-next-line @typescript-eslint/no-unused-vars
 export default function FormsView(_props: { onBack?: () => void }) {
@@ -269,13 +327,14 @@ export default function FormsView(_props: { onBack?: () => void }) {
       </div>
       <BrandPicker value={brandId} onChange={pickBrand} />
       {doc === 'nda' && (
-        <NdaForm brand={brand} values={nda} onChange={setNda} blocks={blocks} onPrint={printDoc} onCopy={copyDoc} copied={copied} />
+        <NdaForm brand={brand} values={nda} onChange={setNda} blocks={blocks} plainText={plainText} onPrint={printDoc} onCopy={copyDoc} copied={copied} />
       )}
       {isLoiKind(doc) && (
         <LoiForm
           brand={brand}
           kind={doc}
           values={lois[doc]}
+          plainText={plainText}
           onChange={(v) => setLois((all) => ({ ...all, [doc]: v }))}
           parties={loiParties[doc]}
           onPartiesChange={(ps) => setLoiParties((all) => ({ ...all, [doc]: ps }))}
@@ -312,7 +371,7 @@ function ndaPlainText(f: NdaFields, blocks: Block[]): string {
 }
 
 /** The NDA on the same Hanini letterhead and layout as the LOI forms: inputs and CRM search on the left, the agreement on the right. */
-function NdaForm({ brand, values, onChange, blocks, onPrint, onCopy, copied }: { brand: Brand; values: NdaFields; onChange: (v: NdaFields) => void; blocks: Block[]; onPrint: () => void; onCopy: () => void; copied: boolean }) {
+function NdaForm({ brand, values, onChange, blocks, plainText, onPrint, onCopy, copied }: { brand: Brand; values: NdaFields; onChange: (v: NdaFields) => void; blocks: Block[]; plainText: string; onPrint: () => void; onCopy: () => void; copied: boolean }) {
   const set = (k: 'project' | 'purpose' | 'effectiveDate' | 'termYears' | 'governingLaw') => (v: string) => onChange({ ...values, [k]: v });
   const setParty = (id: string) => (p: Party) => onChange({ ...values, parties: values.parties.map((x) => (x.id === id ? p : x)) });
   // Paste-fill still speaks the old flat keys (partyB/signerB/titleB = the first
@@ -362,6 +421,7 @@ function NdaForm({ brand, values, onChange, blocks, onPrint, onCopy, copied }: {
         <div className="pt-form-actions">
           <button type="button" className="pt-acc-save" onClick={onPrint}>Print / Save as PDF</button>
           <button type="button" className="pt-acc-save" onClick={onCopy}>{copied ? 'Copied' : 'Copy text'}</button>
+          <SaveToDriveButton kind="nda" title="NDA" projectName={values.project} property="" plainText={plainText} counterparty={counterpartyOf(values.parties)} />
         </div>
       </div>
       <div className="pt-form-right">
@@ -446,7 +506,7 @@ function ProjectSearchField({ label, value, onChange }: { label: string; value: 
         <input
           type="search"
           value={value}
-          placeholder="Start typing a Zoho project name"
+          placeholder="Search Zoho projects…"
           autoComplete="off"
           onChange={(e) => { onChange(e.target.value); setOpen(true); }}
           onFocus={() => setOpen(true)}
@@ -590,7 +650,7 @@ function PartyCard({ n, party, onChange, onRemove, canRemove }: { n: number; par
 }
 
 /** One of the four master-template LOIs: fields, the parties list, and the letter preview that prints. */
-function LoiForm({ brand, kind, values, onChange, parties, onPartiesChange, onPrint, onCopy, copied }: { brand: Brand; kind: LoiKind; values: LoiValues; onChange: (v: LoiValues) => void; parties: Party[]; onPartiesChange: (ps: Party[]) => void; onPrint: () => void; onCopy: () => void; copied: boolean }) {
+function LoiForm({ brand, kind, values, plainText, onChange, parties, onPartiesChange, onPrint, onCopy, copied }: { brand: Brand; kind: LoiKind; values: LoiValues; plainText: string; onChange: (v: LoiValues) => void; parties: Party[]; onPartiesChange: (ps: Party[]) => void; onPrint: () => void; onCopy: () => void; copied: boolean }) {
   const spec = LOI_SPECS[kind];
   const flat = useMemo(() => loiFlat(values, parties), [values, parties]);
   const groups = fieldsBySection(kind);
@@ -684,6 +744,7 @@ function LoiForm({ brand, kind, values, onChange, parties, onPartiesChange, onPr
       <div className="pt-form-actions">
         <button type="button" className="pt-acc-save" onClick={onPrint}>Print / Save as PDF</button>
         <button type="button" className="pt-acc-save" onClick={onCopy}>{copied ? 'Copied' : 'Copy text'}</button>
+        <SaveToDriveButton kind={kind} title={spec.card} projectName={values.projectName || ''} property={values.property || ''} plainText={plainText} counterparty={counterpartyOf(parties)} />
       </div>
       </div>
       <div className="pt-form-right">

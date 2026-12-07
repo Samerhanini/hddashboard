@@ -5,6 +5,7 @@ import { useLegalDocs } from '@/lib/hooks';
 import { legalDeptForProject } from '@/lib/rules';
 import type { LegalDocDept, LegalDocId } from '@/lib/types';
 import { LOI_SPECS, type LoiKind } from './loiTemplates';
+import SavedLegalDocsList from './SavedLegalDocs';
 
 /** Project Legal tab (Dec 5, 2026): shows the documents ticked for this
  * project's department in the master Legal view (Tier 3, the whole company's
@@ -51,6 +52,7 @@ export default function LegalView() {
           ))}
         </div>
       )}
+      <SavedLegalDocsList project={project?.name ?? null} />
     </section>
   );
 }
