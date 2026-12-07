@@ -3,6 +3,7 @@ import { auth } from '@/auth';
 import type { AccessRule, Feature, FeatureAccess, FeatureRule } from '../types';
 import { FEATURES, featureAllowed, normalizeFeature, normalizeFeatureAccess } from '../types';
 import { loadAccessRules, roleFor } from './access';
+import { readIdentity } from './preview';
 import { matrixAddTab, matrixValuesAppend, matrixValuesGet, matrixValuesUpdate, sheetsReady } from './googleSheets';
 
 // Feature rollout (Dec 7, 2026), stored in the "Features" tab of the Project
@@ -116,8 +117,12 @@ export async function featureRulesFor(email: string | null | undefined): Promise
  * access model), so an outage never locks the team out.
  */
 export async function requireFeature(...features: Feature[]): Promise<NextResponse | null> {
-  const session = await auth();
-  const email = session?.user?.email || '';
+  // During an admin's Preview as, check the previewed person's features.
+  let who;
+  try { who = await readIdentity(); } catch { who = null; }
+  if (who instanceof NextResponse) return who;
+  const session = who ? null : await auth();
+  const email = who ? who.email : session?.user?.email || '';
   if (!email) return NextResponse.json({ error: 'Your session has ended. Reload the page to sign in again.' }, { status: 401 });
   try {
     const rules = await featureRulesFor(email);
