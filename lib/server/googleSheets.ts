@@ -214,6 +214,14 @@ export async function sheetsAddTab(title: string): Promise<void> {
   });
 }
 
+/** Add a tab to the Project Roles Matrix sheet. */
+export async function matrixAddTab(title: string): Promise<void> {
+  await sheetsFetchFor(matrixSpreadsheetId(), ':batchUpdate', {
+    method: 'POST',
+    body: JSON.stringify({ requests: [{ addSheet: { properties: { title } } }] }),
+  });
+}
+
 /**
  * Values of an HDFM range as stored (UNFORMATTED_VALUE: numbers stay numbers, booleans stay
  * booleans, dates come as serial numbers), for copying cells without re-parsing them.
