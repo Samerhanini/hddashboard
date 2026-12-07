@@ -785,5 +785,6 @@ body{padding:12px 24px 24px}
 .pt-pf-chart-x{font-size:12px;font-weight:600;fill:currentColor}
 .pt-pf-chart-x-live{fill:#2f6fbd}
 .pt-pf-chart-val{font-size:11px;font-weight:600}
+.pt-pf-cmp-card{position:relative}
 .pt-pf-cmp-winner{border-color:var(--color-good, #3d9970);box-shadow:0 0 0 1px var(--color-good, #3d9970), 0 4px 14px color-mix(in srgb, var(--color-good, #3d9970) 18%, transparent)}
-.pt-pf-cmp-win-tag{display:inline-block;margin-top:3px;font-size:11px;font-weight:600;padding:1px 8px;border-radius:9px;background:color-mix(in srgb, var(--color-good, #3d9970) 15%, transparent);color:var(--color-good, #3d9970)}
+.pt-pf-cmp-win-tag{position:absolute;top:-10px;right:12px;white-space:nowrap;background:var(--color-panel, #fff) !important;border:1px solid var(--color-good, #3d9970);font-size:11px;font-weight:600;padding:1px 8px;border-radius:9px;background:color-mix(in srgb, var(--color-good, #3d9970) 15%, transparent);color:var(--color-good, #3d9970)}
