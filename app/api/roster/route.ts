@@ -4,12 +4,15 @@ import { canEditForEmail } from '@/lib/server/access';
 import { addRow, loadRoster, removeRow, RosterConflict, WRITABLE_FIELDS, writeCells, type WritableField } from '@/lib/server/roster';
 import { badInput, rowsResponse } from '@/lib/server/respond';
 import { requireSession } from '@/lib/server/session';
+import { requireFeature } from '@/lib/server/features';
 
 // GET reads the Roster tab. PATCH edits cells of one row, POST appends a row, DELETE removes a row.
 // Every write names the row it expects (sheet row + Row ID + Project) and is refused if the sheet changed.
 // The roster is never cached, so a reload right after a write shows the change.
 
 export async function GET() {
+  const off = await requireFeature('overview');
+  if (off) return off;
   return rowsResponse('the roster from Google Sheets', loadRoster, 'no-store');
 }
 
@@ -51,6 +54,8 @@ async function deniedReadOnly(): Promise<NextResponse | null> {
 export async function PATCH(req: NextRequest) {
   const denied = await requireSession();
   if (denied) return denied;
+  const off = await requireFeature('overview');
+  if (off) return off;
   const readOnly = await deniedReadOnly();
   if (readOnly) return readOnly;
   const b = await body(req);
@@ -69,6 +74,8 @@ export async function PATCH(req: NextRequest) {
 export async function POST(req: NextRequest) {
   const denied = await requireSession();
   if (denied) return denied;
+  const off = await requireFeature('overview');
+  if (off) return off;
   const readOnly = await deniedReadOnly();
   if (readOnly) return readOnly;
   const b = await body(req);
@@ -79,6 +86,8 @@ export async function POST(req: NextRequest) {
 export async function DELETE(req: NextRequest) {
   const denied = await requireSession();
   if (denied) return denied;
+  const off = await requireFeature('overview');
+  if (off) return off;
   const readOnly = await deniedReadOnly();
   if (readOnly) return readOnly;
   const b = await body(req);

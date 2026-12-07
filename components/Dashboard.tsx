@@ -1,7 +1,7 @@
 'use client';
 
 import { useCallback, useEffect, useMemo, useState, type ReactNode } from 'react';
-import { canEditRole, canManageAccessRole, DEPTS, OP_HIDDEN_VIEWS, VIEWS, ADMIN_EMAIL, type AccessLevel, type AccessRule, type Dept, type LegalDocId, type Page, type ProjectRow, type SkView, type View } from '@/lib/types';
+import { canEditRole, canManageAccessRole, DEPTS, OP_HIDDEN_VIEWS, VIEWS, ADMIN_EMAIL, type AccessLevel, type AccessRule, type Feature, type FeatureRule, type Dept, type LegalDocId, type Page, type ProjectRow, type SkView, type View } from '@/lib/types';
 import { bldgOf, PORTFOLIO_BUTTONS, portfolioMatches, deptFamilyProjects, firstFamilyProject, primaryDept, projectVisible, rowDept, sectionForDept, canSeeProperties as canSeePropertiesRule, SK_PORTFOLIO_BUTTONS, TIER1_SECTIONS, type SectionKey } from '@/lib/rules';
 import { useDataset } from '@/lib/useDataset';
 import { DashboardContext, type DashboardState } from './DashboardContext';
@@ -107,6 +107,16 @@ export default function Dashboard({ userbar, userEmail, userName }: { userbar?: 
   // SK (Properties page) access (Dec 5, 2026): no rule, Super Admin / Admin,
   // or an SK tick on the Settings page. Samer is Super Admin, so always true for him.
   const canSeeProperties = isAdmin || canSeePropertiesRule(myRule);
+  // Feature rollout (Dec 7, 2026): the Features tab switches each project view
+  // on for everyone, selected people, or admins only. The server works out
+  // `allowed` per feature. Until it answers (or if it fails) every feature
+  // shows, matching the fail-open access model; the API routes enforce it too.
+  const featureRules = useDataset<FeatureRule>('/api/features');
+  const hasFeature = useCallback((f: Feature) => {
+    if (featureRules.status !== 'ok') return true;
+    const r = featureRules.data.find((x) => x.feature === f);
+    return r ? r.allowed : true;
+  }, [featureRules.status, featureRules.data]);
   const rows = useMemo(
     () => (isAdmin ? projects.data : projects.data.filter((p) => projectVisible(p, myRule))),
     [projects.data, myRule, isAdmin],
@@ -141,6 +151,15 @@ export default function Dashboard({ userbar, userEmail, userName }: { userbar?: 
   useEffect(() => {
     if (dept === 'OP' && OP_HIDDEN_VIEWS.includes(view)) selectView('finance');
   }, [dept, view]);
+
+  // Feature rollout: if the current view isn't switched on for this person
+  // (e.g. restored from storage), move to the first bar view they do have.
+  useEffect(() => {
+    if (featureRules.status !== 'ok' || hasFeature(view)) return;
+    const order: View[] = ['overview', 'agenda', 'schedule', 'finance', 'proforma', 'legal', 'media'];
+    const next = order.find((v) => hasFeature(v) && !(dept === 'OP' && OP_HIDDEN_VIEWS.includes(v)));
+    if (next) selectView(next);
+  }, [featureRules.status, hasFeature, view, dept]);
 
   const project = useMemo(() => rows.find((p) => p.id === projectId) || null, [rows, projectId]);
 
@@ -223,7 +242,7 @@ export default function Dashboard({ userbar, userEmail, userName }: { userbar?: 
   }, [rows, dept, projectId, hidden, portfolio]);
 
   const state: DashboardState = {
-    dept, section, view, skView, projectId, project, projects: { ...projects, data: rows }, hidden, showHidden, portfolio, selectedProperty, isAdmin, role: myRole, canEdit, canManageAccess, canSeeProperties, page,
+    dept, section, view, skView, projectId, project, projects: { ...projects, data: rows }, hidden, showHidden, portfolio, selectedProperty, isAdmin, role: myRole, canEdit, canManageAccess, canSeeProperties, hasFeature, page,
     bldg: project ? bldgOf(project.name) : null,
     selectSection, selectProject, selectProperty, selectView, selectSkView, setHidden, setPortfolio,
     toggleShowHidden: () => { setShowHidden((s) => !s); },
