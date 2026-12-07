@@ -280,7 +280,7 @@ export interface LegalDocRow {
 }
 
 /**
- * One legal document saved to Google Drive (the "Saved Legal Docs" tab of the
+ * One legal document saved to Google Drive (the "Legal" tab of the
  * Project Roles Matrix sheet, Dec 6, 2026). The Drive files are the record;
  * the sheet is the index the project and property Legal views read.
  */
@@ -294,8 +294,8 @@ export interface SavedLegalDocRow {
   property: string;
   /** 'NDA' or one of the LOI card titles ('Purchase LOI', …). */
   document: string;
-  /** The other side's company (or contact name when there is no company). */
-  counterparty: string;
+  /** All parties — each party's company (or contact name when there is no company), joined with '; '. */
+  parties: string;
   docUrl: string;
   pdfUrl: string;
   docId: string;
