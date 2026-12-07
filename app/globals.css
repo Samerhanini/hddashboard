@@ -390,8 +390,8 @@ body{margin:0;background:var(--color-bg);padding:24px}
 .pt-hub-logo{flex:none;width:100px;height:100px}
 /* The 100px home logo makes the topbar taller; the 48px controls top-align with the Tier 1 first row instead of centring against the logo. */
 .pt-topbar:has(.pt-hub-logo){align-items:flex-start}
-/* Multilingual welcome in the home topbar (Dec 6, 2026): a 48px box like the buttons, centred between Sign out and the hub logo. border-box so the 1px borders stay inside the 48px; the box's own auto margins centre it — the logo's old margin-left:auto stole a share of the free space and pulled it left. */
-.pt-topbar-langs{flex:none;box-sizing:border-box;display:flex;align-items:center;justify-content:center;height:48px;margin-left:auto;margin-right:auto;padding:0 18px;color:var(--color-fg-muted);background:var(--color-panel);border:1px solid var(--color-border-line);border-radius:var(--cds-radius);font-size:var(--cds-font-size-body);white-space:nowrap}
+/* Multilingual welcome in the home topbar (Dec 6, 2026): a 48px box like the buttons, stretching across the space between the left column and the hub logo, the five greetings (English first) spread evenly and semibold. border-box so the 1px borders stay inside the 48px. */
+.pt-topbar-langs{flex:1;box-sizing:border-box;display:flex;align-items:center;justify-content:space-evenly;height:48px;padding:0 18px;color:var(--color-fg-muted);background:var(--color-panel);border:1px solid var(--color-border-line);border-radius:var(--cds-radius);font-size:var(--cds-font-size-body);font-weight:600;white-space:nowrap}
 /* Home topbar left column (Dec 6, 2026): burger row + greeting, stacked with the same 6px gap as the tiers, so the greeting lines up with the Tier 1 second row. */
 .pt-topbar-left{flex:none;display:flex;flex-direction:column;gap:6px}
 .pt-topbar-row{display:flex;gap:var(--cds-gap-sm);align-items:center}
