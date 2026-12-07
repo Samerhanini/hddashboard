@@ -398,6 +398,20 @@ const viewKey = (s: ProformaSnapshot) => `snap:${s.name.toLowerCase()}`;
 interface Note { kind: 'ok' | 'warn' | 'error'; text: string }
 type View = { key: string; name: string; live: true } | { key: string; name: string; live: false; snap: ProformaSnapshot };
 
+<<<<<<< HEAD
+=======
+/** POST/DELETE JSON to one of the tab's write routes; the error text comes from the route. */
+async function send(url: string, method: 'POST' | 'DELETE', body: unknown): Promise<{ ok: true; name?: string } | { ok: false; error: string }> {
+  try {
+    const r = await fetch(url, { method, credentials: 'same-origin', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(body) });
+    if (r.ok) return { ok: true, name: ((await r.json().catch(() => ({}))) as { name?: string }).name };
+    const j = (await r.json().catch(() => ({}))) as { error?: string };
+    return { ok: false, error: j.error || `Something went wrong (${r.status}).` };
+  } catch {
+    return { ok: false, error: 'The dashboard couldn\u2019t reach the server. Check your connection and try again.' };
+  }
+}
+>>>>>>> origin/main
 
 /** Read-only side-by-side view of the live model and the saved snapshots: returns, the scenario
     inputs from Client Input, and every Sources & Uses line. Picking columns here only changes
