@@ -614,7 +614,7 @@ body{padding:12px 24px 24px}
 .pt-pf-status-busy .pt-pf-status-dot{background:var(--series-0);animation:pt-pulse 1.2s ease-in-out infinite}
 .pt-pf-scenario-row{display:flex;flex-direction:column;gap:6px;margin:0 0 var(--cds-gap-md)}
 .pt-pf-row-label{font-size:var(--cds-font-size-caption);font-weight:var(--cds-font-weight-medium)}
-.pt-pf-squares{display:flex;flex-wrap:wrap;gap:8px}
+.pt-pf-squares{display:flex;flex-wrap:wrap;gap:8px;align-items:center}
 .pt-pf-sq{--sq:var(--dept-hd);position:relative;font:inherit;font-size:15px;font-weight:600}
 .pt-pf-sq:disabled{opacity:.6;cursor:default}
 .pt-pf-sq-live{color:var(--on-accent);background:var(--sq)}
@@ -625,6 +625,7 @@ body{padding:12px 24px 24px}
 .pt-pf-sq-dot{position:absolute;top:4px;right:4px;width:7px;height:7px;border-radius:50%}
 .pt-pf-sq-dot-saved{background:var(--sq,var(--dept-hd))}
 .pt-pf-sq-dot-live{background:var(--color-good);box-shadow:0 0 0 1.5px var(--color-panel)}
+.pt-pf-sq-dot-wait{background:var(--color-panel);animation:pt-pulse 1.2s ease-in-out infinite}
 .pt-pf-legend-mini{display:flex;gap:14px;font-size:11px;color:var(--color-fg-muted)}
 .pt-pf-legend-mini span{display:inline-flex;align-items:center;gap:5px}
 .pt-pf-legend-mini .pt-pf-sq-dot{position:static;--sq:var(--dept-hd)}
@@ -728,7 +729,8 @@ body{padding:12px 24px 24px}
 .pt-pf-compare-hint{border-top:none;margin-top:0}
 /* Proforma scenario row: squares side by side; the picked one slides to the right end with its description (Dec 7). */
 .pt-pf-squares{align-items:center;flex-wrap:wrap;gap:8px}
-.pt-pf-sq-picked{animation:pt-pf-slide .35s ease-out}
+.pt-pf-sq-picked{animation:pt-pf-slide .35s ease-out;width:96px;height:96px;font-size:30px}
+.pt-pf-sq-picked .pt-pf-sq-dot{top:8px;right:8px;width:10px;height:10px}
 .pt-pf-sq-desc{display:flex;flex-direction:column;justify-content:center;min-width:0;max-width:520px;min-height:48px;padding:0 4px;animation:pt-pf-fade .35s ease-out}
 .pt-pf-sq-desc b{font-weight:var(--cds-font-weight-medium)}
 .pt-pf-sq-desc span{font-size:var(--cds-font-size-caption);color:var(--color-fg-muted);white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
@@ -742,4 +744,4 @@ body{padding:12px 24px 24px}
 .pt-pf-spin{width:12px;height:12px;border-radius:50%;border:2px solid color-mix(in srgb,var(--series-0) 25%,transparent);border-top-color:var(--series-0);animation:pt-spin .8s linear infinite}
 @keyframes pt-pf-shine{from{background-position:200% 0}to{background-position:-200% 0}}
 @keyframes pt-spin{to{transform:rotate(360deg)}}
-@media (prefers-reduced-motion: reduce){.pt-pf-sq-picked,.pt-pf-sq-desc,.pt-pf-shimmer,.pt-pf-spin{animation:none}}
+@media (prefers-reduced-motion: reduce){.pt-pf-sq-dot-wait,.pt-pf-sq-picked,.pt-pf-sq-desc,.pt-pf-shimmer,.pt-pf-spin{animation:none}}

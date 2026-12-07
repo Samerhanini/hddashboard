@@ -233,15 +233,18 @@ export default function ProformaView() {
             {[...scenarios.filter((s) => !same(s.name, pickedName)), ...scenarios.filter((s) => same(s.name, pickedName))].map((s) => {
               const on = same(s.name, pickedName);
               const isLive = same(s.name, liveName);
+              /* The picked square takes the highlight the moment it is clicked; the old live one
+                 drops it at once (Aldeeri, Dec 7). Its dot pulses until the model has switched. */
+              const loading = on && (!isLive || (!!switching && same(switching.name, s.name)));
               return (
                 <Fragment key={s.name}>
                   <button type="button" role="radio" aria-checked={on}
-                    className={`pt-square pt-pf-sq${on ? ' pt-square-on pt-pf-sq-picked' : ''}${isLive ? ' pt-pf-sq-live' : ''}`}
-                    title={`${s.name}${s.summary ? ` · ${s.summary}` : ''}${isLive ? ' · in the model now' : ''}`}
-                    aria-label={`${s.name}${isLive ? ', in the model now' : ''}`}
+                    className={`pt-square pt-pf-sq${on ? ' pt-square-on pt-pf-sq-picked pt-pf-sq-live' : ''}`}
+                    title={`${s.name}${s.summary ? ` · ${s.summary}` : ''}${on && !loading ? ' · in the model now' : ''}${loading ? ' · switching the model' : ''}`}
+                    aria-label={`${s.name}${on && !loading ? ', in the model now' : ''}${loading ? ', switching the model' : ''}`}
                     onClick={() => { if (!(on && isLive)) void pick(s); }}>
                     {squareText(s.name)}
-                    {isLive && <i className="pt-pf-sq-dot pt-pf-sq-dot-live" aria-hidden="true" />}
+                    {on && <i className={`pt-pf-sq-dot pt-pf-sq-dot-live${loading ? ' pt-pf-sq-dot-wait' : ''}`} aria-hidden="true" />}
                   </button>
                   {on && (
                     <div className="pt-pf-sq-desc">
