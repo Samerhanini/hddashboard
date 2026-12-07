@@ -1,9 +1,9 @@
 'use client';
 
 import { useEffect, useMemo, useState, type ReactNode } from 'react';
-import { useCrmContacts, useLegalDocs } from '@/lib/hooks';
+import { useAfSpend, useCrmContacts, useLegalDocs } from '@/lib/hooks';
 import { LEGAL_DEPT_COLORS } from '@/lib/rules';
-import type { CrmContactRow, LegalDocDept } from '@/lib/types';
+import type { AppfolioSpendRow, CrmContactRow, LegalDocDept } from '@/lib/types';
 import { LEGAL_DOC_DEPTS } from '@/lib/types';
 import { RULES } from '@/lib/validate';
 import { useDashboard } from '../DashboardContext';
@@ -29,8 +29,8 @@ function fmtDate(iso: string): string {
 }
 
 /** One party to a legal document: the company, its contact, its address and who signs for it. */
-export type PartyRole = '' | 'Buyer' | 'Seller' | 'Landlord' | 'Tenant' | 'Broker';
-export const PARTY_ROLES: Exclude<PartyRole, ''>[] = ['Buyer', 'Seller', 'Landlord', 'Tenant', 'Broker'];
+export type PartyRole = '' | 'Buyer' | 'Seller' | 'Landlord' | 'Tenant' | 'Broker' | 'Escrow agent';
+export const PARTY_ROLES: Exclude<PartyRole, ''>[] = ['Buyer', 'Seller', 'Landlord', 'Tenant', 'Broker', 'Escrow agent'];
 type Party = { id: string; role: PartyRole; contactName: string; company: string; street: string; cityStateZip: string; email: string; signer: string; signerTitle: string };
 type NdaFields = { parties: Party[]; project: string; purpose: string; effectiveDate: string; termYears: string; governingLaw: string };
 
@@ -383,6 +383,52 @@ function NdaForm({ brand, values, onChange, blocks, onPrint, onCopy, copied }: {
   );
 }
 
+/** The Property address field is an AppFolio search: type to filter the 40 properties, pick one to fill the address. Typing a non-AppFolio address still works — the dropdown is only a shortcut. */
+function PropertySearchField({ label, value, onChange }: { label: string; value: string; onChange: (v: string) => void }) {
+  const [open, setOpen] = useState(false);
+  const af = useAfSpend();
+  const q = value.trim().toLowerCase();
+  const matches = useMemo(() => {
+    if (af.status !== 'ok') return [];
+    return af.data.filter((r) => !q || `${r.property} ${r.street} ${r.city}`.toLowerCase().includes(q)).slice(0, 8);
+  }, [af, q]);
+  const pick = (r: AppfolioSpendRow) => { onChange(`${r.street}, ${r.city}, New Jersey`); setOpen(false); };
+  return (
+    <div className="pt-form-field pt-form-field-wide">
+      <span>{label}<em className="pt-crm-tag">AppFolio</em></span>
+      <div className="pt-crm-search">
+        <input
+          type="search"
+          value={value}
+          placeholder="Start typing a property name or address"
+          autoComplete="off"
+          onChange={(e) => { onChange(e.target.value); setOpen(true); }}
+          onFocus={() => setOpen(true)}
+          onBlur={() => setTimeout(() => setOpen(false), 150)}
+          onKeyDown={(e) => {
+            if (e.key === 'Escape') setOpen(false);
+            if (e.key === 'Enter' && matches.length) { e.preventDefault(); pick(matches[0]); }
+          }}
+        />
+        {open && (
+          <div className="pt-crm-drop">
+            {af.status === 'loading' && <div className="pt-empty">Loading AppFolio properties…</div>}
+            {af.status === 'error' && <div className="pt-empty">AppFolio properties unavailable — type the address.</div>}
+            {af.status === 'ok' && (matches.length === 0 ? <div className="pt-empty">No AppFolio properties match “{value.trim()}”.</div> : (
+              matches.map((r) => (
+                <button key={r.property_id} type="button" className="pt-crm-opt" onMouseDown={(e) => e.preventDefault()} onClick={() => pick(r)}>
+                  <span className="pt-person-name">{r.property}</span>
+                  <span className="pt-meet-sum">{r.street}, {r.city}, New Jersey</span>
+                </button>
+              ))
+            ))}
+          </div>
+        )}
+      </div>
+    </div>
+  );
+}
+
 /** The party's contact name IS the Zoho CRM search: type to search, pick a match to fill the party. */
 function CrmNameField({ value, onChange, onUse }: { value: string; onChange: (v: string) => void; onUse: (c: CrmContactRow) => void }) {
   const [q, setQ] = useState<string | null>(null);
@@ -531,7 +577,9 @@ function LoiForm({ brand, kind, values, onChange, parties, onPartiesChange, onPr
     onChange(next);
     onPartiesChange(nextParties);
   };
-  const renderField = (f: FieldDef) => f.type === 'select' ? (
+  const renderField = (f: FieldDef) => f.key === 'property' ? (
+    <PropertySearchField key={f.key} label={f.label} value={values[f.key] || ''} onChange={(v) => set(f.key, v)} />
+  ) : f.type === 'select' ? (
     <label key={f.key} className="pt-form-field">
       <span>{f.label}</span>
       <select value={values[f.key] || ''} onChange={(e) => set(f.key, e.target.value)}>
