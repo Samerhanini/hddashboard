@@ -53,22 +53,6 @@ function shortMoney(v: string): string {
   return v;
 }
 
-/** The change from `base` to `v`, in the value's own unit: "+2.0 pts", "+0.3x", "-$2.1M". Empty when equal or not comparable. */
-function change(v: string, base: string): { text: string; up: boolean } | null {
-  const a = num(v), b = num(base);
-  if (!v || !base || /^[-–—]$/.test(v.trim()) || /^[-–—]$/.test(base.trim())) return null;
-  const d = a - b;
-  if (Math.abs(d) < 1e-9) return { text: 'same', up: true };
-  const s = d > 0 ? '+' : '−';
-  const x = Math.abs(d);
-  let text: string;
-  if (/%\s*$/.test(v)) text = `${s}${x.toFixed(1)} pts`;
-  else if (/x\s*$/i.test(v)) text = `${s}${x.toFixed(1)}x`;
-  else if (/\$/.test(v)) text = `${s}${shortMoney('$' + Math.round(x).toLocaleString('en-US'))}`;
-  else text = `${s}${x.toLocaleString('en-US', { maximumFractionDigits: 2 })}`;
-  return { text, up: d > 0 };
-}
-
 /** Two-letter badge for a scenario square: "Base" -> "BA", "Freddie (Merchants)" -> "FM". */
 function initials(name: string): string {
   const words = name.replace(/[^A-Za-z0-9 ]+/g, ' ').trim().split(/\s+/).filter(Boolean);
@@ -113,13 +97,15 @@ export default function ProformaView() {
   const inModel = modelCodes.includes(code);
   const isActive = !!meta && !!meta.code && meta.code === code;
   const allScenarios = (meta?.scenarios ?? []).filter((s) => s.code === code);
-  const scenarios = allScenarios.filter((s) => !s.name.startsWith('__'));
+  const liveName = isActive ? meta?.scenarioName : undefined;
+  // Only scenarios ticked "Website Live" (Client Input row 5) show here, plus the one the model is on.
+  const scenarios = allScenarios.filter((s) => !s.name.startsWith('__') && (s.websiteLive !== false || same(s.name, liveName)));
   const order = (name: string) => {
     const i = scenarios.findIndex((s) => same(s.name, name));
     return i < 0 ? scenarios.length : i;
   };
-  const snaps = (meta?.snapshots ?? []).filter((s) => s.code === code).sort((a, b) => order(a.name) - order(b.name));
-  const liveName = isActive ? meta?.scenarioName : undefined;
+  const snaps = (meta?.snapshots ?? []).filter((s) => s.code === code && scenarios.some((x) => same(x.name, s.name)))
+    .sort((a, b) => order(a.name) - order(b.name));
   const pickedName = picked[code] ?? liveName ?? snaps[0]?.name ?? scenarios[0]?.name ?? '';
   const pickedScenario = scenarios.find((s) => same(s.name, pickedName));
   const pickedIsLive = same(pickedName, liveName);
@@ -132,10 +118,8 @@ export default function ProformaView() {
     ...snaps.filter((s) => !same(s.name, liveName)).map((s) => ({ key: viewKey(s), name: s.name, live: false as const, snap: s })),
   ];
 
-  // The "Base" scenario's metrics, for the comparison line under each tile.
-  const baseName = scenarios.find((s) => /^base$/i.test(s.name))?.name;
-  const baseMetrics: ProformaFact[] | undefined = !baseName || same(baseName, pickedName) ? undefined
-    : same(baseName, liveName) ? meta?.metrics : snapOf(baseName)?.metrics;
+  // Project facts (address, units, areas…) are the same across a project's scenarios; read them from the picked one.
+  const details = (pickedScenario ?? scenarios[0])?.details ?? [];
 
   // Refresh skips the server's 60-second cache, then lets SWR pick up the fresh answer.
   const refresh = async () => {
@@ -243,12 +227,12 @@ export default function ProformaView() {
     );
   } else {
     const shown = switching ? null
-      : pickedIsLive ? { metrics: meta.metrics ?? [], building: meta.building, timeline: meta.timeline, sections: pf.data }
-      : pickedSnap ? { metrics: pickedSnap.metrics ?? [], building: pickedSnap.building, timeline: pickedSnap.timeline, sections: pickedSnap.sections }
+      : pickedIsLive ? { metrics: meta.metrics ?? [], timeline: meta.timeline, sections: pf.data }
+      : pickedSnap ? { metrics: pickedSnap.metrics ?? [], timeline: pickedSnap.timeline, sections: pickedSnap.sections }
       : null;
     body = (
       <>
-        {shown && <Results metrics={shown.metrics} building={shown.building} timeline={shown.timeline} sections={shown.sections} base={baseMetrics} baseName={baseName} />}
+        {shown && <Results metrics={shown.metrics} timeline={shown.timeline} sections={shown.sections} />}
         {!shown && !switching && (
           <div className="pt-pf-pick-prompt">
             {pickedScenario
@@ -290,6 +274,8 @@ export default function ProformaView() {
           <span>{status.text}</span>
         </div>
       )}
+
+      {inModel && details.length > 0 && <ProjectFacts facts={details} />}
 
       {inModel && scenarios.length > 0 && meta && (
         <div className="pt-pf-scenario-row">
@@ -388,10 +374,7 @@ function Compare({ views, meta, live, scenarios }: { views: View[]; meta: Profor
   const all = views.map((v) => v.live
     ? { key: v.key, name: v.name, tag: 'live', metrics: meta.metrics ?? [], sections: live }
     : { key: v.key, name: v.name, tag: `saved ${day(v.snap.savedAt)}`, metrics: v.snap.metrics ?? [], sections: v.snap.sections });
-  // Base first, so the Difference column reads "other vs Base".
-  all.sort((a, b) => Number(!/^base$/i.test(a.name)) - Number(!/^base$/i.test(b.name)));
   const cols = all.filter((c) => !hidden.includes(c.key));
-  const two = cols.length === 2;
   const labels = <T,>(lists: T[][], label: (t: T) => string) => {
     const out: string[] = [];
     for (const l of lists) for (const t of l) if (!out.includes(label(t))) out.push(label(t));
@@ -410,26 +393,23 @@ function Compare({ views, meta, live, scenarios }: { views: View[]; meta: Profor
   const differs = (vals: string[]) => new Set(vals).size > 1;
   const toggle = (k: string) => setHidden((h) => h.includes(k) ? h.filter((x) => x !== k) : [...h, k]);
 
-  const row = (key: string, label: string, vals: string[], opts: { total?: boolean; numeric?: boolean } = {}) => {
-    if (diffOnly && !differs(vals) && !opts.total) return null;
-    const d = two && opts.numeric !== false ? change(vals[1], vals[0]) : null;
+  const row = (key: string, label: string, vals: string[], opts: { total?: boolean } = {}) => {
+    const diff = cols.length > 1 && differs(vals);
+    if (diffOnly && !diff && !opts.total) return null;
     return (
-      <tr key={key} className={`${opts.total ? 'pt-pf-total' : ''}${differs(vals) ? ' pt-pf-cmp-diff' : ''}`}>
+      <tr key={key} className={`${opts.total ? 'pt-pf-total' : ''}${diff ? ' pt-pf-cmp-diff' : ''}`}>
         <td className="pt-pf-sc-label">{label}</td>
         {vals.map((v, i) => <td key={i} className="pt-num">{v}</td>)}
-        {two && <td className={`pt-num pt-pf-cmp-delta${d && d.text !== 'same' ? (d.up ? ' pt-pf-up' : ' pt-pf-down') : ''}`}>
-          {opts.numeric === false ? (differs(vals) ? 'changed' : '') : d && d.text !== 'same' ? d.text : ''}
-        </td>}
       </tr>
     );
   };
-  const group = (title: string) => <tr className="pt-pf-cmp-group"><td colSpan={cols.length + (two ? 2 : 1)}>{title}</td></tr>;
+  const group = (title: string) => <tr className="pt-pf-cmp-group"><td colSpan={cols.length + 1}>{title}</td></tr>;
 
   return (
     <div className="pt-pf-compare">
       <div className="pt-pf-compare-head">
         <h3 className="pt-pf-h3">Compare</h3>
-        <span className="pt-pf-muted">Read only · pick the columns to line up</span>
+        <span className="pt-pf-muted">Read only · Website Live scenarios · rows that differ are highlighted</span>
         <div className="pt-pf-chips">
           {all.map((c) => (
             <button key={c.key} type="button" className={`pt-print-btn pt-pf-chip${hidden.includes(c.key) ? '' : ' pt-pf-chip-on'}`}
@@ -449,14 +429,13 @@ function Compare({ views, meta, live, scenarios }: { views: View[]; meta: Profor
               <tr>
                 <th />
                 {cols.map((c) => <th key={c.key} className="pt-num">{c.name}<span className="pt-pf-cmp-tag">{c.tag}</span></th>)}
-                {two && <th className="pt-num">Difference<span className="pt-pf-cmp-tag">{cols[1].name} vs {cols[0].name}</span></th>}
               </tr>
             </thead>
             <tbody>
               {metricRows.length > 0 && group('Returns')}
               {metricRows.map((l) => row(`m-${l}`, l, cols.map((c) => metric(c, l))))}
               {inputRows.length > 0 && group('Inputs')}
-              {inputRows.map((l) => row(`i-${l}`, l, cols.map((c) => inputOf(c, l)), { numeric: false }))}
+              {inputRows.map((l) => row(`i-${l}`, l, cols.map((c) => inputOf(c, l))))}
               {sectionTitles.map((title) => {
                 const lines = labels(cols.map((c) => c.sections.find((s) => s.title === title)?.lines ?? []), (x) => x.label)
                   .filter((label) => cols.some((c) => { const x = lineOf(c, title, label); return !!x && (x.isTotal || num(x.amount) !== 0); }));
@@ -486,21 +465,43 @@ function ProformaSkeleton() {
   );
 }
 
-/** One scenario's results: metric tiles, facts line, timeline, Sources & Uses. */
-function Results({ metrics, building, timeline, sections, base, baseName }: {
+/** Short codes for the metric boxes' tier-style squares. */
+const BADGE: Record<string, string> = { IRR: 'IRR', MOIC: 'MOIC', Profit: '$', 'Exit Value': 'EXIT', 'Stabilized Year NOI': 'NOI', 'Cash on Cash': 'CoC' };
+
+/** The project's facts from Client Input (same for every scenario), as boxes at the top of the tab. */
+function ProjectFacts({ facts }: { facts: ProformaFact[] }) {
+  const get = (l: string) => facts.find((f) => same(f.label, l))?.value ?? '';
+  const areas = ['Residential SF', 'Retail SF', 'Amenity/BOH SF'].filter(get).map((l) => `${l.replace(/ SF$/, '')} ${get(l)}`).join(' · ');
+  const boxes = [
+    { label: 'Address', value: get('Address'), wide: true },
+    { label: 'Type', value: get('Type'), sub: get('Uses') },
+    { label: 'Units', value: get('Units'), sub: get('Unit mix'), wide: true },
+    { label: 'Gross SF', value: get('Gross SF'), sub: areas, wide: true },
+    { label: 'Stories', value: get('Stories') },
+    { label: 'Land area', value: get('Land area') },
+  ].filter((b) => b.value);
+  return (
+    <dl className="pt-pf-project" aria-label="Project facts">
+      {boxes.map((b) => (
+        <div key={b.label} className={`pt-pf-fact${b.wide ? ' pt-pf-fact-wide' : ''}`}>
+          <dt>{b.label}</dt>
+          <dd>{b.value}</dd>
+          {b.sub && <dd className="pt-pf-fact-sub" title={b.sub}>{b.sub}</dd>}
+        </div>
+      ))}
+    </dl>
+  );
+}
+
+/** One scenario's results: metric boxes, timeline, Sources & Uses. */
+function Results({ metrics, timeline, sections }: {
   metrics: ProformaFact[];
-  building?: ProformaFact[];
   timeline?: ProformaMilestone[];
   sections: ProformaSection[];
-  /** The Base scenario's metrics (live or saved), when the shown scenario isn't Base. */
-  base?: ProformaFact[];
-  baseName?: string;
 }) {
   const [showZero, setShowZero] = useState(false);
   const [unit, setUnit] = useState<Unit>('amount');
   const head = HEADLINE.map((h) => metrics.find((m) => same(m.label, h)) ?? { label: h, value: '' });
-  const rest = metrics.filter((m) => !HEADLINE.some((h) => same(h, m.label)));
-  const facts = [...(building ?? []), ...rest].filter((f) => f.value);
   const uses = sections.find((s) => /uses/i.test(s.title));
   const usesTotal = uses ? totalOf(uses) : 0;
   const sources = sections.filter((s) => s !== uses);
@@ -509,28 +510,16 @@ function Results({ metrics, building, timeline, sections, base, baseName }: {
   return (
     <>
       <div className="pt-pf-kpis">
-        {head.map((m) => {
-          const b = base?.find((x) => same(x.label, m.label))?.value;
-          const d = m.value && b ? change(m.value, b) : null;
-          return (
-            <div key={m.label} className={`pt-pf-kpi${/^(irr|moic)$/i.test(m.label) ? ' pt-pf-kpi-key' : ''}`} title={m.value || undefined}>
-              <div className="pt-pf-kpi-label">{m.label}</div>
-              <div className="pt-pf-kpi-value">{m.value ? shortMoney(m.value) : '–'}</div>
-              {b && (
-                <div className="pt-pf-kpi-base" title={`The ${baseName} scenario: ${b}`}>
-                  {baseName} {shortMoney(b)}
-                  {d && d.text !== 'same' && <span className={d.up ? 'pt-pf-up' : 'pt-pf-down'}> · {d.up ? '▲' : '▼'} {d.text.replace(/^[+−]/, '')}</span>}
-                </div>
-              )}
-            </div>
-          );
-        })}
+        {head.map((m) => (
+          <div key={m.label} className="pt-pf-kpi" title={m.value ? `${m.label}: ${m.value}` : m.label}>
+            <span className={`pt-square pt-pf-kpi-sq${(BADGE[m.label] ?? '').length > 3 ? ' pt-pf-kpi-sq-long' : ''}`} aria-hidden="true">{BADGE[m.label] ?? initials(m.label)}</span>
+            <span className="pt-pf-kpi-text">
+              <span className="pt-pf-kpi-label">{m.label}</span>
+              <span className="pt-pf-kpi-value">{m.value ? shortMoney(m.value) : '–'}</span>
+            </span>
+          </div>
+        ))}
       </div>
-      {facts.length > 0 && (
-        <dl className="pt-pf-facts">
-          {facts.map((f) => <div key={f.label}><dt>{f.label}</dt><dd>{f.value}</dd></div>)}
-        </dl>
-      )}
       {(timeline?.length ?? 0) > 0 && <Timeline items={timeline!} />}
       <div className="pt-pf-su-head">
         <h3 className="pt-pf-h3">Sources &amp; Uses</h3>

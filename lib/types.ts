@@ -491,6 +491,10 @@ export interface ProformaScenario {
   selected: boolean;
   /** Key inputs by label (see ProformaMeta.inputLabels for the order). */
   inputs: Record<string, string>;
+  /** The sheet's "Website Live" row (row 5): only these scenarios show on the Proforma tab. Absent = shown. */
+  websiteLive?: boolean;
+  /** Project facts from the rows below "Assumptions" (address, type, units, areas…), already formatted. */
+  details?: ProformaFact[];
 }
 
 export interface ProformaMeta {

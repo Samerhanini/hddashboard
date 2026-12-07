@@ -637,19 +637,9 @@ body{padding:12px 24px 24px}
 .pt-pf-context-actions{display:flex;align-items:center;gap:12px;margin-left:auto}
 .pt-pf-primary{color:var(--on-accent);background:var(--series-0);border-color:var(--series-0)}
 .pt-pf-primary:hover:not(:disabled){filter:brightness(1.08)}
-.pt-pf-kpis{display:grid;grid-template-columns:repeat(6,minmax(0,1fr));gap:8px;margin-bottom:var(--cds-gap-md)}
-.pt-pf-kpi{min-height:96px;box-sizing:border-box;padding:12px;background:var(--color-panel);border:1px solid var(--color-border-line);border-radius:var(--cds-radius);min-width:0}
-.pt-pf-kpi-key{border-top:3px solid var(--dept-hd)}
-.pt-pf-kpi-label{font-size:var(--cds-font-size-caption);color:var(--color-fg-muted)}
-.pt-pf-kpi-value{font-size:1.5rem;line-height:1.2;margin-top:4px;font-weight:var(--cds-font-weight-medium);font-variant-numeric:tabular-nums;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
-.pt-pf-kpi-base{font-size:12px;color:var(--color-fg-muted);margin-top:4px;font-variant-numeric:tabular-nums}
 .pt-pf-up{color:var(--color-good)}
 .pt-pf-down{color:var(--color-bad)}
-.pt-pf-facts{display:flex;flex-wrap:wrap;gap:6px 24px;margin:0 0 var(--cds-gap-md);padding-bottom:var(--cds-gap-sm);border-bottom:1px solid var(--color-border-line);font-size:var(--cds-font-size-caption)}
-.pt-pf-facts>div{display:flex;gap:6px}
-.pt-pf-facts dt{color:var(--color-fg-muted)}
-.pt-pf-facts dd{margin:0;font-variant-numeric:tabular-nums}
-.pt-pf-tl{margin:0 0 var(--cds-gap-lg)}
+.pt-pf-tl{margin:var(--cds-gap-lg) 0}
 .pt-pf-tl-track{position:relative;display:flex;gap:2px;height:28px;margin:22px 0 10px}
 .pt-pf-tl-phase{flex-basis:0;border-radius:4px;display:flex;align-items:center;justify-content:center;overflow:hidden;font-size:11px;font-weight:var(--cds-font-weight-medium);white-space:nowrap}
 .pt-pf-tl-phase:not(.pt-pf-seg-1):not(.pt-pf-seg-4){color:var(--on-accent)}
@@ -683,8 +673,21 @@ body{padding:12px 24px 24px}
 .pt-pf-chips{display:flex;flex-wrap:wrap;gap:6px;margin-left:auto}
 .pt-pf-chip-on{border-color:var(--series-0);color:var(--series-0);background:var(--tint-info)}
 .pt-pf-cmp td.pt-pf-sc-label{color:var(--color-fg-muted);white-space:nowrap}
-.pt-pf-cmp-delta{font-size:12px;color:var(--color-fg-muted)}
-.pt-pf-cmp-delta.pt-pf-up{color:var(--color-good)}
-.pt-pf-cmp-delta.pt-pf-down{color:var(--color-bad)}
-.pt-pf-skel-tile{height:96px}
 .pt-pf-compare-hint{margin:var(--cds-gap-lg) 0 0;padding-top:var(--cds-gap-md);border-top:1px solid var(--color-border-line)}
+.pt-pf-project{display:flex;flex-wrap:wrap;gap:8px;margin:0 0 var(--cds-gap-md)}
+.pt-pf-fact{flex:1 1 120px;min-width:0;min-height:48px;box-sizing:border-box;padding:6px 10px;border:1px solid var(--color-border-line);border-radius:var(--cds-radius);background:var(--color-panel)}
+.pt-pf-fact-wide{flex:2 1 220px}
+.pt-pf-fact dt{font-size:11px;color:var(--color-fg-muted)}
+.pt-pf-fact dd{margin:0;font-size:var(--cds-font-size-caption);font-weight:var(--cds-font-weight-medium);font-variant-numeric:tabular-nums}
+.pt-pf-fact dd.pt-pf-fact-sub{font-weight:400;font-size:11px;color:var(--color-fg-muted);white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.pt-pf-kpis{display:grid;grid-template-columns:repeat(6,minmax(0,1fr));gap:8px;margin-bottom:var(--cds-gap-lg)}
+.pt-pf-kpi{--sq:var(--dept-hd);display:flex;align-items:center;gap:10px;min-width:0;padding-right:10px;border:1px solid var(--color-border-line);border-radius:var(--cds-radius);background:color-mix(in srgb, var(--sq) 6%, var(--color-panel))}
+.pt-pf-kpi-sq{cursor:default;color:var(--sq);font-size:15px;font-weight:600;border:none;border-right:1px solid var(--color-border-line);border-radius:var(--cds-radius) 0 0 var(--cds-radius)}
+.pt-pf-kpi-sq:hover{border-color:var(--color-border-line)}
+.pt-pf-kpi-sq-long{font-size:11px}
+.pt-pf-kpi-text{display:flex;flex-direction:column;min-width:0}
+.pt-pf-kpi-label{font-size:11px;color:var(--color-fg-muted);white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.pt-pf-kpi-value{font-size:1.125rem;line-height:1.2;font-weight:600;font-variant-numeric:tabular-nums;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.pt-pf-skel-tile{height:48px}
+.pt-pf-cmp-diff td{background:color-mix(in srgb, var(--series-4) 9%, var(--color-panel))}
+.pt-pf-cmp-diff td.pt-pf-sc-label{color:var(--color-fg)}
