@@ -126,21 +126,24 @@ async function ensureFolderShared(token: string, folderId: string): Promise<void
 
 /** Create the Google Doc with the document's plain text, in the folder. */
 async function createGoogleDoc(token: string, folderId: string, title: string, plainText: string): Promise<string> {
-  const created = await docsFetch('', token, { method: 'POST', body: JSON.stringify({ title }) });
-  const docId = created.documentId;
-  if (typeof docId !== 'string' || !docId) throw new Error('Google Docs didn’t return a document id.');
+  // Created through the Drive API, not the Docs API: documents.create fails
+  // for a service account with no delegated subject ("The caller does not
+  // have permission" — a service account has no My Drive for the Docs API
+  // to create into), while Drive files.create works (proven by the folder
+  // this same account created). The doc lands directly in the folder, so
+  // no move step is needed. Text still goes in through the Docs API, which
+  // works fine on a document the service account owns.
+  const created = await driveFetch('/files', token, {
+    method: 'POST',
+    body: JSON.stringify({ name: title, mimeType: 'application/vnd.google-apps.document', parents: [folderId] }),
+  });
+  const docId = created.id;
+  if (typeof docId !== 'string' || !docId) throw new Error('Google Drive didn’t return a document id.');
   if (plainText) {
     await docsFetch(`/${encodeURIComponent(docId)}:batchUpdate`, token, {
       method: 'POST',
       body: JSON.stringify({ requests: [{ insertText: { location: { index: 1 }, text: plainText } }] }),
     });
-  }
-  // Move the doc into the folder (Docs creates it in the account root).
-  // Best effort: the Doc link works wherever the file lives.
-  try {
-    await driveFetch(`/files/${encodeURIComponent(docId)}?addParents=${encodeURIComponent(folderId)}`, token, { method: 'PATCH', body: JSON.stringify({}) });
-  } catch (err) {
-    console.warn(`legal-saved: could not move doc ${docId} into the folder`, err instanceof Error ? err.message : err);
   }
   return docId;
 }
