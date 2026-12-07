@@ -1,15 +1,15 @@
 import { NextResponse, type NextRequest } from 'next/server';
 import { auth } from '@/auth';
 import { canManageAccessRole, loadAccessRules, roleFor } from '@/lib/server/access';
-import { featureRulesFor, saveFeatureSetting } from '@/lib/server/features';
+import { featureRulesFor, saveFeatureSettings } from '@/lib/server/features';
 import { badInput } from '@/lib/server/respond';
 import { requireSession } from '@/lib/server/session';
-import { featurePeople, normalizeFeature, normalizeFeatureAccess } from '@/lib/types';
+import { featurePeople, normalizeFeature, normalizeFeatureAccess, type Feature, type FeatureAccess } from '@/lib/types';
 
 // Feature rollout for the Settings page, from the "Features" tab of the
 // Project Roles Matrix sheet. GET returns every feature with whether the
 // requester can use it (the People lists only to Super Admins and Admins).
-// POST saves one feature's setting, Super Admin / Admin only. Never cached.
+// POST saves the whole Features table (one Save button), Super Admin / Admin only. Never cached.
 
 export async function GET() {
   const denied = await requireSession();
@@ -31,18 +31,24 @@ export async function POST(req: NextRequest) {
   const requester = (session?.user?.email || '').toLowerCase();
   let b: Record<string, unknown> | null = null;
   try { const j = await req.json(); b = j && typeof j === 'object' ? j : null; } catch { b = null; }
-  const feature = b && typeof b.feature === 'string' ? normalizeFeature(b.feature) : null;
-  if (!b || !feature || typeof b.access !== 'string' || typeof b.people !== 'string' || b.people.length > 4000) {
-    return badInput('Invalid feature setting.');
+  // Body: { features: [{ feature, access, people }, …] } — the Settings page's one Save.
+  const list = b && Array.isArray(b.features) ? b.features : null;
+  if (!list || !list.length || list.length > 20) return badInput('Invalid feature settings.');
+  const items: { feature: Feature; access: FeatureAccess; people: string }[] = [];
+  for (const x of list) {
+    const o = x && typeof x === 'object' ? (x as Record<string, unknown>) : {};
+    const feature = typeof o.feature === 'string' ? normalizeFeature(o.feature) : null;
+    if (!feature || typeof o.access !== 'string' || typeof o.people !== 'string' || o.people.length > 4000) {
+      return badInput('Invalid feature settings.');
+    }
+    items.push({ feature, access: normalizeFeatureAccess(o.access), people: featurePeople(o.people).join(', ') });
   }
-  const access = normalizeFeatureAccess(b.access);
-  const people = featurePeople(b.people).join(', ');
   try {
     const { rows } = await loadAccessRules();
     if (!canManageAccessRole(roleFor(requester, rows))) {
       return NextResponse.json({ error: 'forbidden', message: 'Only Super Admins and Admins can change feature access.' }, { status: 403 });
     }
-    await saveFeatureSetting(feature, access, people);
+    await saveFeatureSettings(items);
     return NextResponse.json({ ok: true });
   } catch (err) {
     console.error('features save failed', err);

@@ -197,8 +197,9 @@ function FeaturesPanel({ people }: { people: AccessRule[] }) {
   const fr = useDataset<FeatureRule>('/api/features');
   const [drafts, setDrafts] = useState<Partial<Record<Feature, FeatureDraft>>>({});
   const [loaded, setLoaded] = useState(false);
-  const [saving, setSaving] = useState<Feature | null>(null);
-  const [saved, setSaved] = useState<Feature | null>(null);
+  const [saving, setSaving] = useState(false);
+  const [saved, setSaved] = useState(false);
+  const [dirty, setDirty] = useState(false);
   const [err, setErr] = useState('');
 
   useEffect(() => {
@@ -217,7 +218,8 @@ function FeaturesPanel({ people }: { people: AccessRule[] }) {
 
   const draftOf = (f: Feature): FeatureDraft => drafts[f] || { access: 'everyone', people: new Set() };
   const update = (f: Feature, next: Partial<FeatureDraft>) => {
-    setSaved(null);
+    setSaved(false);
+    setDirty(true);
     setDrafts((ds) => ({ ...ds, [f]: { ...draftOf(f), ...next } }));
   };
   const togglePerson = (f: Feature, email: string) => {
@@ -226,26 +228,32 @@ function FeaturesPanel({ people }: { people: AccessRule[] }) {
     update(f, { people: next });
   };
 
-  const save = async (f: Feature) => {
+  // One Save for the whole table: every feature's setting goes in one write.
+  const save = async () => {
     setErr('');
-    setSaving(f);
-    const d = draftOf(f);
+    setSaving(true);
     try {
       const res = await fetch('/api/features', {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({ feature: f, access: d.access, people: [...d.people].join(', ') }),
+        body: JSON.stringify({
+          features: FEATURES.map(({ value: f }) => {
+            const d = draftOf(f);
+            return { feature: f, access: d.access, people: [...d.people].join(', ') };
+          }),
+        }),
       });
       if (!res.ok) {
         const b = await res.json().catch(() => ({}));
         throw new Error((b as { message?: string }).message || 'Couldn’t save.');
       }
-      setSaved(f);
+      setSaved(true);
+      setDirty(false);
       fr.refresh();
     } catch (e) {
       setErr(e instanceof Error ? e.message : 'Couldn’t save.');
     } finally {
-      setSaving(null);
+      setSaving(false);
     }
   };
 
@@ -257,7 +265,7 @@ function FeaturesPanel({ people }: { people: AccessRule[] }) {
         Admins see it while it’s being built. Super Admins and Admins always see every feature. A hidden feature
         disappears from the project bar for that person, and its data is refused on the server too. Meetings sits
         inside Agenda and Resources inside Finance, so they need those switched on as well. Changes take effect when
-        people reload the dashboard. Settings are saved to the Features tab of the Roles Matrix sheet.
+        people reload the dashboard. Press Save once to save the whole table to the Features tab of the Roles Matrix sheet.
       </p>
       {fr.status === 'error' && <p className="pt-subpage-err">Couldn’t load features: {fr.message}</p>}
       {fr.status !== 'ok' ? (
@@ -265,7 +273,7 @@ function FeaturesPanel({ people }: { people: AccessRule[] }) {
       ) : (
         <table className="pt-acc-table">
           <thead>
-            <tr><th>Feature</th><th>Who sees it</th><th>People</th><th></th></tr>
+            <tr><th>Feature</th><th>Who sees it</th><th>People</th></tr>
           </thead>
           <tbody>
             {FEATURES.map(({ value: f, label, note }) => {
@@ -302,16 +310,18 @@ function FeaturesPanel({ people }: { people: AccessRule[] }) {
                       <span className="pt-acc-empty">{d.access === 'everyone' ? 'Everyone' : 'Super Admins and Admins'}</span>
                     )}
                   </td>
-                  <td>
-                    <button type="button" className="pt-acc-save" disabled={saving === f} onClick={() => save(f)}>
-                      {saving === f ? 'Saving…' : saved === f ? 'Saved' : 'Save'}
-                    </button>
-                  </td>
                 </tr>
               );
             })}
           </tbody>
         </table>
+      )}
+      {fr.status === 'ok' && (
+        <div className="pt-feat-actions">
+          <button type="button" className="pt-acc-save" disabled={saving || !dirty} onClick={save}>
+            {saving ? 'Saving…' : saved ? 'Saved' : 'Save'}
+          </button>
+        </div>
       )}
       {err && <p className="pt-subpage-err">{err}</p>}
     </>
