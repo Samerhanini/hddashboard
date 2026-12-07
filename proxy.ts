@@ -10,12 +10,19 @@ function sheetApiKeyOk(req: Request): boolean {
   return req.headers.get('x-api-key') === key;
 }
 
+// Vercel Cron signs its calls with CRON_SECRET; the route checks it again. Fail closed.
+function cronOk(req: Request): boolean {
+  const secret = (process.env.CRON_SECRET || '').trim();
+  return !!secret && req.headers.get('authorization') === `Bearer ${secret}`;
+}
+
 // Every page and API route needs a signed-in @hanini.com session.
 // Pages redirect to /signin; API routes answer 401 so the page can show "sign in again".
 export const proxy = auth((req) => {
   if (req.auth) return NextResponse.next();
   const { pathname, search } = req.nextUrl;
   if (pathname === '/api/crm/contacts' && sheetApiKeyOk(req)) return NextResponse.next();
+  if (pathname.startsWith('/api/cron/') && cronOk(req)) return NextResponse.next();
   if (pathname.startsWith('/api/')) {
     return NextResponse.json({ error: 'Your session has ended. Reload the page to sign in again.' }, { status: 401 });
   }

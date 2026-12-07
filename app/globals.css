@@ -726,3 +726,20 @@ body{padding:12px 24px 24px}
 .pt-pf-cmp-best{background:color-mix(in srgb, var(--color-good) 14%, transparent)}
 .pt-pf-cmp-best dd{color:var(--color-good)}
 .pt-pf-compare-hint{border-top:none;margin-top:0}
+/* Proforma scenario row: squares side by side; the picked one slides to the right end with its description (Dec 7). */
+.pt-pf-squares{align-items:center;flex-wrap:wrap;gap:8px}
+.pt-pf-sq-picked{animation:pt-pf-slide .35s ease-out}
+.pt-pf-sq-desc{display:flex;flex-direction:column;justify-content:center;min-width:0;max-width:520px;min-height:48px;padding:0 4px;animation:pt-pf-fade .35s ease-out}
+.pt-pf-sq-desc b{font-weight:var(--cds-font-weight-medium)}
+.pt-pf-sq-desc span{font-size:var(--cds-font-size-caption);color:var(--color-fg-muted);white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+@keyframes pt-pf-slide{from{transform:translateX(-40px);opacity:.3}to{transform:none;opacity:1}}
+@keyframes pt-pf-fade{from{opacity:0;transform:translateX(-8px)}to{opacity:1;transform:none}}
+/* Loading boxes while the model recalculates a picked scenario. */
+.pt-pf-shimmer{display:block;height:40px;border-radius:var(--cds-radius);background:linear-gradient(90deg,var(--color-panel-alt) 25%,color-mix(in srgb,var(--series-0) 10%,var(--color-panel-alt)) 50%,var(--color-panel-alt) 75%);background-size:200% 100%;animation:pt-pf-shine 1.4s linear infinite}
+.pt-pf-shimmer-tall{height:140px}
+.pt-pf-shimmer-val{display:inline-block;width:72px;height:18px;vertical-align:middle}
+.pt-pf-loading-text{display:flex;align-items:center;gap:8px;margin:10px 0 0}
+.pt-pf-spin{width:12px;height:12px;border-radius:50%;border:2px solid color-mix(in srgb,var(--series-0) 25%,transparent);border-top-color:var(--series-0);animation:pt-spin .8s linear infinite}
+@keyframes pt-pf-shine{from{background-position:200% 0}to{background-position:-200% 0}}
+@keyframes pt-spin{to{transform:rotate(360deg)}}
+@media (prefers-reduced-motion: reduce){.pt-pf-sq-picked,.pt-pf-sq-desc,.pt-pf-shimmer,.pt-pf-spin{animation:none}}
