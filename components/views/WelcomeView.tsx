@@ -69,7 +69,6 @@ export default function WelcomeView({
 
   return (
     <div className="pt-welcome">
-      <h1 className="pt-welcome-title">Welcome</h1>
       <div className="pt-welcome-stats">
         <div className="pt-card">
           <div className="pt-tile-value">{tasks.status === 'ok' ? tasks.data.length : '—'}</div>
