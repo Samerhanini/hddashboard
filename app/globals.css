@@ -565,6 +565,9 @@ button.pt-welcome-link:hover .pt-welcome-name{text-decoration:underline}
 .pt-party-remove:hover{color:var(--color-fg)}
 .pt-party-body{padding:0 12px 12px;display:flex;flex-direction:column;gap:12px}
 .pt-party-add{align-self:flex-start}
+/* Party card field rows (Dec 6, 2026): street + city share a line, signer + title share a line. */
+.pt-form-fields>.pt-form-row{flex:1 1 100%;display:flex;gap:12px 14px;min-width:0}
+.pt-form-row>.pt-form-field{flex:1 1 0;min-width:0}
 @media (max-width:520px){.pt-fsec .pt-form-fields>.pt-form-field{flex-basis:100%}}
 @media (max-width:1000px){.pt-form-split{grid-template-columns:1fr}.pt-form-right{position:static;max-height:none;overflow:visible}}
 .pt-loi-crm-row{display:flex;gap:var(--cds-gap-sm);flex-wrap:wrap}
