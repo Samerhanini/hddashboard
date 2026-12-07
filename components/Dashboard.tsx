@@ -1,6 +1,7 @@
 'use client';
 
 import { useCallback, useEffect, useMemo, useState, type ReactNode } from 'react';
+import { useSWRConfig } from 'swr';
 import { ACCESS_LEVELS, canEditRole, canManageAccessRole, DEPTS, featureAllowed, OP_HIDDEN_VIEWS, VIEWS, ADMIN_EMAIL, type AccessLevel, type AccessRule, type Feature, type PreviewAs, type FeatureRule, type Dept, type LegalDocId, type Page, type ProjectRow, type SkView, type View } from '@/lib/types';
 import { bldgOf, PORTFOLIO_BUTTONS, portfolioMatches, deptFamilyProjects, firstFamilyProject, primaryDept, projectVisible, rowDept, sectionForDept, canSeeProperties as canSeePropertiesRule, SK_PORTFOLIO_BUTTONS, TIER1_SECTIONS, type SectionKey } from '@/lib/rules';
 import { useDataset } from '@/lib/useDataset';
@@ -109,9 +110,11 @@ export default function Dashboard({ userbar, userEmail, userName }: { userbar?: 
   // client-side only, built from the access and feature rules the server
   // already sends to admins (non-admins only ever receive their own row and no
   // People lists, so they have nothing to preview with). Preview is view-only:
-  // canEdit is off, Settings is hidden, and the API calls still run as the
-  // signed-in admin.
+  // canEdit is off, Settings is hidden, and writes are refused. Person
+  // previews also send their email on reads (see the fetch wrapper below) so
+  // the server answers as them where the answer depends on who asks.
   const [preview, setPreview] = useState<PreviewAs | null>(null);
+  const { mutate: mutateAll } = useSWRConfig();
   const previewOn = realCanManage ? preview : null;
   const myEmail = previewOn ? (previewOn.kind === 'person' ? previewOn.email : '') : userEmail;
   const isAdmin = previewOn ? (previewOn.kind === 'person' && previewOn.email.toLowerCase() === ADMIN_EMAIL) : realIsAdmin;
@@ -253,10 +256,21 @@ export default function Dashboard({ userbar, userEmail, userName }: { userbar?: 
       if (ours && method !== 'GET' && method !== 'HEAD') {
         return Promise.resolve(new Response(JSON.stringify({ error: 'preview', message: 'Preview is view only. Exit preview to make changes.' }), { status: 403, headers: { 'Content-Type': 'application/json' } }));
       }
-      return orig(input, init);
+      if (!ours) return orig(input, init);
+      // Reads during a person preview carry their email, so the server
+      // answers as them (Home tasks, feature checks) after checking we're an
+      // admin. Never from the browser cache: the same URL answers differently.
+      const h = new Headers(init?.headers || (input instanceof Request ? input.headers : undefined));
+      if (previewOn.kind === 'person') h.set('x-preview-as', previewOn.email);
+      return orig(input, { ...init, headers: h, cache: 'no-store' });
     };
-    return () => { window.fetch = orig; };
-  }, [previewOn]);
+    // Everything on screen was loaded as the admin: reload it for the preview.
+    void mutateAll(() => true);
+    return () => {
+      window.fetch = orig;
+      void mutateAll(() => true);
+    };
+  }, [previewOn, mutateAll]);
 
   // Preview as: start from Settings (lands on Home as that person), Exit
   // returns to Settings.

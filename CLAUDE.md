@@ -227,12 +227,16 @@ Proforma nightly pull does nothing without it).
 - **Preview as** (Settings page; Dec 7, 2026): Super Admins and Admins can
   view the dashboard as a person on the access list (button on each row) or
   as an access level (picker at the top; a level preview opens every
-  department and project). Client-side only, from the access and feature
+  department and project). The view is built from the access and feature
   rules admins already receive; an orange banner shows who is being previewed
   with Exit preview (back to Settings). View only: canEdit is off, Settings is
   hidden, and every non-GET call to `/api/*` is refused in the browser while
-  previewing. API calls still run as the admin, and the Home task feed stays
-  the admin's own.
+  previewing (`proxy.ts` also refuses any write carrying the preview header).
+  Person previews send `x-preview-as: <email>` on every read;
+  `lib/server/preview.ts` (`readIdentity`) answers as that person only after
+  checking the signed-in user is a Super Admin/Admin (403 otherwise). Used by
+  `/api/my-tasks` (Home shows their tasks) and the feature checks on the API
+  routes. A level preview has no person, so Home shows no task list.
 - Department overrides live in `lib/rules.ts` (`DEPT_OVERRIDES`): HDO =
   HD111MAI-SCH + HDRUSTMALL-Main; BSO = 7 On Hold BS projects. `-J26-` in a
   project name ⇒ OP.
