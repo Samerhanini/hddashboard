@@ -62,7 +62,7 @@ const OTHER = 'Other';
 
 /** The Proforma tab, kept simple. Top to bottom: project facts; the project's scenarios as
     tier-style squares; a bar for the picked scenario with its one next step (switch the model to
-    it, save a snapshot); then boxes for Results, Schedule, Sources & Uses (cards) and Compare
+    it, save a snapshot); then boxes for Results (with the Schedule inside), Sources & Uses (cards) and Compare
     (read-only cards). Switching the model always asks first, because the HDFM is shared. */
 export default function ProformaView() {
   const { project } = useDashboard();
@@ -419,19 +419,24 @@ function Results({ metrics, timeline, sections, loading = '' }: {
             </div>
           ))}
         </div>
+        {/* The Schedule sits inside Results, so minimizing Results hides it too (Aldeeri, Dec 7). */}
+        {loading ? (
+          <div className="pt-pf-subsection" aria-busy="true">
+            <h4 className="pt-pf-subtitle">Schedule</h4>
+            <div className="pt-pf-shimmer" />
+          </div>
+        ) : (timeline?.length ?? 0) > 0 && (
+          <div className="pt-pf-subsection">
+            <h4 className="pt-pf-subtitle">Schedule</h4>
+            <Timeline items={timeline!} />
+          </div>
+        )}
       </Box>
       {loading && (
         <>
-          <LoadingBox title="Schedule" name={loading} />
           <LoadingBox title="Sources & Uses" name={loading} tall />
           <LoadingBox title="Compare" name={loading} />
         </>
-      )}
-      {!loading && (timeline?.length ?? 0) > 0 && (
-        <div className="pt-pf-box">
-          <h3 className="pt-pf-box-title">Schedule</h3>
-          <Timeline items={timeline!} />
-        </div>
       )}
       {!loading && <Box id="su" title="Sources & Uses">
         <div className="pt-pf-sections" style={{ gridTemplateColumns: `repeat(${Math.max(1, sections.length)}, minmax(0, 1fr))` }}>

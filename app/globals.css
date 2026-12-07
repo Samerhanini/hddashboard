@@ -761,3 +761,5 @@ body{padding:12px 24px 24px}
 .pt-pf-box-hint{margin-left:auto;font-size:11px;font-weight:400;color:var(--color-fg-muted)}
 .pt-pf-box-toggle:hover .pt-pf-box-hint{color:var(--color-fg)}
 .pt-pf-box-closed .pt-pf-box-title{margin-bottom:0}
+.pt-pf-subsection{margin-top:14px;padding-top:12px;border-top:1px solid var(--color-border-line)}
+.pt-pf-subtitle{margin:0 0 10px;font-size:var(--cds-font-size-body);font-weight:var(--cds-font-weight-medium)}
