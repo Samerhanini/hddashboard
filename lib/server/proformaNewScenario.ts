@@ -1,5 +1,6 @@
 import { hdfmBatchUpdate, hdfmGridGet, hdfmSheetId, hdfmValuesGetRaw } from './googleSheets';
 import { colLetters } from './proformaSwitch';
+import { clientInputLayout, type ClientInputLayout, LayoutError } from './clientInputLayout';
 
 // The Proforma tab's "New scenario" form, done by the dashboard itself through the
 // Sheets API (no Apps Script). It repeats what the HDFM website's save
@@ -14,12 +15,13 @@ import { colLetters } from './proformaSwitch';
 //   - start from the project's Base column, put the form's values over it,
 //   - check the loan rules (one construction loan, one takeout loan, no HUD /
 //     agency loan with C-PACE or ASPIRE),
-//   - link the assumption rows to Base (=H<row>), copy the Summary formula,
-//   - tick the new column's "Active in model" box and untick the others.
+//   - link the assumption rows to Base (=H<row>), copy the header formulas
+//     (Summary, Loan Code, Incentive Code…) from the source column,
+//   - tick the new column's "Active in model" and "Website Live" boxes and untick the others.
+// The header rows are found by their column-A labels (clientInputLayout), not fixed row numbers.
 // All sheet changes go in one batchUpdate, which Google applies whole or not at all.
 
 const TAB = 'Client Input';
-const FIRST_FIELD_ROW = 6;
 /** First scenario column (H), 0-based. G is the model's live "Active" copy. */
 const FIRST_COL = 7;
 const FIELD_TYPES = ['text', 'currency', 'percentage', 'number', 'yesno', 'dropdown', 'monthyear'];
@@ -69,11 +71,11 @@ const num = (v: unknown): number | null => {
 };
 
 /** getFormSetupInferred_ + applyFieldSchema_. `rows[i]` is sheet row i + 1. Pure, for tests. */
-export function inferFields(rows: SetupRow[], schema: unknown[][]): ModelField[] {
+export function inferFields(rows: SetupRow[], schema: unknown[][], firstFieldRow: number): ModelField[] {
   const fields: ModelField[] = [];
   let category = 'General';
   let inAssumptions = false;
-  for (let i = FIRST_FIELD_ROW - 1; i < rows.length; i++) {
+  for (let i = firstFieldRow - 1; i < rows.length; i++) {
     const r = rows[i];
     const label = str(r?.text[0]);
     if (!label) continue;
@@ -228,6 +230,8 @@ export interface NewScenarioPlan {
   checkboxRows: number[];
   /** 0-based columns (after the insert) whose "Active in model" box is unticked. */
   untick: number[];
+  /** Where the header rows are. */
+  layout: ClientInputLayout;
 }
 
 /**
@@ -235,7 +239,9 @@ export interface NewScenarioPlan {
  * touching the sheet. Throws ScenarioError when it can't be done. Pure, for tests.
  */
 export function planNewScenario(table: unknown[][], fields: ModelField[], code: string, name: string, values: Record<string, unknown>): NewScenarioPlan {
-  const [codes = [], names = [], , ticks = []] = table;
+  let layout: ClientInputLayout;
+  try { layout = clientInputLayout(table); } catch (e) { throw new ScenarioError((e as LayoutError).message); }
+  const codes = table[layout.code] ?? [], names = table[layout.name] ?? [], ticks = table[layout.active] ?? [];
   const width = Math.max(codes.length, names.length, ticks.length);
   for (let c = FIRST_COL; c < width; c++) {
     if (str(names[c]).startsWith('__')) throw new ScenarioError('An analysis is running in the model right now. Try again in a few minutes.');
@@ -252,11 +258,13 @@ export function planNewScenario(table: unknown[][], fields: ModelField[], code: 
   const source = base >= 0 ? base : lastProp;
   const insertAt = lastProp + 1;
 
-  const n = Math.max(table.length, 4, ...fields.map((f) => f.rowIndex));
+  const n = Math.max(table.length, layout.firstField, ...fields.map((f) => f.rowIndex));
   const column: unknown[] = Array.from({ length: n }, (_, r) => table[r]?.[source] ?? '');
-  column[0] = code;
-  column[1] = name;
-  column[3] = true;
+  column[layout.code] = code;
+  column[layout.name] = name;
+  column[layout.active] = true;
+  // Shown on the Proforma tab (and the HDFM website), which list Website Live scenarios only.
+  if (layout.websiteLive >= 0) column[layout.websiteLive] = true;
 
   const monthRows: number[] = [];
   for (const f of fields) {
@@ -279,7 +287,7 @@ export function planNewScenario(table: unknown[][], fields: ModelField[], code: 
   const untick: number[] = [];
   for (let c = FIRST_COL; c < width; c++) if (str(ticks[c]).toUpperCase() === 'TRUE') untick.push(c >= insertAt ? c + 1 : c);
 
-  return { insertAt, source, column, monthRows, checkboxRows: fields.filter((f) => f.type === 'yesno').map((f) => f.rowIndex), untick };
+  return { insertAt, source, column, monthRows, checkboxRows: fields.filter((f) => f.type === 'yesno').map((f) => f.rowIndex), untick, layout };
 }
 
 const cellData = (v: unknown) => {
@@ -306,16 +314,16 @@ export function planRequests(sheetId: number, p: NewScenarioPlan): unknown[] {
     // Same look and the same dropdowns / checkboxes as the column it starts from.
     { copyPaste: { source: col(p.source, 0, n), destination: col(p.insertAt, 0, n), pasteType: 'PASTE_FORMAT' } },
     { copyPaste: { source: col(p.source, 0, n), destination: col(p.insertAt, 0, n), pasteType: 'PASTE_DATA_VALIDATION' } },
-    values(0, 2),
-    // Row 3 is the Summary formula: copied, so its references move to the new column.
-    { copyPaste: { source: col(p.source, 2, 3), destination: col(p.insertAt, 2, 3), pasteType: 'PASTE_FORMULA' } },
-    values(3, n),
+    values(0, n),
+    // Header rows the model fills itself (Summary, Incentive Code, Loan Code): copied as formulas,
+    // so their references move to the new column. Pasted after the values, so they win.
+    ...p.layout.copied.map((r) => ({ copyPaste: { source: col(p.source, r, r + 1), destination: col(p.insertAt, r, r + 1), pasteType: 'PASTE_FORMULA' } })),
     ...p.checkboxRows.map((r) => ({ setDataValidation: { range: col(p.insertAt, r - 1, r), rule: { condition: { type: 'BOOLEAN' } } } })),
     ...p.monthRows.map((r) => ({
       repeatCell: { range: col(p.insertAt, r - 1, r), cell: { userEnteredFormat: { numberFormat: { type: 'DATE', pattern: 'mmm yyyy' } } }, fields: 'userEnteredFormat.numberFormat' },
     })),
     ...p.untick.map((c) => ({
-      updateCells: { start: { sheetId, rowIndex: 3, columnIndex: c }, rows: [{ values: [{ userEnteredValue: { boolValue: false } }] }], fields: 'userEnteredValue' },
+      updateCells: { start: { sheetId, rowIndex: p.layout.active, columnIndex: c }, rows: [{ values: [{ userEnteredValue: { boolValue: false } }] }], fields: 'userEnteredValue' },
     })),
   ];
 }
@@ -379,7 +387,7 @@ async function readFields(col: number): Promise<ModelField[]> {
       },
     };
   });
-  return inferFields(rows, schema);
+  return inferFields(rows, schema, clientInputLayout(rows.map((r) => [r.text[0]])).firstField + 1);
 }
 
 const formField = (f: ModelField): ScenarioField => ({ rowIndex: f.rowIndex, category: f.category, label: f.label, type: f.type, min: f.min, max: f.max, options: f.options });
@@ -387,7 +395,9 @@ const formField = (f: ModelField): ScenarioField => ({ rowIndex: f.rowIndex, cat
 /** The form for a new scenario of `code`, pre-filled from its scenario `from` (blanks fall back to Base). */
 export async function loadScenarioForm(code: string, from: string): Promise<ScenarioForm> {
   const table = await hdfmValuesGetRaw(`'${TAB}'`);
-  const [codes = [], names = []] = table;
+  let L: ClientInputLayout;
+  try { L = clientInputLayout(table); } catch (e) { throw new ScenarioError((e as LayoutError).message); }
+  const codes = table[L.code] ?? [], names = table[L.name] ?? [];
   let col = -1;
   let base = -1;
   for (let c = FIRST_COL; c < codes.length; c++) {
