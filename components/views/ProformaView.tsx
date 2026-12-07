@@ -311,7 +311,8 @@ function Compare({ views, meta, scenarios }: { views: View[]; meta: ProformaMeta
     const nums = cards.map((c) => value(c, l)).filter((v) => v && !/^[-–—]$/.test(v.trim())).map(num);
     if (nums.length > 1 && new Set(nums).size > 1) best[l] = Math.max(...nums);
   }
-  const togglePick = (l: string) => setPicked((p) => (p.includes(l) ? p.filter((v) => v !== l) : [...p, l]));
+  // One number on the chart at a time (Aldeeri, Dec 7): clicking a row swaps the chart to it.
+  const togglePick = (l: string) => setPicked([l]);
   const [picked, setPicked] = useState<string[]>(['IRR']);
   return (
     <Box id="compare" title="Compare" note="click a row to chart it · the best number in each row is green">
@@ -333,7 +334,7 @@ function Compare({ views, meta, scenarios }: { views: View[]; meta: ProformaMeta
                 const isBest = l in best && !!v && num(v) === best[l];
                 const on = picked.includes(l);
                 return (
-                  <div key={l} role="button" tabIndex={0} aria-pressed={on} title={`${l}: click to ${on ? 'take it off' : 'show it on'} the chart`}
+                  <div key={l} role="button" tabIndex={0} aria-pressed={on} title={`${l}: click to show it on the chart`}
                     className={`pt-pf-cmp-row${isBest ? ' pt-pf-cmp-best' : ''}${on ? ' pt-pf-cmp-row-on' : ''}`}
                     style={on ? ({ '--pf-row': lineColor(l) } as React.CSSProperties) : undefined}
                     onClick={() => togglePick(l)} onKeyDown={(e) => { if (e.key === 'Enter' || e.key === ' ') { e.preventDefault(); togglePick(l); } }}>
