@@ -28,12 +28,30 @@ function fmtDate(iso: string): string {
   return d.toLocaleDateString('en-US', { month: 'long', day: 'numeric', year: 'numeric' });
 }
 
-type NdaFields = { partyA: string; signerA: string; titleA: string; partyB: string; signerB: string; titleB: string; project: string; purpose: string; effectiveDate: string; termYears: string; governingLaw: string };
+/** One party to the NDA: the company, its contact, its address and who signs for it. */
+type Party = { id: string; contactName: string; company: string; street: string; cityStateZip: string; signer: string; signerTitle: string };
+type NdaFields = { parties: Party[]; project: string; purpose: string; effectiveDate: string; termYears: string; governingLaw: string };
+
+let partySeq = 0;
+const newPartyId = () => `party-${++partySeq}`;
+const haniniParty = (): Party => ({ id: 'party-hanini', contactName: 'Samer Hanini', company: 'Hanini Group', street: '87 Halsey Street', cityStateZip: 'Newark, NJ 07102', signer: 'Samer Hanini', signerTitle: 'Managing Member' });
+const emptyParty = (): Party => ({ id: newPartyId(), contactName: '', company: '', street: '', cityStateZip: '', signer: '', signerTitle: '' });
+
+const partyName = (p: Party) => p.contactName.trim() || p.company.trim() || '';
+
+function joinNames(names: string[]): string {
+  if (names.length === 0) return '';
+  if (names.length === 1) return names[0];
+  if (names.length === 2) return `${names[0]} and ${names[1]}`;
+  return `${names.slice(0, -1).join(', ')} and ${names[names.length - 1]}`;
+}
 
 function ndaDoc(f: NdaFields): Block[] {
   const term = blank(f.termYears);
+  const names = f.parties.map((p) => blank(p.company));
+  const all = f.parties.length > 2 ? 'all' : 'both';
   return [
-    { kind: 'p', text: `This Mutual Non-Disclosure Agreement (this “Agreement”) is entered into as of ${fmtDate(f.effectiveDate)} (the “Effective Date”), by and between ${blank(f.partyA)} and ${blank(f.partyB)} (each a “Party” and collectively the “Parties”), in connection with ${blank(f.purpose)} relating to ${blank(f.project)} (the “Purpose”).` },
+    { kind: 'p', text: `This Mutual Non-Disclosure Agreement (this “Agreement”) is entered into as of ${fmtDate(f.effectiveDate)} (the “Effective Date”), by and between ${joinNames(names)} (each a “Party” and collectively the “Parties”), in connection with ${blank(f.purpose)} relating to ${blank(f.project)} (the “Purpose”).` },
     { kind: 'p', text: '1. Confidential Information. “Confidential Information” means all non-public information disclosed by one Party to the other, whether orally, visually, in writing or electronically, that is designated as confidential or that reasonably should be understood to be confidential given the nature of the information and the circumstances of disclosure. It includes, without limitation, financial information, business and development plans, pricing, tenant information, and the existence and terms of the Parties’ discussions.' },
     { kind: 'p', text: '2. Obligations. Each Party shall (a) hold the other Party’s Confidential Information in strict confidence, (b) not disclose it to any person except its employees, advisors and representatives who need to know it for the Purpose and who are bound by confidentiality obligations at least as protective as those in this Agreement, and (c) use it solely for the Purpose.' },
     { kind: 'p', text: '3. Exclusions. Confidential Information does not include information that (a) is or becomes generally available to the public through no breach of this Agreement, (b) was already known to the receiving Party without a duty of confidentiality, (c) is received from a third party without a duty of confidentiality, or (d) is independently developed without use of the other Party’s Confidential Information.' },
@@ -42,7 +60,7 @@ function ndaDoc(f: NdaFields): Block[] {
     { kind: 'p', text: '6. Return or Destruction. Upon request, each Party shall promptly return or destroy the other Party’s Confidential Information and certify such destruction if requested.' },
     { kind: 'p', text: '7. Remedies. Each Party acknowledges that a breach may cause irreparable harm for which monetary damages may be inadequate, and that the non-breaching Party shall be entitled to seek injunctive relief in addition to any other remedies.' },
     { kind: 'p', text: `8. Governing Law. This Agreement is governed by the laws of the ${blank(f.governingLaw)}, without regard to conflict-of-laws principles.` },
-    { kind: 'p', text: '9. Entire Agreement. This Agreement is the entire agreement of the Parties with respect to its subject matter and may only be amended in a writing signed by both Parties.' },
+    { kind: 'p', text: `9. Entire Agreement. This Agreement is the entire agreement of the Parties with respect to its subject matter and may only be amended in a writing signed by ${all} Parties.` },
     { kind: 'p', text: 'IN WITNESS WHEREOF, the Parties have executed this Agreement as of the Effective Date.' },
   ];
 }
@@ -189,7 +207,7 @@ export default function FormsView(_props: { onBack?: () => void }) {
       legal.refresh();
     }
   };
-  const [nda, setNda] = useState<NdaFields>({ partyA: 'Hanini Group', signerA: 'Samer Hanini', titleA: 'Managing Member', partyB: '', signerB: '', titleB: '', project: '', purpose: '', effectiveDate: today(), termYears: '2', governingLaw: 'State of New Jersey' });
+  const [nda, setNda] = useState<NdaFields>({ parties: [haniniParty(), emptyParty()], project: '', purpose: '', effectiveDate: today(), termYears: '2', governingLaw: 'State of New Jersey' });
   const [lois, setLois] = useState<Record<LoiKind, LoiValues>>(() => ({ psa: initialValues('psa'), jv: initialValues('jv'), lease: initialValues('lease'), dev: initialValues('dev') }));
 
   const blocks: Block[] = useMemo(() => {
@@ -260,33 +278,48 @@ export default function FormsView(_props: { onBack?: () => void }) {
 }
 
 function ndaPlainText(f: NdaFields, blocks: Block[]): string {
-  const sig = (party: string, name: string, title: string) => `${blank(party)}\n\nBy: _________________________\nName: ${blank(name)}\nTitle: ${blank(title)}\nDate: _________________________`;
-  return ['MUTUAL NON-DISCLOSURE AGREEMENT', ...blocks.map((b) => b.text), sig(f.partyA, f.signerA, f.titleA), sig(f.partyB, f.signerB, f.titleB)].join('\n\n');
+  const sig = (p: Party) => `${blank(p.company)}\n\nBy: _________________________\nName: ${blank(p.signer)}\nTitle: ${blank(p.signerTitle)}${(p.street || p.cityStateZip) ? `\nAddress: ${[p.street, p.cityStateZip].filter(Boolean).join(', ')}` : ''}\nDate: _________________________`;
+  return ['MUTUAL NON-DISCLOSURE AGREEMENT', ...blocks.map((b) => b.text), ...f.parties.map(sig)].join('\n\n');
 }
 
 /** The NDA on the same Hanini letterhead and layout as the LOI forms: inputs and CRM search on the left, the agreement on the right. */
 function NdaForm({ brand, values, onChange, blocks, onPrint, onCopy, copied }: { brand: Brand; values: NdaFields; onChange: (v: NdaFields) => void; blocks: Block[]; onPrint: () => void; onCopy: () => void; copied: boolean }) {
-  const set = (k: keyof NdaFields) => (v: string) => onChange({ ...values, [k]: v });
-  const useContact = (c: CrmContactRow) => onChange({
-    ...values,
-    partyB: c.company || c.name || values.partyB,
-    signerB: c.name || values.signerB,
-    titleB: c.title || values.titleB,
-  });
+  const set = (k: 'project' | 'purpose' | 'effectiveDate' | 'termYears' | 'governingLaw') => (v: string) => onChange({ ...values, [k]: v });
+  const setParty = (id: string) => (p: Party) => onChange({ ...values, parties: values.parties.map((x) => (x.id === id ? p : x)) });
+  // Paste-fill still speaks the old flat keys (partyB/signerB/titleB = the first
+  // non-Hanini party, partyA/signerA/titleA = Hanini); translate them onto the parties list.
+  const applyPaste = (v: Record<string, string>) => {
+    const next = { ...values, parties: values.parties.map((p) => ({ ...p })) };
+    const fillParty = (i: number, company?: string, signer?: string, signerTitle?: string) => {
+      if (i >= next.parties.length) return;
+      const p = next.parties[i];
+      if (company !== undefined) p.company = company;
+      if (signer !== undefined) p.signer = signer;
+      if (signerTitle !== undefined) p.signerTitle = signerTitle;
+    };
+    fillParty(1, v.partyB, v.signerB, v.titleB);
+    fillParty(0, v.partyA, v.signerA, v.titleA);
+    for (const k of ['project', 'purpose', 'effectiveDate', 'termYears', 'governingLaw'] as const) if (v[k] !== undefined) next[k] = v[k];
+    onChange(next);
+  };
   return (
     <div className="pt-form-body pt-form-split">
       <div className="pt-form-left">
-        <PasteFill fields={NDA_FILL_FIELDS} onFill={(v) => onChange({ ...values, ...v })} />
+        <PasteFill fields={NDA_FILL_FIELDS} onFill={applyPaste} />
         <FormGroup n={1} title="People">
-          <CrmFill onUse={useContact} />
-          <div className="pt-form-fields">
-            <Field label="Other party" crm value={values.partyB} onChange={set('partyB')} placeholder="e.g. Acme Capital LLC" wide />
-            <Field label="Their signer" crm value={values.signerB} onChange={set('signerB')} />
-            <Field label="Their signer's title" crm value={values.titleB} onChange={set('titleB')} />
-            <Field label="Hanini entity" value={values.partyA} onChange={set('partyA')} wide />
-            <Field label="Hanini signer" value={values.signerA} onChange={set('signerA')} />
-            <Field label="Hanini signer's title" value={values.titleA} onChange={set('titleA')} />
+          <div className="pt-parties">
+            {values.parties.map((p, i) => (
+              <PartyCard
+                key={p.id}
+                n={i + 1}
+                party={p}
+                onChange={setParty(p.id)}
+                onRemove={() => onChange({ ...values, parties: values.parties.filter((x) => x.id !== p.id) })}
+                canRemove={values.parties.length > 2}
+              />
+            ))}
           </div>
+          <button type="button" className="pt-acc-save pt-party-add" onClick={() => onChange({ ...values, parties: [...values.parties, emptyParty()] })}>+ Add party</button>
         </FormGroup>
         <FormGroup n={2} title="Terms">
           <div className="pt-form-fields">
@@ -308,16 +341,56 @@ function NdaForm({ brand, values, onChange, blocks, onPrint, onCopy, copied }: {
           <h3 className="pt-loi-h pt-loi-title">Mutual Non-Disclosure Agreement</h3>
           {blocks.map((b, i) => <p key={i}>{b.text}</p>)}
           <div className="pt-loi-sigs">
-            <div>
-              <strong>{blank(values.partyA).toUpperCase()}</strong>{'\n\n\n'}By: ______________________________{'\n'}Name: {blank(values.signerA)}{'\n'}Title: {blank(values.titleA)}{'\n'}Date: ____________________
-            </div>
-            <div>
-              <strong>{blank(values.partyB).toUpperCase()}</strong>{'\n\n\n'}By: ______________________________{'\n'}Name: {blank(values.signerB)}{'\n'}Title: {blank(values.titleB)}{'\n'}Date: ____________________
-            </div>
+            {values.parties.map((p) => (
+              <div key={p.id}>
+                <strong>{blank(p.company).toUpperCase()}</strong>{'\n\n\n'}By: ______________________________{'\n'}Name: {blank(p.signer)}{'\n'}Title: {blank(p.signerTitle)}{(p.street || p.cityStateZip) ? `\nAddress: ${[p.street, p.cityStateZip].filter(Boolean).join(', ')}` : ''}{'\n'}Date: ____________________
+              </div>
+            ))}
           </div>
           <div className="pt-loi-foot">Confidential. For the intended recipient only.</div>
         </div>
       </div>
+    </div>
+  );
+}
+
+/** One party card in the NDA People section: contact from Zoho CRM, company, address and signer. Collapses to just the name. */
+function PartyCard({ n, party, onChange, onRemove, canRemove }: { n: number; party: Party; onChange: (p: Party) => void; onRemove: () => void; canRemove: boolean }) {
+  const [open, setOpen] = useState(true);
+  const name = partyName(party) || 'Unnamed party';
+  const set = (k: keyof Omit<Party, 'id'>) => (v: string) => onChange({ ...party, [k]: v });
+  const useContact = (c: CrmContactRow) => onChange({
+    ...party,
+    contactName: c.name || party.contactName,
+    company: c.company || party.company,
+    street: c.street || party.street,
+    cityStateZip: c.cityStateZip || party.cityStateZip,
+    signer: party.signer || c.name,
+    signerTitle: c.title || party.signerTitle,
+  });
+  return (
+    <div className="pt-party">
+      <div className="pt-party-head">
+        <button type="button" className="pt-party-toggle" aria-expanded={open} aria-label={`${open ? 'Collapse' : 'Expand'} Party ${n}: ${name}`} onClick={() => setOpen(!open)}>
+          <span className="pt-party-num">Party {n}</span>
+          <span className="pt-party-name">{name}</span>
+          <span className="pt-party-chev" aria-hidden="true">{open ? '▾' : '▸'}</span>
+        </button>
+        {canRemove && <button type="button" className="pt-party-remove" aria-label={`Remove Party ${n}`} title="Remove this party" onClick={onRemove}>×</button>}
+      </div>
+      {open && (
+        <div className="pt-party-body">
+          <CrmFill onUse={useContact} />
+          <div className="pt-form-fields">
+            <Field label="Contact name" crm value={party.contactName} onChange={set('contactName')} placeholder="Pick from CRM or type" />
+            <Field label="Company name" crm value={party.company} onChange={set('company')} placeholder="e.g. Acme Capital LLC" wide />
+            <Field label="Street address" crm value={party.street} onChange={set('street')} placeholder="e.g. 123 Main Street" wide />
+            <Field label="City, state ZIP" crm value={party.cityStateZip} onChange={set('cityStateZip')} placeholder="e.g. Newark, NJ 07102" />
+            <Field label="Signer" value={party.signer} onChange={set('signer')} placeholder="Who signs for this party" />
+            <Field label="Signer title" value={party.signerTitle} onChange={set('signerTitle')} placeholder="e.g. Managing Member" />
+          </div>
+        </div>
+      )}
     </div>
   );
 }
