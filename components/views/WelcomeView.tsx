@@ -6,7 +6,8 @@ import type { MyTaskRow } from '@/lib/types';
 
 // Welcome screen (the home button): "Welcome" and the signed-in user's open
 // Zoho tasks across all their projects, one card per project. (The greeting
-// in Spanish, Turkish, Hindi and Arabic lives in the topbar now.)
+// line — Good evening + date — and the greeting in Spanish, Turkish, Hindi
+// and Arabic both live in the topbar now.)
 // Clicking a task (or a card title) opens that project.
 
 const TZ = 'America/New_York';
@@ -49,18 +50,6 @@ export default function WelcomeView({
   const tasks = useMyTasks();
 
   const today = nyDate(new Date());
-  const hour = Number(
-    new Intl.DateTimeFormat('en-US', { timeZone: TZ, hour: 'numeric', hour12: false }).format(new Date()),
-  );
-  const greeting = hour < 12 ? 'Good morning' : hour < 17 ? 'Good afternoon' : 'Good evening';
-  const firstName = userName.trim().split(/\s+/)[0] || 'there';
-  const dateLine = new Intl.DateTimeFormat('en-US', {
-    timeZone: TZ,
-    weekday: 'long',
-    year: 'numeric',
-    month: 'long',
-    day: 'numeric',
-  }).format(new Date());
 
   const groups = useMemo(() => {
     const out: { project_id: string; project_name: string; tasks: MyTaskRow[] }[] = [];
@@ -81,9 +70,6 @@ export default function WelcomeView({
   return (
     <div className="pt-welcome">
       <h1 className="pt-welcome-title">Welcome</h1>
-      <p className="pt-welcome-sub">
-        {greeting}, {firstName} &middot; {dateLine}
-      </p>
       <div className="pt-welcome-stats">
         <div className="pt-card">
           <div className="pt-tile-value">{tasks.status === 'ok' ? tasks.data.length : '—'}</div>
