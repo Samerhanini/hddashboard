@@ -344,7 +344,7 @@ export default function ProformaView() {
           scenarios={allScenarios}
           suggested={liveName ?? scenarios.find((s) => /^base$/i.test(s.name))?.name ?? scenarios[0]?.name ?? ''}
           onCancel={() => setCreating(false)}
-          onCreated={(name) => { setCreating(false); setNote(null); pf.refresh(); void waitForModel(code, name); }}
+          onCreated={(name) => { setCreating(false); setNote(null); pf.refresh(); if (name) void waitForModel(code, name); }}
           ask={ask}
         />
       )}
@@ -684,10 +684,10 @@ function SectionBlock({ section, showZero, unit }: { section: ProformaSection; s
 }
 
 /** POST/DELETE JSON to one of the tab's write routes; the error text comes from the route. */
-async function send(url: string, method: 'POST' | 'DELETE', body: unknown): Promise<{ ok: true } | { ok: false; error: string }> {
+async function send(url: string, method: 'POST' | 'DELETE', body: unknown): Promise<{ ok: true; name?: string } | { ok: false; error: string }> {
   try {
     const r = await fetch(url, { method, credentials: 'same-origin', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(body) });
-    if (r.ok) return { ok: true };
+    if (r.ok) return { ok: true, name: ((await r.json().catch(() => ({}))) as { name?: string }).name };
     const j = (await r.json().catch(() => ({}))) as { error?: string };
     return { ok: false, error: j.error || `Something went wrong (${r.status}).` };
   } catch {
@@ -710,7 +710,6 @@ function NewScenario({ code, projectName, scenarios, suggested, onCancel, onCrea
   ask: Ask;
 }) {
   const [from, setFrom] = useState(suggested);
-  const [name, setName] = useState('');
   const [fields, setFields] = useState<FormField[] | null>(null);
   const [base, setBase] = useState<Record<string, FormValue>>({});
   const [values, setValues] = useState<Record<string, FormValue>>({});
@@ -735,8 +734,6 @@ function NewScenario({ code, projectName, scenarios, suggested, onCancel, onCrea
     return () => { live = false; };
   }, [code, from]);
 
-  const taken = scenarios.some((s) => s.name.toLowerCase() === name.trim().toLowerCase());
-  const nameOk = !!name.trim() && !taken && !/^base$/i.test(name.trim()) && !name.trim().startsWith('__');
   const changed = Object.keys(values).filter((k) => values[k] !== base[k]).length;
   const groups: [string, FormField[]][] = [];
   for (const f of fields ?? []) {
@@ -746,24 +743,22 @@ function NewScenario({ code, projectName, scenarios, suggested, onCancel, onCrea
   const set = (k: string, v: FormValue) => setValues((o) => ({ ...o, [k]: v }));
 
   const create = async () => {
-    const n = name.trim();
     if (!(await ask({
-      title: `Create the scenario \u201c${n}\u201d?`,
+      title: `Create a new scenario for ${projectName}?`,
       detail: `${projectName} · ${changed} input${changed === 1 ? '' : 's'} changed from ${from}`,
-      body: 'It is added to the HDFM as a new column next to this project\u2019s other scenarios and becomes the model\u2019s active scenario. The HDFM is shared, so this changes the model for everyone using it.',
+      body: 'It is added to the HDFM as a new column next to this project\u2019s other scenarios and becomes the model\u2019s active scenario. The model names it from its loans (for example D.6). The HDFM is shared, so this changes the model for everyone using it.',
       confirm: 'Create and make active',
     }))) return;
     setBusy(true);
     setError('');
-    const res = await send('/api/proforma/scenarios', 'POST', { code, name: n, values });
+    const res = await send('/api/proforma/scenarios', 'POST', { code, values });
     setBusy(false);
-    if (res.ok) onCreated(n); else setError(res.error);
+    if (res.ok) onCreated(res.name || ''); else setError(res.error);
   };
 
   return (
     <div className="pt-pf-new" role="region" aria-label="New scenario">
       <div className="pt-pf-new-head">
-        <label>Name<input type="text" value={name} maxLength={80} onChange={(e) => setName(e.target.value)} placeholder="e.g. Freddie $125" aria-invalid={!!name && !nameOk} /></label>
         <label>Start from
           <select value={from} onChange={(e) => setFrom(e.target.value)}>
             {scenarios.map((s, i) => <option key={`${s.name}-${i}`} value={s.name}>{s.name}</option>)}
@@ -774,7 +769,6 @@ function NewScenario({ code, projectName, scenarios, suggested, onCancel, onCrea
           {changed > 0 && <> · <button type="button" className="pt-pf-link" onClick={() => setValues(base)}>Reset</button></>}
         </span>
       </div>
-      {taken && <p className="pt-pf-note pt-pf-note-warn">{projectName} already has a scenario called {name.trim()}.</p>}
       {error && <p className="pt-pf-note pt-pf-note-error" role="alert">{error}</p>}
       {fields && fields.length > 0 && (
         <div className="pt-pf-new-groups">
@@ -819,7 +813,7 @@ function NewScenario({ code, projectName, scenarios, suggested, onCancel, onCrea
         </div>
       )}
       <div className="pt-pf-new-actions">
-        <button type="button" className="pt-print-btn" onClick={create} disabled={!nameOk || !fields?.length || busy} aria-busy={busy}>
+        <button type="button" className="pt-print-btn" onClick={create} disabled={!fields?.length || busy} aria-busy={busy}>
           {busy ? 'Creating… (the model saves it, about 20 s)' : 'Create and make active'}
         </button>
         <button type="button" className="pt-print-btn" onClick={onCancel} disabled={busy}>Cancel</button>
