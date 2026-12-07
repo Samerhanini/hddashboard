@@ -1,7 +1,7 @@
 'use client';
 
 import { createContext, useContext } from 'react';
-import type { AccessLevel, Dept, LegalDocId, Page, ProjectRow, SkView, View } from '@/lib/types';
+import type { AccessLevel, Dept, Feature, LegalDocId, Page, ProjectRow, SkView, View } from '@/lib/types';
 import type { SectionKey } from '@/lib/rules';
 import type { DatasetState } from '@/lib/useDataset';
 
@@ -34,6 +34,8 @@ export interface DashboardState {
   canManageAccess: boolean;
   /** True when the user may open the Properties (SK) page: no rule, Super Admin / Admin, or an SK tick. */
   canSeeProperties: boolean;
+  /** Feature rollout (Settings → Features): may the user use this project view? Super Admins and Admins always may. */
+  hasFeature: (f: Feature) => boolean;
   /** The page the sidebar navigation is showing. */
   page: Page;
   selectSection: (s: SectionKey) => void;

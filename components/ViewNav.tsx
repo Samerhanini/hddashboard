@@ -25,8 +25,10 @@ const ITEMS: { view: View; label: string; icon: React.ReactNode }[] = [
  * People, Agenda, Schedule and Proforma are also hidden, so OP shows only
  * Finance, Documents, Media. */
 export default function ViewNav() {
-  const { view, selectView, dept } = useDashboard();
-  const items = dept === 'OP' ? ITEMS.filter((it) => !OP_HIDDEN_VIEWS.includes(it.view)) : ITEMS;
+  const { view, selectView, dept, hasFeature } = useDashboard();
+  // Feature rollout (Dec 7, 2026): views not switched on for this person are hidden.
+  const items = (dept === 'OP' ? ITEMS.filter((it) => !OP_HIDDEN_VIEWS.includes(it.view)) : ITEMS).filter((it) => hasFeature(it.view));
+  if (!items.length) return null;
   return (
     <nav className="pt-views" role="tablist" aria-label="Project view" id="project-views">
       {items.map((it) => {

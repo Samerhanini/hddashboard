@@ -38,7 +38,12 @@ const SECTIONS: SectionDef[] = [
 
 /** ptApplyView: show only the sections of the current view, respecting the per-department limits. */
 export default function ViewSections() {
-  const { view, dept } = useDashboard();
+  const { view, dept, hasFeature } = useDashboard();
+  // Feature rollout: a view that isn't switched on for this person never renders
+  // (Dashboard moves them to one they have; if they have none, say so).
+  if (!hasFeature(view)) {
+    return <p className="pt-empty">No project views are switched on for you yet. Ask an admin to turn one on in Settings.</p>;
+  }
   return (
     <>
       {SECTIONS.filter((s) => s.view === view && (!s.only || s.only.includes(dept)) && !(s.hide || []).includes(dept))

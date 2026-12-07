@@ -213,6 +213,17 @@ Proforma nightly pull does nothing without it).
 - Read-only levels are enforced server-side on `/api/task-notes` and
   `/api/roster`, and the UI hides editors for them. The Tier 1 Settings square
   shows only for Super Admins and Admins.
+- **Features** (Settings page, below the access list; Dec 7, 2026): each
+  project view (People, Agenda, Meetings, Schedule, Finance, Resources,
+  Proforma, Documents, Media) is set to Everyone / Selected people / Admins
+  only, saved to the **Features** tab of the Roles Matrix sheet
+  (`lib/server/features.ts`, `/api/features`). No row = Everyone. Super Admins
+  and Admins always see every feature. A hidden feature leaves the T5 bar (and
+  the Meetings/Resources buttons); the routes refuse it too: `/api/agenda`,
+  `/api/task-notes` (Agenda), `/api/meetings` (Agenda or Meetings),
+  `/api/roster` (People), `/api/quickbooks/*` (Finance), `/api/proforma/*`
+  (Proforma, not the nightly cron). Documents, Schedule, Resources and Media
+  share data with other pages, so they are hidden in the UI only.
 - Department overrides live in `lib/rules.ts` (`DEPT_OVERRIDES`): HDO =
   HD111MAI-SCH + HDRUSTMALL-Main; BSO = 7 On Hold BS projects. `-J26-` in a
   project name ⇒ OP.

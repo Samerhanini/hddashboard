@@ -6,6 +6,7 @@ import { jsonBody, MODEL_CODE, SCENARIO_NAME } from '@/lib/server/proformaInput'
 import { createScenario, loadScenarioForm, ScenarioError } from '@/lib/server/proformaNewScenario';
 import { badInput } from '@/lib/server/respond';
 import { requireSession } from '@/lib/server/session';
+import { requireFeature } from '@/lib/server/features';
 
 // The Proforma tab's New scenario form.
 // GET ?code=&from=  the model's input fields, pre-filled from the scenario `from` (the suggestion).
@@ -39,6 +40,8 @@ function failure(label: string, err: unknown) {
 export async function GET(req: NextRequest) {
   const denied = await requireSession();
   if (denied) return denied;
+  const off = await requireFeature('proforma');
+  if (off) return off;
   const code = (req.nextUrl.searchParams.get('code') || '').trim().toUpperCase();
   const from = (req.nextUrl.searchParams.get('from') || '').trim();
   if (!MODEL_CODE.test(code) || !SCENARIO_NAME.test(from)) return badInput('Invalid scenario.');
@@ -53,6 +56,8 @@ export async function GET(req: NextRequest) {
 export async function POST(req: NextRequest) {
   const denied = await requireSession();
   if (denied) return denied;
+  const off = await requireFeature('proforma');
+  if (off) return off;
   const b = await jsonBody(req);
   const code = typeof b?.code === 'string' ? b.code.trim().toUpperCase() : '';
   const values = b?.values;

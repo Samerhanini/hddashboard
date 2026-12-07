@@ -6,6 +6,7 @@ import { badInput, rowsResponse } from '@/lib/server/respond';
 import { requireSession } from '@/lib/server/session';
 import { addTaskComment } from '@/lib/server/zohoProjects';
 import { zohoReady } from '@/lib/server/zoho';
+import { requireFeature } from '@/lib/server/features';
 
 // GET reads the manual task notes from the "Task Notes" tab of the Project
 // Roles Matrix sheet. POST saves (or clears, when note is '') one task's note.
@@ -14,6 +15,8 @@ import { zohoReady } from '@/lib/server/zoho';
 // The notes are never cached, so a save shows on the next load.
 
 export async function GET() {
+  const off = await requireFeature('agenda');
+  if (off) return off;
   return rowsResponse('manual task notes from Google Sheets', loadTaskNotes, 'no-store');
 }
 
@@ -22,6 +25,8 @@ const str = (v: unknown, max: number): v is string => typeof v === 'string' && v
 export async function POST(req: NextRequest) {
   const denied = await requireSession();
   if (denied) return denied;
+  const off = await requireFeature('agenda');
+  if (off) return off;
   // Read-only levels (Associate, Intern) can't save notes — or post to Zoho.
   const session = await auth();
   if (!(await canEditForEmail(session?.user?.email))) {

@@ -6,6 +6,7 @@ import { jsonBody, scenarioRef } from '@/lib/server/proformaInput';
 import { activateScenario, SwitchError } from '@/lib/server/proformaSwitch';
 import { badInput } from '@/lib/server/respond';
 import { requireSession } from '@/lib/server/session';
+import { requireFeature } from '@/lib/server/features';
 
 // POST { code, name }: make that scenario the HDFM model's active one (ticks
 // "Active in model" on Client Input, unticks the previous one). This changes the
@@ -15,6 +16,8 @@ import { requireSession } from '@/lib/server/session';
 export async function POST(req: NextRequest) {
   const denied = await requireSession();
   if (denied) return denied;
+  const off = await requireFeature('proforma');
+  if (off) return off;
   const ref = scenarioRef(await jsonBody(req));
   if (!ref) return badInput('Invalid scenario.');
   if (!sheetsReady()) return NextResponse.json({ error: 'The dashboard isn’t connected to Google Sheets, so it can’t switch the model.' }, { status: 503 });

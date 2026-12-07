@@ -1,7 +1,7 @@
 'use client';
 
 import { useEffect, useState } from 'react';
-import { ACCESS_LEVELS, DEPTS, type AccessLevel, type AccessRule } from '@/lib/types';
+import { ACCESS_LEVELS, DEPTS, FEATURE_ACCESS, FEATURES, featurePeople, type AccessLevel, type AccessRule, type Feature, type FeatureAccess, type FeatureRule } from '@/lib/types';
 import { useDataset } from '@/lib/useDataset';
 import { useDashboard } from '../DashboardContext';
 
@@ -181,6 +181,139 @@ export default function SettingsView({ onBack }: { onBack: () => void }) {
           {err && <p className="pt-subpage-err">{err}</p>}
         </>
       )}
+      <FeaturesPanel people={acc.status === 'ok' ? acc.data : []} />
     </div>
+  );
+}
+
+type FeatureDraft = { access: FeatureAccess; people: Set<string> };
+
+/**
+ * Settings — Features (Dec 7, 2026): roll each project view out on its own.
+ * Everyone / Selected people / Admins only, saved to the Features tab of the
+ * Roles Matrix sheet. Super Admins and Admins always see every feature.
+ */
+function FeaturesPanel({ people }: { people: AccessRule[] }) {
+  const fr = useDataset<FeatureRule>('/api/features');
+  const [drafts, setDrafts] = useState<Partial<Record<Feature, FeatureDraft>>>({});
+  const [loaded, setLoaded] = useState(false);
+  const [saving, setSaving] = useState<Feature | null>(null);
+  const [saved, setSaved] = useState<Feature | null>(null);
+  const [err, setErr] = useState('');
+
+  useEffect(() => {
+    if (fr.status === 'ok' && !loaded) {
+      setDrafts(Object.fromEntries(fr.data.map((r) => [r.feature, { access: r.access, people: new Set(featurePeople(r.people)) }])));
+      setLoaded(true);
+    }
+  }, [fr.status, fr.data, loaded]);
+
+  // People who can be picked: everyone on the access list who isn't an admin
+  // (admins see every feature anyway), plus anyone already picked.
+  const pickable = people
+    .filter((p) => p.role !== 'super-admin' && p.role !== 'admin')
+    .map((p) => ({ email: p.email.toLowerCase(), name: p.name || p.email }))
+    .sort((a, b) => a.name.localeCompare(b.name));
+
+  const draftOf = (f: Feature): FeatureDraft => drafts[f] || { access: 'everyone', people: new Set() };
+  const update = (f: Feature, next: Partial<FeatureDraft>) => {
+    setSaved(null);
+    setDrafts((ds) => ({ ...ds, [f]: { ...draftOf(f), ...next } }));
+  };
+  const togglePerson = (f: Feature, email: string) => {
+    const next = new Set(draftOf(f).people);
+    if (next.has(email)) next.delete(email); else next.add(email);
+    update(f, { people: next });
+  };
+
+  const save = async (f: Feature) => {
+    setErr('');
+    setSaving(f);
+    const d = draftOf(f);
+    try {
+      const res = await fetch('/api/features', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ feature: f, access: d.access, people: [...d.people].join(', ') }),
+      });
+      if (!res.ok) {
+        const b = await res.json().catch(() => ({}));
+        throw new Error((b as { message?: string }).message || 'Couldn’t save.');
+      }
+      setSaved(f);
+      fr.refresh();
+    } catch (e) {
+      setErr(e instanceof Error ? e.message : 'Couldn’t save.');
+    } finally {
+      setSaving(null);
+    }
+  };
+
+  return (
+    <>
+      <h2 className="pt-subpage-title pt-feat-title">Features</h2>
+      <p className="pt-subpage-note">
+        Roll out each project view when it’s ready. Everyone sees it, only the people you tick see it, or only
+        Admins see it while it’s being built. Super Admins and Admins always see every feature. A hidden feature
+        disappears from the project bar for that person, and its data is refused on the server too. Meetings sits
+        inside Agenda and Resources inside Finance, so they need those switched on as well. Changes take effect when
+        people reload the dashboard. Settings are saved to the Features tab of the Roles Matrix sheet.
+      </p>
+      {fr.status === 'error' && <p className="pt-subpage-err">Couldn’t load features: {fr.message}</p>}
+      {fr.status !== 'ok' ? (
+        <p className="pt-subpage-note">Loading…</p>
+      ) : (
+        <table className="pt-acc-table">
+          <thead>
+            <tr><th>Feature</th><th>Who sees it</th><th>People</th><th></th></tr>
+          </thead>
+          <tbody>
+            {FEATURES.map(({ value: f, label, note }) => {
+              const d = draftOf(f);
+              const extra = [...d.people].filter((e) => !pickable.some((p) => p.email === e));
+              return (
+                <tr key={f}>
+                  <td>
+                    <div className="pt-acc-name">{label}</div>
+                    {note && <div className="pt-feat-note">{note}</div>}
+                  </td>
+                  <td>
+                    <select className="pt-acc-input pt-acc-select" value={d.access} aria-label={`Who sees ${label}`}
+                      onChange={(e) => update(f, { access: e.target.value as FeatureAccess })}>
+                      {FEATURE_ACCESS.map((a) => <option key={a.value} value={a.value}>{a.label}</option>)}
+                    </select>
+                  </td>
+                  <td>
+                    {d.access === 'selected' ? (
+                      <div className="pt-acc-depts">
+                        {pickable.map((p) => (
+                          <label key={p.email} className="pt-acc-check">
+                            <input type="checkbox" checked={d.people.has(p.email)} onChange={() => togglePerson(f, p.email)} /> {p.name}
+                          </label>
+                        ))}
+                        {extra.map((e) => (
+                          <label key={e} className="pt-acc-check">
+                            <input type="checkbox" checked onChange={() => togglePerson(f, e)} /> {e}
+                          </label>
+                        ))}
+                        {!pickable.length && !extra.length && <span className="pt-acc-empty">Add people in the access list above first.</span>}
+                      </div>
+                    ) : (
+                      <span className="pt-acc-empty">{d.access === 'everyone' ? 'Everyone' : 'Super Admins and Admins'}</span>
+                    )}
+                  </td>
+                  <td>
+                    <button type="button" className="pt-acc-save" disabled={saving === f} onClick={() => save(f)}>
+                      {saving === f ? 'Saving…' : saved === f ? 'Saved' : 'Save'}
+                    </button>
+                  </td>
+                </tr>
+              );
+            })}
+          </tbody>
+        </table>
+      )}
+      {err && <p className="pt-subpage-err">{err}</p>}
+    </>
   );
 }

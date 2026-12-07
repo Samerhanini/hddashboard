@@ -7,6 +7,7 @@ import { jsonBody, scenarioRef } from '@/lib/server/proformaInput';
 import { deleteSnapshot, saveSnapshot, SnapshotError, snapshotKey } from '@/lib/server/proformaSnapshots';
 import { badInput } from '@/lib/server/respond';
 import { requireSession } from '@/lib/server/session';
+import { requireFeature } from '@/lib/server/features';
 
 // POST { code, name }: save the model's live results as that scenario's snapshot.
 // The model is re-read first, and the save is refused unless it is still on that
@@ -23,6 +24,8 @@ const failed = (label: string, err: unknown) => {
 export async function POST(req: NextRequest) {
   const denied = await requireSession();
   if (denied) return denied;
+  const off = await requireFeature('proforma');
+  if (off) return off;
   const ref = scenarioRef(await jsonBody(req));
   if (!ref) return badInput('Invalid scenario.');
   if (!sheetsReady()) return notConnected();
@@ -49,6 +52,8 @@ export async function POST(req: NextRequest) {
 export async function DELETE(req: NextRequest) {
   const denied = await requireSession();
   if (denied) return denied;
+  const off = await requireFeature('proforma');
+  if (off) return off;
   const b = await jsonBody(req);
   const ref = scenarioRef(b);
   const savedAt = b && typeof b.savedAt === 'string' && b.savedAt.length <= 40 ? b.savedAt : '';

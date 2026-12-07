@@ -312,6 +312,71 @@ export const ACCESS_LEVELS: { value: AccessLevel; label: string; description: st
   { value: 'intern', label: 'Intern', description: 'Sees only their listed projects, read-only.' },
 ];
 
+/**
+ * Feature access (Dec 7, 2026): each project view can be rolled out on its own
+ * from the Settings page. The feature ids are the View ids, so the T5 bar,
+ * the Meetings button (inside Agenda) and the Resources button (inside
+ * Finance) all check the same switch. Super Admins and Admins always see
+ * every feature; a feature with no setting is on for everyone.
+ */
+export type Feature = View;
+export type FeatureAccess = 'everyone' | 'selected' | 'admins';
+
+export const FEATURES: { value: Feature; label: string; note?: string }[] = [
+  { value: 'overview', label: 'People' },
+  { value: 'agenda', label: 'Agenda' },
+  { value: 'meetings', label: 'Meetings', note: 'button inside Agenda' },
+  { value: 'schedule', label: 'Schedule' },
+  { value: 'finance', label: 'Finance' },
+  { value: 'resources', label: 'Resources', note: 'button inside Finance' },
+  { value: 'proforma', label: 'Proforma' },
+  { value: 'legal', label: 'Documents' },
+  { value: 'media', label: 'Media' },
+];
+
+export const FEATURE_ACCESS: { value: FeatureAccess; label: string }[] = [
+  { value: 'everyone', label: 'Everyone' },
+  { value: 'selected', label: 'Selected people' },
+  { value: 'admins', label: 'Admins only' },
+];
+
+/** One feature's rollout setting (the "Features" tab of the Project Roles Matrix sheet). */
+export interface FeatureRule {
+  feature: Feature;
+  access: FeatureAccess;
+  /** Comma-separated emails for 'selected'. Only Super Admins and Admins receive it; '' for everyone else. */
+  people: string;
+  /** Whether the requester can use this feature. */
+  allowed: boolean;
+}
+
+/** Read a Feature cell (id or label, any case) as a Feature id. */
+export function normalizeFeature(v: string | null | undefined): Feature | null {
+  const s = String(v || '').trim().toLowerCase();
+  const f = FEATURES.find((x) => x.value === s || x.label.toLowerCase() === s);
+  return f ? f.value : null;
+}
+
+/** Read an Access cell; blank or unknown reads as Everyone (fail open). */
+export function normalizeFeatureAccess(v: string | null | undefined): FeatureAccess {
+  const s = String(v || '').trim().toLowerCase();
+  if (s === 'selected' || s === 'selected people') return 'selected';
+  if (s === 'admins' || s === 'admins only' || s === 'admin' || s === 'off') return 'admins';
+  return 'everyone';
+}
+
+/** Split a People cell into lower-case emails. */
+export const featurePeople = (v: string): string[] =>
+  String(v || '').split(/[,;\s]+/).map((e) => e.trim().toLowerCase()).filter((e) => e.includes('@'));
+
+/** Can this person use a feature with this setting? Super Admins and Admins always can. */
+export function featureAllowed(access: FeatureAccess, people: string, email: string | null | undefined, role: AccessLevel | null): boolean {
+  if (role === 'super-admin' || role === 'admin') return true;
+  if (access === 'everyone') return true;
+  if (access === 'admins') return false;
+  return featurePeople(people).includes(String(email || '').trim().toLowerCase());
+}
+
 /** Normalize a Role cell value to an AccessLevel; blank or unknown reads as Manager. */
 export function normalizeRole(v: string | null | undefined): AccessLevel {
   const s = String(v || '').trim().toLowerCase().replace(/[\s_]+/g, '-');
