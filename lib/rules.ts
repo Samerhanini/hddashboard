@@ -344,3 +344,15 @@ export function weekKey(d: Date, back = 0): string {
   const w = Math.ceil(((t.getTime() - Date.UTC(y, 0, 1)) / 864e5 + 1) / 7);
   return y + '-W' + String(w).padStart(2, '0');
 }
+
+/** Task dots (Aldeeri, Dec 7 2026): one colour per source, status on hover. Sanad = Chat and meeting action items. */
+export const SANAD_DOT = '#7b4fd6';
+export const ZOHO_DOT = '#1e9e50';
+
+/** A Sanad task belongs to a Zoho project when the building matches (bldgOf) and
+    the task's hub covers the project's department (HD also covers HDO, BS covers BSO). */
+export function sanadInProject(t: { bldg: string; depts: string[] }, project: ProjectRow): boolean {
+  const b = bldgOf(project.name).toLowerCase();
+  if (!t.bldg || !b || b === 'none' || t.bldg.toLowerCase() !== b) return false;
+  return t.depts.some((d) => rowInDept(project, d) || rowInDept(project, d + 'O'));
+}
