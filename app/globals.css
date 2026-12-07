@@ -787,3 +787,4 @@ body{padding:12px 24px 24px}
 .pt-pf-chart-val{font-size:11px;font-weight:600}
 .pt-pf-cmp-winner{border-color:var(--color-good, #3d9970);box-shadow:0 0 0 1px var(--color-good, #3d9970), 0 4px 14px color-mix(in srgb, var(--color-good, #3d9970) 18%, transparent)}
 .pt-pf-cmp-win-tag{display:inline-block;margin-top:3px;font-size:11px;font-weight:600;padding:1px 8px;border-radius:9px;background:color-mix(in srgb, var(--color-good, #3d9970) 15%, transparent);color:var(--color-good, #3d9970)}
+.pt-sanad{margin-top:var(--cds-gap-md,16px)}

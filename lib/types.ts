@@ -247,6 +247,30 @@ export interface ManualTaskNote {
   updated: string;
 }
 
+/** One open task from Sanad (the Google Chat task bot), read from the Hanini Group Master Sheet. Read-only. */
+export interface SanadTaskRow {
+  id: string;
+  /** Sanad department hub: Development, HD + BS Joint, Brick Studios, Urban Core, AI, Marketing, Accounting, Property Management. */
+  hub: string;
+  /** Zoho department codes the hub's projects belong to (HD, BS, UC); empty for hubs with no Zoho projects. */
+  depts: string[];
+  /** Sanad's project name ("744 Broad"); '' when the task has no project. */
+  project: string;
+  /** Building key in the same form as bldgOf() for Zoho names ("744", "24 Comm"); '' when none. */
+  bldg: string;
+  task: string;
+  owner: string;
+  /** The owner's email from the hub's Team tab, '' when unknown. */
+  owner_email: string;
+  /** YYYY-MM-DD, or null. */
+  due: string | null;
+  status: string;
+  priority: string;
+  /** Where the task came from: "Chat: added by …" or "Meeting: <title>, <date>". */
+  source: string;
+  added: string;
+}
+
 /** The dashboard owner: always sees everything, and is the only one who can edit access rules. */
 export const ADMIN_EMAIL = 'samer@hanini.com';
 
