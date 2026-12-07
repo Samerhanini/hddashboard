@@ -36,7 +36,7 @@ export const useAfLoans = (on = true) => useDataset<AppfolioLoanRow>(on ? '/api/
 export const usePropertyPortfolios = (on = true) => useDataset<PropertyPortfolioRow>(on ? '/api/property-portfolios' : null);
 export const useLegalDocs = (on = true) => useDataset<LegalDocRow>(on ? '/api/legal-docs' : null);
 
-/** Saved legal documents (the "Saved Legal Docs" tab): filter by Zoho project
+/** Saved legal documents (the "Legal" tab): filter by Zoho project
  * name and/or the property string, or fetch all when neither is given. */
 export const useSavedLegalDocs = (project?: string | null, property?: string | null) => {
   const q = new URLSearchParams();

@@ -5,7 +5,7 @@ import { useSavedLegalDocs } from '@/lib/hooks';
 
 /**
  * Saved legal documents (Dec 6, 2026): the Google Doc + PDF pairs filed from
- * the Legal page, read from the "Saved Legal Docs" tab.
+ * the Legal page, read from the "Legal" tab.
  *
  * Two modes: pass a Zoho project name and it lists that project's saves
  * (filtered server-side); pass a property name/street and it lists saves
@@ -60,7 +60,7 @@ export default function SavedLegalDocsList({
                 <th>Document</th>
                 <th>Filed under</th>
                 <th>Date</th>
-                <th>Counterparty</th>
+                <th>Parties</th>
                 <th>Links</th>
               </tr>
             </thead>
@@ -70,7 +70,7 @@ export default function SavedLegalDocsList({
                   <td>{r.document}</td>
                   <td>{r.project || r.property || '—'}</td>
                   <td>{r.date || '—'}</td>
-                  <td>{r.counterparty || '—'}</td>
+                  <td>{r.parties || '—'}</td>
                   <td>
                     {r.docUrl ? (
                       <a href={r.docUrl} target="_blank" rel="noreferrer">Google Doc</a>
