@@ -189,7 +189,7 @@ function SaveToDriveButton({ kind, title, projectName, property, plainText, part
   return (
     <>
       <button type="button" className="pt-acc-save" onClick={() => void save()} disabled={state.status === 'saving'}>
-        {state.status === 'saving' ? 'Saving to Property / Project…' : 'Save to Property / Project'}
+        {state.status === 'saving' ? 'Saving to Drive…' : 'Save to Drive'}
       </button>
       {state.status === 'needs-filing' && (
         <p className="pt-paste-note" style={{ flexBasis: '100%' }}>Fill in Project Name or Property address first — the save needs somewhere to file it.</p>
