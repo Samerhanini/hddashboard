@@ -9,7 +9,7 @@ import { requireSession } from '@/lib/server/session';
 
 // The Proforma tab's New scenario form.
 // GET ?code=&from=  the model's input fields, pre-filled from the scenario `from` (the suggestion).
-// POST { code, name, values }  add the scenario to the HDFM's Client Input tab (the same steps as the
+// POST { code, values }  add the scenario (the model names it, e.g. D.6; the answer carries the name) to the HDFM's Client Input tab (the same steps as the
 // HDFM's own save, done here through the Sheets API); it becomes the model's
 // active scenario (that changes the model for everyone; the tab asks first).
 export const maxDuration = 60;
@@ -55,16 +55,13 @@ export async function POST(req: NextRequest) {
   if (denied) return denied;
   const b = await jsonBody(req);
   const code = typeof b?.code === 'string' ? b.code.trim().toUpperCase() : '';
-  const name = typeof b?.name === 'string' ? b.name.trim() : '';
   const values = b?.values;
-  if (!MODEL_CODE.test(code) || !SCENARIO_NAME.test(name) || /^base$/i.test(name) || !values || typeof values !== 'object' || Array.isArray(values)) {
-    return badInput('Give the scenario a name (letters, numbers and simple punctuation, not "Base").');
-  }
+  if (!MODEL_CODE.test(code) || !values || typeof values !== 'object' || Array.isArray(values)) return badInput('Invalid scenario.');
   if (Object.keys(values).length > 400) return badInput('Too many inputs.');
   try {
-    await createScenario(code, name, values as Record<string, unknown>);
+    const name = await createScenario(code, values as Record<string, unknown>);
     bust(PROFORMA_CACHE_KEY);
-    return NextResponse.json({ ok: true });
+    return NextResponse.json({ ok: true, name });
   } catch (err) {
     return failure('create', err);
   }

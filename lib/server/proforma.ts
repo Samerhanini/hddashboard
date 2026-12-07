@@ -106,6 +106,15 @@ const INPUT_ROWS = ['Source', 'Lender', 'Construction Loan', 'Takeout Loan', 'Cl
 const INCENTIVE_ROWS = ['4% LIHTC', '9% LIHTC', 'FHTC', 'SHTC', 'ASPIRE', 'GL'];
 export const INPUT_LABELS = [...INPUT_ROWS.slice(0, 4), 'Incentives', ...INPUT_ROWS.slice(4)];
 
+/** A scenario's one-line description, built from its rows now that the model has no Summary row
+    (removed Dec 7, 2026): "Freddie → Freddie · 4% LIHTC + FHTC · Merchants Capital". */
+function describeColumn(values: unknown[][], c: number): string {
+  const rowOf = (label: string) => values.find((r) => Array.isArray(r) && cell(r, 0).toLowerCase() === label.toLowerCase()) ?? [];
+  const loans = [cell(rowOf('Construction Loan'), c), cell(rowOf('Takeout Loan'), c)].filter(Boolean).join(' → ');
+  const incentives = INCENTIVE_ROWS.filter((l) => cell(rowOf(l), c).toUpperCase() === 'TRUE').join(' + ');
+  return [loans, incentives, cell(rowOf('Lender'), c)].filter(Boolean).join(' · ');
+}
+
 /** Scenario columns of Client Input (H onward): code, name, summary and "Active in model" rows,
     found by their labels. Column G is the model's live copy and is skipped. */
 function parseScenarios(values: unknown[][]): ProformaScenario[] {
@@ -118,12 +127,13 @@ function parseScenarios(values: unknown[][]): ProformaScenario[] {
     const code = cell(codes as unknown[], c).toUpperCase();
     if (!code || code === 'ACTIVE') continue;
     const inputs: Record<string, string> = {};
+    const summary = L.summary >= 0 ? cell(summaries as unknown[], c) : describeColumn(values, c);
     for (const label of INPUT_ROWS) inputs[label] = cell(rowOf(label), c);
     inputs.Incentives = INCENTIVE_ROWS.filter((l) => cell(rowOf(l), c).toUpperCase() === 'TRUE').join(' + ');
     out.push({
       code,
       name: cell(names as unknown[], c) || 'Base',
-      summary: cell(summaries as unknown[], c),
+      summary,
       selected: cell(active as unknown[], c).toUpperCase() === 'TRUE',
       inputs,
     });
@@ -169,7 +179,7 @@ export async function loadProforma(): Promise<ApiRows<ProformaSection>> {
     }
     // Client Input column G holds the active column's "Summary (auto)".
     const L = clientInputLayout(inputs);
-    const scenarioText = L.summary >= 0 ? cell(inputs[L.summary], 6) : '';
+    const scenarioText = L.summary >= 0 ? cell(inputs[L.summary], 6) : describeColumn(inputs, 6);
     const asOf = new Date().toISOString();
     const sections = parseSections(active);
     const metrics = parseMetrics(active);
