@@ -130,14 +130,60 @@ function parseScenarios(values: unknown[][]): ProformaScenario[] {
     const summary = L.summary >= 0 ? cell(summaries as unknown[], c) : describeColumn(values, c);
     for (const label of INPUT_ROWS) inputs[label] = cell(rowOf(label), c);
     inputs.Incentives = INCENTIVE_ROWS.filter((l) => cell(rowOf(l), c).toUpperCase() === 'TRUE').join(' + ');
+    const live = rowOf('Website Live');
     out.push({
       code,
       name: cell(names as unknown[], c) || 'Base',
       summary,
       selected: cell(active as unknown[], c).toUpperCase() === 'TRUE',
       inputs,
+      // No "Website Live" row (older sheet) = every scenario shows.
+      websiteLive: live.length ? cell(live, c).toUpperCase() === 'TRUE' : true,
+      details: parseDetails(values, c),
     });
   }
+  return out;
+}
+
+const n = (v: string) => { const x = parseFloat(String(v).replace(/[^0-9.-]/g, '')); return isNaN(x) ? 0 : x; };
+const fmt = (x: number) => Math.round(x).toLocaleString('en-US');
+
+/** Project facts from Client Input for one scenario column: Building Overview (below
+    "Assumptions", the same for every scenario) plus Areas and Unit Count (which can change
+    per scenario). Rows are looked up within their section, because labels such as
+    "0 Bedroom" repeat under Unit Count and Unit Areas; sections can move on the tab. */
+export function parseDetails(values: unknown[][], c: number): ProformaFact[] {
+  const map = new Map<string, string>();
+  let section = '';
+  for (const raw of values) {
+    const r = Array.isArray(raw) ? raw : [];
+    const label = cell(r, 0);
+    if (!label) continue;
+    if (r.slice(1).every((x) => !String(x ?? '').trim())) { section = label.toLowerCase(); continue; }
+    const key = `${section}|${label.toLowerCase()}`;
+    if (!map.has(key)) map.set(key, cell(r, c));
+  }
+  const get = (sec: string, label: string) => map.get(`${sec}|${label}`) ?? '';
+  const out: ProformaFact[] = [];
+  const add = (label: string, value: string) => { if (value && value !== '0') out.push({ label, value }); };
+  add('Address', [get('building overview', 'address'), get('building overview', 'city, state')].filter(Boolean).join(', '));
+  add('Type', get('building overview', 'type'));
+  add('Uses', get('building overview', 'uses'));
+  const mix = [['0 bedroom', 'Studio'], ['1 bedroom', '1 BR'], ['2 bedroom', '2 BR'], ['3 bedroom', '3 BR']]
+    .map(([k, l]) => [l, n(get('unit count', k))] as const);
+  const units = mix.reduce((a, [, x]) => a + x, 0);
+  if (units) add('Units', fmt(units));
+  if (units) add('Unit mix', mix.filter(([, x]) => x > 0).map(([l, x]) => `${fmt(x)} ${l}`).join(' · '));
+  const areas = [['residential', 'Residential'], ['retail', 'Retail'], ['amenity/boh', 'Amenity/BOH']]
+    .map(([k, l]) => [l, n(get('areas', k))] as const);
+  const gsf = areas.reduce((a, [, x]) => a + x, 0);
+  if (gsf) add('Gross SF', fmt(gsf));
+  for (const [l, x] of areas) if (x) add(`${l} SF`, fmt(x));
+  const stories = get('building overview', 'stories');
+  const bldgs = n(get('building overview', 'building count'));
+  add('Stories', stories ? `${stories}${bldgs > 1 ? ` · ${fmt(bldgs)} buildings` : ''}` : '');
+  const land = get('building overview', 'land area');
+  add('Land area', /^[\d,.]+\s*sf$/i.test(land) ? `${fmt(n(land))} SF` : land);
   return out;
 }
 
@@ -161,7 +207,7 @@ export async function loadProforma(): Promise<ApiRows<ProformaSection>> {
     const [active, workbooks, inputs, snapshots] = await Promise.all([
       hdfmValuesGet('Active!A1:U36'),
       hdfmValuesGet('Workbooks!A15:B20'),
-      hdfmValuesGet('Client Input!A1:BJ40'),
+      hdfmValuesGet('Client Input!A1:BJ140'),
       readSnapshots(),
     ]);
     const project = active.length > 1 ? cell(active[1], 2) : '';

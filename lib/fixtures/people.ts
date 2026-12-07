@@ -1,7 +1,7 @@
 // Made-up sample roster, CRM contacts, meeting notes and agenda notes, shaped like the
 // projectRoster, crmContacts, meetings and agendaNotes loaders in reference/data-loaders.js.
 
-import type { AgendaNoteRow, CrmContactRow, MeetingRow, ProformaLine, ProformaMeta, ProformaScenario, ProformaSection, RosterRow } from '../types';
+import type { AgendaNoteRow, CrmContactRow, MeetingRow, ProformaFact, ProformaLine, ProformaMeta, ProformaScenario, ProformaSection, RosterRow } from '../types';
 import { weekKey } from '../rules';
 
 // Column layout of the sample Roster tab (the live one is read from the sheet's header row).
@@ -133,25 +133,41 @@ export function sampleProforma(): { sections: ProformaSection[]; meta: ProformaM
     },
   ];
   // Metrics, building facts, timeline and scenarios below are made-up placeholders for local dev.
-  const sc = (code: string, name: string, summary: string, selected: boolean, inputs: Record<string, string>): ProformaScenario =>
-    ({ code, name, summary, selected, inputs });
+  const details: Record<string, ProformaFact[]> = {
+    '24COMM': [
+      { label: 'Address', value: '24 Sample St, Newark, NJ' }, { label: 'Type', value: 'Historic Rehab' }, { label: 'Uses', value: 'Multifamily, Retail' },
+      { label: 'Units', value: '157' }, { label: 'Unit mix', value: '11 Studio · 121 1 BR · 18 2 BR · 7 3 BR' },
+      { label: 'Gross SF', value: '201,600' }, { label: 'Residential SF', value: '120,000' }, { label: 'Retail SF', value: '6,600' },
+      { label: 'Amenity/BOH SF', value: '75,000' }, { label: 'Stories', value: '20 · 2 buildings' }, { label: 'Land area', value: '17,638 SF' },
+    ],
+    '744BRO': [
+      { label: 'Address', value: '1 Sample St, Newark, NJ' }, { label: 'Type', value: 'Historic Rehab' }, { label: 'Uses', value: 'Multifamily, Retail' },
+      { label: 'Units', value: '470' }, { label: 'Unit mix', value: '73 Studio · 318 1 BR · 59 2 BR · 20 3 BR' },
+      { label: 'Gross SF', value: '636,370' }, { label: 'Residential SF', value: '361,870' }, { label: 'Retail SF', value: '97,500' },
+      { label: 'Amenity/BOH SF', value: '177,000' }, { label: 'Stories', value: '35' },
+    ],
+  };
+  const sc = (code: string, name: string, summary: string, selected: boolean, inputs: Record<string, string>, websiteLive = true): ProformaScenario =>
+    ({ code, name, summary, selected, inputs, websiteLive, details: details[code] });
   const scenarios: ProformaScenario[] = [
-    sc('77UNIV', 'Base', 'Internal · Bank Sr Loan → Permanent Loan · $130', true,
+    sc('77UNIV', 'A.1', 'Internal · Bank Sr Loan → Permanent Loan · $130', true,
       { Source: 'Internal', Lender: '', 'Construction Loan': 'Bank Sr Loan', 'Takeout Loan': 'Permanent Loan', Incentives: '', 'Closing Date': 'Aug 2026', 'Construction Period (Mo)': '18', 'Pref Equity': '$0', 'Deferred dev fee': '10%', 'Exit Cap Rate': '5.75%' }),
-    sc('24COMM', 'Base', 'Internal · Bank Sr Loan → Permanent Loan · $110', false,
+    sc('24COMM', 'A.1', 'Internal · Bank Sr Loan → Permanent Loan · $110', false,
       { Source: 'Internal', Lender: '', 'Construction Loan': 'Bank Sr Loan', 'Takeout Loan': 'Permanent Loan', Incentives: '', 'Closing Date': 'Dec 2027', 'Construction Period (Mo)': '20', 'Pref Equity': '$0', 'Deferred dev fee': '100%', 'Exit Cap Rate': '5.00%' }),
-    sc('24COMM', 'Freddie', 'Sample Lender · Freddie → Freddie · $120 · 4% LIHTC+FHTC', true,
+    sc('24COMM', 'B.1', 'Internal · Bank Sr Loan → HUD 223(f) · $110 · 4% LIHTC+FHTC', false,
+      { Source: 'Internal', Lender: '', 'Construction Loan': 'Bank Sr Loan', 'Takeout Loan': 'HUD 223(f)', Incentives: '4% LIHTC + FHTC', 'Closing Date': 'Dec 2027', 'Construction Period (Mo)': '20', 'Pref Equity': '$0', 'Deferred dev fee': '30%', 'Exit Cap Rate': '5.00%' }, false),
+    sc('24COMM', 'D.1', 'Sample Lender · Freddie → Freddie · $120 · 4% LIHTC+FHTC', true,
       { Source: 'Bank Quote', Lender: 'Sample Lender', 'Construction Loan': 'Freddie', 'Takeout Loan': 'Freddie', Incentives: '4% LIHTC + FHTC', 'Closing Date': 'Dec 2027', 'Construction Period (Mo)': '20', 'Pref Equity': '$2,000,000', 'Deferred dev fee': '0%', 'Exit Cap Rate': '5.00%' }),
-    sc('744BRO', 'Base', 'Internal · Bank Sr Loan → Permanent Loan · $130 · 4% LIHTC+FHTC', false,
+    sc('744BRO', 'A.1', 'Internal · Bank Sr Loan → Permanent Loan · $130 · 4% LIHTC+FHTC', false,
       { Source: 'Internal', Lender: '', 'Construction Loan': 'Bank Sr Loan', 'Takeout Loan': 'Permanent Loan', Incentives: '4% LIHTC + FHTC', 'Closing Date': 'Aug 2027', 'Construction Period (Mo)': '20', 'Pref Equity': '$0', 'Deferred dev fee': '50%', 'Exit Cap Rate': '6.00%' }),
-    sc('744BRO', 'Freddie', 'Internal · Freddie → Freddie · $130 · 4% LIHTC+FHTC', true,
+    sc('744BRO', 'D.5', 'Internal · Freddie → Freddie · $130 · 4% LIHTC+FHTC', true,
       { Source: 'Internal', Lender: '', 'Construction Loan': 'Freddie', 'Takeout Loan': 'Freddie', Incentives: '4% LIHTC + FHTC', 'Closing Date': 'Jun 2027', 'Construction Period (Mo)': '20', 'Pref Equity': '$20,000,000', 'Deferred dev fee': '0%', 'Exit Cap Rate': '6.00%' }),
-    sc('260WAS', 'Base', 'Internal · Bank Sr Loan → Permanent Loan · $250', true,
+    sc('260WAS', 'A.1', 'Internal · Bank Sr Loan → Permanent Loan · $250', true,
       { Source: 'Internal', Lender: '', 'Construction Loan': 'Bank Sr Loan', 'Takeout Loan': 'Permanent Loan', Incentives: '', 'Closing Date': 'Mar 2027', 'Construction Period (Mo)': '24', 'Pref Equity': '$0', 'Deferred dev fee': '0%', 'Exit Cap Rate': '5.50%' }),
   ];
   const meta: ProformaMeta = {
     project: '744 Broad', code: '744BRO', scenario: 'Internal · Freddie → Freddie · $130 · 4% LIHTC+FHTC',
-    scenarioName: 'Freddie', feedLive: true, settled: true,
+    scenarioName: 'D.5', feedLive: true, settled: true,
     metrics: [
       { label: 'Forward Year NOI', value: '$14,000,000' }, { label: 'Cash on Cash', value: '4.00%' },
       { label: 'Stabilized Year NOI', value: '$12,000,000' }, { label: 'Non-Subsidized Yield (un-trended)', value: '5.50%' },
@@ -178,12 +194,12 @@ export function sampleProforma(): { sections: ProformaSection[]; meta: ProformaM
     scenarios,
     snapshots: [{
       // A saved snapshot of the active project's other scenario, for the Compare table.
-      code: '744BRO', name: 'Base', project: '744 Broad', scenario: 'Internal · Bank Sr Loan → Permanent Loan · $130 · 4% LIHTC+FHTC',
+      code: '744BRO', name: 'A.1', project: '744 Broad', scenario: 'Internal · Bank Sr Loan → Permanent Loan · $130 · 4% LIHTC+FHTC',
       savedAt: new Date(Date.now() - 3 * 3600 * 1000).toISOString(), savedBy: 'sample@hanini.com',
       sections: sections.map((sec) => ({ ...sec, lines: sec.lines.map((l) => ({ ...l, amount: scaleMoney(l.amount, 0.96) })) })),
       metrics: [{ label: 'IRR', value: '13.5%' }, { label: 'MOIC', value: '2.6x' }, { label: 'Profit', value: '$61,000,000' }, { label: 'Exit Value', value: '$232,000,000' }, { label: 'Stabilized Year NOI', value: '$11,600,000' }],
     }, {
-      code: '24COMM', name: 'Freddie', project: '24 Commerce', scenario: 'Sample Lender · Freddie → Freddie · $120 · 4% LIHTC+FHTC',
+      code: '24COMM', name: 'D.1', project: '24 Commerce', scenario: 'Sample Lender · Freddie → Freddie · $120 · 4% LIHTC+FHTC',
       savedAt: new Date(Date.now() - 26 * 3600 * 1000).toISOString(),
       sections: [
         { title: 'Uses', lines: [
