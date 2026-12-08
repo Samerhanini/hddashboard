@@ -1,5 +1,5 @@
 import { userGoogleAccess } from './userGoogle';
-import { auth, ALLOWED_DOMAIN } from '@/auth';
+import { auth, ALLOWED_DOMAINS } from '@/auth';
 
 // Staff photos for the round avatar icons (components/Avatar.tsx).
 //
@@ -12,7 +12,7 @@ import { auth, ALLOWED_DOMAIN } from '@/auth';
 // The viewer's own photo also comes from their sign-in profile, so it shows
 // even before they have signed in again with the directory permission.
 //
-// Only staff emails are looked up (the sign-in domain plus AVATAR_DOMAINS,
+// Only staff emails are looked up (the sign-in domains plus AVATAR_DOMAINS,
 // comma-separated). Results, including "no photo", are kept in memory for a
 // day per server instance; failures are not cached.
 
@@ -29,7 +29,7 @@ const inflight = new Map<string, Promise<Photo | null>>();
 
 export function staffDomains(): string[] {
   const extra = (process.env.AVATAR_DOMAINS || '').split(',').map((d) => d.trim().toLowerCase()).filter(Boolean);
-  return [...new Set([ALLOWED_DOMAIN, ...extra])];
+  return [...new Set([...ALLOWED_DOMAINS, ...extra])];
 }
 
 export function isStaffEmail(email: string): boolean {
