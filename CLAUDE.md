@@ -125,7 +125,8 @@ Proforma nightly pull does nothing without it).
   The 2 Kirk/JK projects show only under All.
 - **Tier 3 (Master Views)** — Projects, **Legal**, People, Sanad (or a blank
   square), and **Timesheets** (clock, Dec 8, 2026: Zoho time logs by week or
-  month, by person or by project, rows open down to tasks; Super Admin/Admin
+  month in the Sanad page's layout: departments row → projects row → person
+  cards with a day strip and task lines, your own hours by default; Super Admin/Admin
   see every project plus billable value, Managers their departments' projects,
   everyone else only their own hours — `lib/server/timesheets.ts`; feature
   `timesheets`, Admins only by default). The Finance → Resources table has the

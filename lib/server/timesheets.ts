@@ -1,5 +1,5 @@
-import type { AccessLevel, AccessRule, ProjectRateRow, TimesheetAnswer, TimesheetEntry } from '../types';
-import { projectVisible } from '../rules';
+import type { AccessLevel, AccessRule, ProjectRateRow, ProjectRow, TimesheetAnswer, TimesheetEntry } from '../types';
+import { homeDeptOf, projectVisible, rowDept } from '../rules';
 import { loadAccessRules, roleFor } from './access';
 import { sameLocal } from './myTasks';
 import { mapLimit } from './zoho';
@@ -16,6 +16,16 @@ import { loadProjectRates, loadProjectTimeEntries, loadProjects } from './zohoPr
 // Enforced here; the browser only gets the filtered entries.
 
 const norm = (e: string | undefined) => String(e || '').trim().toLowerCase();
+
+/** Department family for the Timesheets department row (same codes as Tier 1). */
+function deptFamily(p: ProjectRow): string {
+  const d = rowDept(p) || homeDeptOf(p.name) || (/^SK/i.test(p.name) ? 'SK' : null);
+  if (!d) return 'Other';
+  if (d === 'HDO') return 'HD';
+  if (d === 'BSO') return 'BS';
+  if (d === 'HC') return 'VN';
+  return d;
+}
 
 export async function loadTimesheet(viewer: { email: string; name: string }, from: string, to: string): Promise<TimesheetAnswer> {
   // If the Access tab can't be read, everyone but Samer falls back to their own hours (fail closed here, since these are other people's hours).
@@ -40,12 +50,13 @@ export async function loadTimesheet(viewer: { email: string; name: string }, fro
       let rows = got.rows.filter((e) => e.date && e.date >= from && e.date <= to);
       if (scope === 'own') rows = rows.filter(mine);
       if (!rows.length) return [] as TimesheetEntry[];
+      const dept = deptFamily(p);
       let rates: ProjectRateRow[] = [];
       if (admin) rates = await loadProjectRates(p.id).then((r) => r.rows).catch(() => []);
       const byEmail = new Map(rates.filter((x) => x.email).map((x) => [norm(x.email), x.rate_per_hour]));
       const byName = new Map(rates.map((x) => [x.person.trim().toLowerCase(), x.rate_per_hour]));
       return rows.map((e) => {
-        const out: TimesheetEntry = { ...e, project_id: p.id, project: p.name };
+        const out: TimesheetEntry = { ...e, project_id: p.id, project: p.name, dept, mine: mine(e) };
         if (admin) {
           const rate = (e.email ? byEmail.get(norm(e.email)) : undefined) ?? byName.get(e.person.trim().toLowerCase());
           if (rate && rate > 0) out.value = Math.round(e.hours * rate * 100) / 100;

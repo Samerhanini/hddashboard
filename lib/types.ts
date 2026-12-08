@@ -171,6 +171,10 @@ export interface TimeEntryRow {
 /** A time entry as the Timesheets page gets it: with its project, and (admins only) its billable value. */
 export interface TimesheetEntry extends TimeEntryRow {
   project: string;
+  /** Department family code for the Timesheets department row: HD, BS, UC, VN, OP, SK or Other. */
+  dept: string;
+  /** Logged by the viewer (email match, sister-company addresses count). */
+  mine: boolean;
   /** Hours × the person's billable rate on that project. Super Admins and Admins only. */
   value?: number;
 }

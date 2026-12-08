@@ -1,20 +1,23 @@
 'use client';
 
-import { Fragment, useMemo, useState } from 'react';
+import { useEffect, useMemo, useState, type CSSProperties } from 'react';
 import useSWR from 'swr';
 import * as d3 from 'd3';
-import { COLORS } from '@/lib/rules';
-import { columnOf, periodFor, todayYmd, type Period, type PeriodKind } from '@/lib/period';
+import { columnOf, periodFor, todayYmd, type PeriodKind } from '@/lib/period';
 import type { TimesheetAnswer, TimesheetEntry } from '@/lib/types';
 import PeriodPicker from '../PeriodPicker';
 
-// Timesheets (Tier 3, Dec 8, 2026): logged Zoho hours for a week or a month,
-// by person or by project, each row opening to the next level down
-// (person → project → task, or project → person → task). Who sees whose
-// hours is decided on the server (lib/server/timesheets.ts).
+// Timesheets (Tier 3, Dec 8, 2026), built like the Sanad page (Aldeeri's
+// standing rule): a departments row first, a department's projects only once
+// it is picked, tier-style squares with the pick strong and the rest faded,
+// your own hours when nothing is picked (plus "My hours only"), a click on a
+// project filters to it, and compact person cards. Who sees whose hours is
+// decided on the server (lib/server/timesheets.ts).
 
 const fmt1 = d3.format(',.1f');
+const fmtHours = (h: number) => (h >= 100 ? d3.format(',.0f')(h) : fmt1(h).replace(/\.0$/, ''));
 const fmtMoney = d3.format('$,.0f');
+const cssVars = (v: Record<string, string>) => v as CSSProperties;
 
 const getJson = async <T,>(url: string): Promise<T> => {
   const res = await fetch(url);
@@ -23,183 +26,226 @@ const getJson = async <T,>(url: string): Promise<T> => {
   return body as T;
 };
 
-type By = 'person' | 'project';
-interface Node {
-  id: string;
-  label: string;
-  cols: number[];
-  total: number;
-  nonBillable: number;
-  value: number;
-  hasValue: boolean;
-  children: Node[];
+const DEPT_ORDER = ['HD', 'BS', 'UC', 'VN', 'OP', 'SK', 'Other'];
+const DEPT_NAMES: Record<string, string> = {
+  HD: 'Development', BS: 'Design', UC: 'Construction', VN: 'Ventures', OP: 'Operations', SK: 'Property management', Other: 'No department',
+};
+const DEPT_COLORS: Record<string, string> = {
+  HD: 'var(--dept-hd)', BS: 'var(--dept-bs)', UC: 'var(--dept-uc)', VN: 'var(--dept-hd)', OP: 'var(--dept-op)', SK: '#800020', Other: 'var(--dept-none)',
+};
+const deptColor = (d: string) => DEPT_COLORS[d] || 'var(--dept-none)';
+
+/** 48px square label for a Zoho project: "HD744BRO-Main" → 744 / Bro; "OP-J26-Weekly Meeting" → WM / Weekly. */
+function shortCode(name: string): { code: string; sub: string } {
+  const j26 = name.match(/-J26-(.+)$/i);
+  const text = j26 ? j26[1] : name.replace(/^[A-Za-z]{2}O?(?=\d)/, '').replace(/^[A-Za-z]{2}[-\s]+/, '');
+  const seg = text.split('-')[0].trim();
+  const m = seg.match(/^(\d+)([A-Za-z]*)/);
+  if (m) return { code: m[1].slice(0, 4), sub: m[2] ? m[2].charAt(0).toUpperCase() + m[2].slice(1).toLowerCase() : '' };
+  const words = text.replace(/[^A-Za-z0-9 ]/g, ' ').split(/\s+/).filter(Boolean);
+  if (!words.length) return { code: '?', sub: '' };
+  const code = words.length > 1 ? words.map((w) => w[0]).join('').slice(0, 3) : words[0].slice(0, 3);
+  return { code: code.toUpperCase(), sub: words[0] };
 }
 
-const LEVELS: Record<By, ((e: TimesheetEntry) => [string, string])[]> = {
-  person: [(e) => [e.person, e.person], (e) => [e.project_id, e.project], (e) => [e.task_id, e.task || 'Task']],
-  project: [(e) => [e.project_id, e.project], (e) => [e.person, e.person], (e) => [e.task_id, e.task || 'Task']],
-};
-
-function build(entries: TimesheetEntry[], p: Period, levels: ((e: TimesheetEntry) => [string, string])[], prefix = ''): Node[] {
-  if (!levels.length) return [];
-  const [keyOf, ...rest] = levels;
-  const groups = new Map<string, { label: string; items: TimesheetEntry[] }>();
-  entries.forEach((e) => {
-    const [k, label] = keyOf(e);
-    const g = groups.get(k) || { label, items: [] };
-    g.items.push(e);
-    groups.set(k, g);
-  });
-  return [...groups.entries()]
-    .map(([k, g]) => {
-      const cols = p.columns.map(() => 0);
-      let total = 0, nonBillable = 0, value = 0, hasValue = false;
-      g.items.forEach((e) => {
-        const i = columnOf(p, e.date);
-        if (i >= 0) cols[i] += e.hours;
-        total += e.hours;
-        if (!e.billable) nonBillable += e.hours;
-        if (e.value != null) { value += e.value; hasValue = true; }
-      });
-      const id = prefix + '/' + k;
-      return { id, label: g.label, cols, total, nonBillable, value, hasValue, children: build(g.items, p, rest, id) };
-    })
-    .sort((a, b) => b.total - a.total || a.label.localeCompare(b.label));
-}
-
-const SCOPE_TEXT: Record<TimesheetAnswer['scope'], string> = {
-  all: 'Every project. Value is hours × each person’s billable rate on that project.',
-  projects: 'The projects in your departments and your listed projects.',
-  own: 'Your own logged hours.',
-};
+type Line = { key: string; project_id: string; project: string; dept: string; task: string; hours: number; nonBillable: number };
+type Person = { name: string; mine: boolean; hours: number; value: number; hasValue: boolean; cols: number[]; lines: Line[] };
 
 export default function TimesheetsView() {
   const [kind, setKind] = useState<PeriodKind>('week');
   const [anchor, setAnchor] = useState(todayYmd);
-  const [by, setBy] = useState<By>('person');
-  const [open, setOpen] = useState<Set<string>>(new Set());
+  const [dept, setDept] = useState<string | null>(null);
+  const [sel, setSel] = useState<string | null>(null);
+  const [mineOnly, setMineOnly] = useState(false);
+  const [status, setStatus] = useState<string | null>(null);
   const period = useMemo(() => periodFor(kind, anchor), [kind, anchor]);
   const today = todayYmd();
+
+  // The project row pops in once when a department opens, as on the Sanad page.
+  const [popping, setPopping] = useState(false);
+  useEffect(() => {
+    if (!dept) return;
+    setPopping(true);
+    const t = window.setTimeout(() => setPopping(false), 700);
+    return () => window.clearTimeout(t);
+  }, [dept]);
 
   const { data, error, isLoading } = useSWR<TimesheetAnswer>(
     `/api/timesheets?from=${period.from}&to=${period.to}`, getJson,
     { revalidateOnFocus: false, keepPreviousData: true },
   );
-  const fresh = data && data.from === period.from && data.to === period.to;
   const entries = useMemo(() => (data ? data.entries : []), [data]);
-  const tree = useMemo(() => build(entries, period, LEVELS[by]), [entries, period, by]);
-  const showValue = !!data?.showValue;
+  const fresh = !!data && data.from === period.from && data.to === period.to;
 
-  const total = d3.sum(entries, (e) => e.hours);
-  const nonBillable = d3.sum(entries.filter((e) => !e.billable), (e) => e.hours);
-  const value = d3.sum(entries, (e) => e.value || 0);
-  const people = new Set(entries.map((e) => e.person)).size;
-  const projectCount = new Set(entries.map((e) => e.project_id)).size;
-  const colTotals = period.columns.map((_, i) => d3.sum(tree, (n) => n.cols[i]));
-  const max = d3.max(tree, (n) => n.total) || 0;
+  const deptHours = useMemo(() => {
+    const m = new Map<string, number>();
+    entries.forEach((e) => m.set(e.dept, (m.get(e.dept) || 0) + e.hours));
+    return m;
+  }, [entries]);
+  const depts = DEPT_ORDER.filter((d) => deptHours.has(d) || ['HD', 'BS', 'UC'].includes(d));
 
-  const toggle = (id: string) => setOpen((s) => { const n = new Set(s); if (n.has(id)) n.delete(id); else n.add(id); return n; });
-  const changePeriod = (k: PeriodKind, a: string) => { setKind(k); setAnchor(a); };
-
-  const renderRows = (nodes: Node[], depth: number): React.ReactNode =>
-    nodes.map((n) => {
-      const canOpen = n.children.length > 0;
-      const isOpen = open.has(n.id);
-      return (
-        <Fragment key={n.id}>
-          <tr className={'pt-ts-row pt-ts-depth-' + depth + (canOpen ? ' pt-ts-openable' : '')}
-            onClick={canOpen ? () => toggle(n.id) : undefined}
-            aria-expanded={canOpen ? isOpen : undefined}>
-            <td className="pt-ts-name" style={{ paddingLeft: 8 + depth * 18 }}>
-              {canOpen ? (
-                <svg className={'pt-ts-chev' + (isOpen ? ' pt-ts-chev-open' : '')} viewBox="0 0 16 16" aria-hidden="true"><path d="M6 4l4 4-4 4" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round" /></svg>
-              ) : <span className="pt-ts-chev" aria-hidden="true" />}
-              {n.label}
-            </td>
-            {n.cols.map((h, i) => (
-              <td key={i} className={'pt-num pt-ts-cell' + (period.columns[i].from <= today && today <= period.columns[i].to ? ' pt-ts-today' : '')}>
-                {h ? fmt1(h) : <span className="pt-ts-zero">·</span>}
-              </td>
-            ))}
-            <td className="pt-num pt-ts-total">
-              {depth === 0 && <span className="pt-hbar" style={{ width: max ? (48 * n.total) / max : 0, background: COLORS[0] }} />}
-              {fmt1(n.total)}
-            </td>
-            <td className="pt-num pt-ts-muted">{n.nonBillable ? fmt1(n.nonBillable) : '—'}</td>
-            {showValue && <td className="pt-num">{n.hasValue ? fmtMoney(n.value) : '—'}</td>}
-          </tr>
-          {isOpen && renderRows(n.children, depth + 1)}
-        </Fragment>
-      );
+  const projects = useMemo(() => {
+    if (!dept) return [];
+    const m = new Map<string, { id: string; name: string; hours: number }>();
+    entries.filter((e) => e.dept === dept).forEach((e) => {
+      const p = m.get(e.project_id) || { id: e.project_id, name: e.project, hours: 0 };
+      p.hours += e.hours;
+      m.set(e.project_id, p);
     });
+    return [...m.values()].sort((a, b) => b.hours - a.hours);
+  }, [entries, dept]);
 
-  let body: React.ReactNode;
-  if (error && !data) body = <div className="pt-empty">{error instanceof Error ? error.message : 'Could not load timesheets.'}</div>;
-  else if (!data) body = <div className="dash-skeleton" style={{ minHeight: 220 }} />;
-  else if (!tree.length) body = <div className="pt-empty">{fresh ? `No hours were logged in Zoho for ${period.label}.` : 'Loading…'}</div>;
-  else {
-    body = (
-      <div className="pt-table-wrap">
-        <table className="pt-table pt-ts-table">
-          <thead>
-            <tr>
-              <th>{by === 'person' ? 'Person → project → task' : 'Project → person → task'}</th>
-              {period.columns.map((c) => (
-                <th key={c.key} className={'pt-num' + (c.from <= today && today <= c.to ? ' pt-ts-today' : '')}>{c.label}</th>
-              ))}
-              <th className="pt-num">Total</th>
-              <th className="pt-num" title="Hours logged as non-billable in Zoho">Non-billable</th>
-              {showValue && <th className="pt-num" title="Hours × billable rate">Billable value</th>}
-            </tr>
-          </thead>
-          <tbody>{renderRows(tree, 0)}</tbody>
-          <tfoot>
-            <tr>
-              <td><strong>Total</strong></td>
-              {colTotals.map((h, i) => <td key={i} className="pt-num"><strong>{h ? fmt1(h) : '·'}</strong></td>)}
-              <td className="pt-num"><strong>{fmt1(total)}</strong></td>
-              <td className="pt-num"><strong>{nonBillable ? fmt1(nonBillable) : '—'}</strong></td>
-              {showValue && <td className="pt-num"><strong>{value ? fmtMoney(value) : '—'}</strong></td>}
-            </tr>
-          </tfoot>
-        </table>
-      </div>
-    );
-  }
+  // What the cards show: nothing picked = your own hours; a department = its
+  // hours (everyone's the server lets you see); a project = just that project.
+  const shown: TimesheetEntry[] = useMemo(() => entries.filter((e) => {
+    if (!dept) return e.mine;
+    if (e.dept !== dept) return false;
+    if (sel && e.project_id !== sel) return false;
+    return mineOnly ? e.mine : true;
+  }), [entries, dept, sel, mineOnly]);
 
-  const loadingNew = !!data && !fresh && isLoading;
+  const people: Person[] = useMemo(() => {
+    const m = new Map<string, Person>();
+    const lines = new Map<string, Line>();
+    shown.forEach((e) => {
+      const p = m.get(e.person) || { name: e.person, mine: e.mine, hours: 0, value: 0, hasValue: false, cols: period.columns.map(() => 0), lines: [] };
+      p.hours += e.hours;
+      if (e.value != null) { p.value += e.value; p.hasValue = true; }
+      const i = columnOf(period, e.date);
+      if (i >= 0) p.cols[i] += e.hours;
+      m.set(e.person, p);
+      const k = e.person + '|' + e.project_id + '|' + e.task_id;
+      let l = lines.get(k);
+      if (!l) {
+        l = { key: k, project_id: e.project_id, project: e.project, dept: e.dept, task: e.task || 'Task', hours: 0, nonBillable: 0 };
+        lines.set(k, l);
+        p.lines.push(l);
+      }
+      l.hours += e.hours;
+      if (!e.billable) l.nonBillable += e.hours;
+    });
+    const out = [...m.values()];
+    out.forEach((p) => p.lines.sort((a, b) => b.hours - a.hours));
+    return out.sort((a, b) => (a.mine === b.mine ? b.hours - a.hours : a.mine ? -1 : 1));
+  }, [shown, period]);
+
+  const total = d3.sum(shown, (e) => e.hours);
+  const nonBillable = d3.sum(shown.filter((e) => !e.billable), (e) => e.hours);
+  const value = d3.sum(shown, (e) => e.value || 0);
+  const showValue = !!data?.showValue;
+  const selProject = sel ? projects.find((p) => p.id === sel) : null;
+
+  const pickDept = (d: string) => { setSel(null); setDept((x) => (x === d ? null : d)); };
+  const pickProject = (id: string) => setSel((x) => (x === id ? null : id));
+  const scopeLabel = !dept ? 'your hours' : `${dept} · ${selProject ? selProject.name : 'all projects'}`;
+  const hint = !dept
+    ? data?.scope === 'own' ? 'Your own logged hours.' : 'Your own hours. Pick a department to see the team’s.'
+    : `${DEPT_NAMES[dept] || dept} (${dept}): pick a project to see only its hours.`;
 
   return (
-    <div className="pt-ts">
-      <div className="pt-ts-head">
-        <h2 className="pt-h2">Timesheets</h2>
-        <PeriodPicker kind={kind} anchor={anchor} onChange={changePeriod} />
-        <div className="pt-period-kinds" role="tablist" aria-label="Group by">
-          {(['person', 'project'] as By[]).map((b) => (
-            <button key={b} type="button" role="tab" aria-selected={by === b}
-              className={'pt-period-kind' + (by === b ? ' pt-period-kind-on' : '')}
-              onClick={() => { setBy(b); setOpen(new Set()); }}>{b === 'person' ? 'By person' : 'By project'}</button>
+    <section className="pt-card pt-sn pt-ts-sn">
+      {error && !data && <p className="pt-empty">{error instanceof Error ? error.message : 'Could not load timesheets.'}</p>}
+      <div className="pt-ts-top">
+        <div className={'pt-sn-row1' + (dept ? ' pt-sn-has-pick' : '')} role="tablist" aria-label="Departments">
+          {depts.map((d) => {
+            const h = deptHours.get(d) || 0;
+            return (
+              <button key={d} type="button" role="tab" aria-selected={dept === d}
+                style={cssVars({ '--hub': deptColor(d) })}
+                className={'pt-sn-hub-tag' + (d.length > 3 ? ' pt-sn-hub-tag-long' : '') + (dept === d ? ' pt-sn-hub-tag-on' : '')}
+                title={`${DEPT_NAMES[d] || d}: ${fmt1(h)} hours`}
+                onClick={() => pickDept(d)}
+                onMouseEnter={() => setStatus(`${DEPT_NAMES[d] || d} (${d}): ${fmt1(h)} hours in ${period.label}`)}
+                onMouseLeave={() => setStatus(null)}>
+                {d === 'Other' ? '—' : d}
+                {h > 0 && <span className="pt-sn-badge pt-ts-badge">{fmtHours(h)}</span>}
+              </button>
+            );
+          })}
+        </div>
+        <PeriodPicker kind={kind} anchor={anchor} onChange={(k, a) => { setKind(k); setAnchor(a); }} />
+      </div>
+      {dept && (
+        <div key={dept} className={'pt-sn-row2' + (popping ? ' pt-sn-row2-in' : '') + (sel ? ' pt-sn-has-pick' : '')} style={cssVars({ '--hub': deptColor(dept) })} role="tablist" aria-label={`${dept} projects`}>
+          {projects.length === 0 && <span className="pt-sn-none">No hours logged in {dept} for {period.label}.</span>}
+          {projects.map((p, i) => {
+            const sc = shortCode(p.name);
+            return (
+              <div key={p.id} role="tab" tabIndex={0} aria-selected={sel === p.id}
+                className={'pt-sn-proj' + (sel === p.id ? ' pt-sn-sel' : '')}
+                style={cssVars({ '--i': String(i) })}
+                title={`${p.name}: ${fmt1(p.hours)} hours`}
+                onClick={() => pickProject(p.id)}
+                onKeyDown={(e) => { if (e.key === 'Enter' || e.key === ' ') { e.preventDefault(); pickProject(p.id); } }}
+                onMouseEnter={() => setStatus(`${p.name}: ${fmt1(p.hours)} hours`)}
+                onMouseLeave={() => setStatus(null)}>
+                <span className="pt-sn-proj-code">{sc.code}</span>
+                {sc.sub && <span className="pt-sn-proj-sub">{sc.sub}</span>}
+                <span className="pt-sn-badge pt-ts-badge">{fmtHours(p.hours)}</span>
+              </div>
+            );
+          })}
+        </div>
+      )}
+      <div className="pt-sn-status" aria-live="polite">{status || hint}</div>
+
+      <div className="pt-sn-current">
+        <div className="pt-sn-inbox-head">
+          Hours <span className="pt-sn-count pt-ts-count">{fresh || !isLoading ? fmtHours(total) : '…'}</span>
+          <span className="pt-sn-meta" style={{ textTransform: 'none', letterSpacing: 0 }}>
+            {scopeLabel} · {period.label}
+            {nonBillable > 0 ? ` · ${fmtHours(nonBillable)} non-billable` : ''}
+            {showValue && value > 0 ? ` · ${fmtMoney(value)} billable value` : ''}
+          </span>
+          <span className="pt-sn-spacer" />
+          {dept && data?.scope !== 'own' && (
+            <button type="button" className={'pt-sn-chip' + (mineOnly ? ' pt-sn-chip-go' : '')} aria-pressed={mineOnly} onClick={() => setMineOnly((v) => !v)}>
+              {mineOnly ? '✓ ' : ''}My hours only
+            </button>
+          )}
+          {dept && <button type="button" className="pt-sn-chip" onClick={() => { setSel(null); setDept(null); }}>Back to mine</button>}
+        </div>
+        {!data && !error && <p className="pt-sn-none">Loading hours from Zoho…</p>}
+        {data && fresh && people.length === 0 && (
+          <p className="pt-sn-none">
+            {!dept ? `You have no hours logged in Zoho for ${period.label}.${data.scope === 'own' ? '' : ' Pick a department to see the team’s.'}` : mineOnly ? 'None of your hours here.' : 'No hours logged here.'}
+          </p>
+        )}
+        <div className={'pt-sn-people' + (data && !fresh ? ' pt-ts-stale' : '')}>
+          {people.map((pp) => (
+            <div key={pp.name} className={'pt-sn-person' + (pp.mine ? ' pt-sn-person-me' : '')}>
+              <div className="pt-sn-person-head">
+                <strong>{pp.name}</strong>
+                <span className="pt-sn-n">{fmtHours(pp.hours)} h</span>
+                <span className="pt-sn-spacer" />
+                {showValue && pp.hasValue && <span className="pt-sn-meta">{fmtMoney(pp.value)}</span>}
+              </div>
+              <div className="pt-ts-days" style={cssVars({ '--n': String(period.columns.length) })}>
+                {period.columns.map((c, i) => (
+                  <span key={c.key} className={'pt-ts-day' + (pp.cols[i] ? ' pt-ts-day-on' : '') + (c.from <= today && today <= c.to ? ' pt-ts-day-today' : '')}
+                    title={`${c.label}: ${fmt1(pp.cols[i])} h`}>
+                    <span className="pt-ts-day-l">{kind === 'week' ? c.label.slice(0, 2) : c.label.replace(/^[A-Za-z]+ /, '')}</span>
+                    <span className="pt-ts-day-h">{pp.cols[i] ? fmtHours(pp.cols[i]) : '·'}</span>
+                  </span>
+                ))}
+              </div>
+              <div className="pt-sn-person-list">
+                {pp.lines.map((l) => (
+                  <div key={l.key} className="pt-sn-ptask" title={`${l.task}\n${l.project}${l.nonBillable ? `\n${fmt1(l.nonBillable)} h non-billable` : ''}`}>
+                    {!sel && <span className="pt-sn-ptag" style={cssVars({ '--hub': deptColor(l.dept) })}>{shortCode(l.project).code}</span>}
+                    <span className="pt-sn-task-text">{l.task}</span>
+                    <span className={'pt-sn-pdue' + (l.nonBillable >= l.hours ? ' pt-ts-nb' : '')}>{fmtHours(l.hours)} h</span>
+                  </div>
+                ))}
+              </div>
+            </div>
           ))}
         </div>
-      </div>
-      <p className="pt-sub">
-        Hours logged in Zoho Projects, billable and non-billable. {data ? SCOPE_TEXT[data.scope] : ''}
-        {data?.source === 'sample' ? ' Sample data: Zoho isn’t connected here.' : ''}
-      </p>
-      <div className="pt-welcome-stats pt-ts-stats">
-        <div className="pt-card"><div className="pt-tile-value">{data ? fmt1(total) : '—'}</div><div className="pt-tile-label">hours logged</div></div>
-        <div className="pt-card"><div className="pt-tile-value">{data ? fmt1(total - nonBillable) : '—'}</div><div className="pt-tile-label">billable hours</div></div>
-        <div className="pt-card"><div className="pt-tile-value">{data ? people : '—'}</div><div className="pt-tile-label">{people === 1 ? 'person' : 'people'}</div></div>
-        <div className="pt-card"><div className="pt-tile-value">{data ? projectCount : '—'}</div><div className="pt-tile-label">{projectCount === 1 ? 'project' : 'projects'}</div></div>
-        {showValue && <div className="pt-card"><div className="pt-tile-value">{value ? fmtMoney(value) : '—'}</div><div className="pt-tile-label">billable value</div></div>}
-      </div>
-      <section className="pt-card" style={loadingNew ? { opacity: 0.55 } : undefined}>
-        {body}
         {data && data.failed.length > 0 && (
-          <div className="pt-empty">Couldn’t read time logs for {data.failed.join(', ')}, so their hours are missing.</div>
+          <p className="pt-sn-none">Couldn’t read time logs for {data.failed.join(', ')}, so their hours are missing.</p>
         )}
-        {data && tree.length > 0 && <div className="pt-empty">Click a row to open it.</div>}
-      </section>
-    </div>
+        {data?.source === 'sample' && <p className="pt-sn-none">Sample data: Zoho isn’t connected here.</p>}
+      </div>
+    </section>
   );
 }
