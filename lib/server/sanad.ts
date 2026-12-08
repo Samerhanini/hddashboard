@@ -16,7 +16,7 @@ import { sheetsReady, valuesBatchGet } from './googleSheets';
 const SANAD_SPREADSHEET_ID = '10IDsgjpIVWCFlCDeOwBUYQH2sIV8hcE7odIQDQo8tl8';
 export const sanadSpreadsheetId = () => (process.env.SANAD_SPREADSHEET_ID || SANAD_SPREADSHEET_ID).trim();
 
-const HUBS: { prefix: string; name: string; depts: string[] }[] = [
+export const HUBS: { prefix: string; name: string; depts: string[] }[] = [
   { prefix: '', name: 'Development', depts: ['HD'] },
   { prefix: 'JT ', name: 'HD + BS Joint', depts: ['HD', 'BS'] },
   { prefix: 'BS ', name: 'Brick Studios', depts: ['BS'] },

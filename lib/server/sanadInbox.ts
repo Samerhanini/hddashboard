@@ -1,0 +1,319 @@
+import type { SanadMeeting, SanadPending, SanadPendingItem, SanadProject } from '../types';
+import { bust } from './cache';
+import { sheetsReady, valuesAppendFor, valuesBatchGet, valuesBatchUpdateFor } from './googleSheets';
+import { HUBS, sanadSpreadsheetId } from './sanad';
+
+// The Sanad view (Dec 8, 2026): meeting next steps are approved on the
+// dashboard instead of in a Google Chat card. Sanad (with its "Meeting
+// approval" setting on Dashboard) writes each next step to its hub's Inbox
+// tab: Captured, Project, Suggested task, Suggested owner, Due, Source
+// ("Meeting: <title>, <yyyy-MM-dd>"), Link (the Gemini notes doc), Action.
+// Rows with a blank Action are pending. Approving appends the task to the
+// chosen project's hub Tasks tab and fills Action, so Sanad and people
+// reading the sheet can see what happened. Dropping only fills Action.
+// Each person sees only the meetings on their own Google Calendar.
+// The service account needs Editor on the Master Sheet for the writes.
+
+const CAL_API = 'https://www.googleapis.com/calendar/v3';
+const TZ = 'America/New_York';
+
+const cell = (r: unknown[], i: number): string => (i >= 0 && r[i] != null ? String(r[i]).trim() : '');
+const norm = (s: string) => s.toLowerCase().replace(/[^a-z0-9]+/g, ' ').trim();
+const colLetter = (i: number) => String.fromCharCode(65 + i);
+
+function isoDay(v: string): string | null {
+  const s = String(v || '').trim();
+  if (!s) return null;
+  if (/^\d{4}-\d{2}-\d{2}/.test(s)) return s.slice(0, 10);
+  const t = Date.parse(s);
+  if (isNaN(t)) return null;
+  const d = new Date(t);
+  const pad = (n: number) => String(n).padStart(2, '0');
+  return `${d.getFullYear()}-${pad(d.getMonth() + 1)}-${pad(d.getDate())}`;
+}
+
+/** "2026-12-10" -> "Dec 10, 2026" (the Tasks tab's date style). */
+function sheetDate(iso: string | null): string {
+  if (!iso) return '';
+  const [y, m, d] = iso.split('-').map(Number);
+  return new Intl.DateTimeFormat('en-US', { month: 'short', day: 'numeric', year: 'numeric', timeZone: 'UTC' }).format(new Date(Date.UTC(y, m - 1, d)));
+}
+
+const todayIso = () => new Intl.DateTimeFormat('en-CA', { timeZone: TZ, year: 'numeric', month: '2-digit', day: '2-digit' }).format(new Date());
+
+/** "Meeting: HD-609 x 744 Project Meeting, 2026-12-01" -> title + date. */
+function parseSource(source: string): { title: string; date: string | null } {
+  const m = source.match(/^\s*meeting:\s*(.*?),\s*(\d{4}-\d{2}-\d{2})\s*$/i);
+  if (m) return { title: m[1].trim(), date: m[2] };
+  return { title: source.replace(/^\s*meeting:\s*/i, '').trim() || 'Other items', date: null };
+}
+
+/** Words that identify a project in free text: its number ("744") or its first word ("Rust"). */
+function projectKeys(name: string): string[] {
+  const n = norm(name.replace(/\([^)]*\)/g, ''));
+  const num = n.match(/\b\d{2,}\b/);
+  if (num) return [num[0]];
+  const first = n.split(' ')[0];
+  return first && first.length >= 4 ? [first] : [n];
+}
+
+function guessProject(text: string, projects: SanadProject[]): string {
+  const t = ' ' + norm(text) + ' ';
+  const hits = projects.filter((p) => projectKeys(p.name).some((k) => t.includes(' ' + k + ' ')));
+  const names = new Set(hits.map((p) => p.name.toLowerCase()));
+  return names.size === 1 ? hits[0].key : '';
+}
+
+/** Task text + meeting title + date, for spotting a task that is already on a Tasks tab. */
+function approvedKey(task: string, source: string): string {
+  if (!task || !source) return '';
+  const { title, date } = parseSource(source);
+  return `${norm(task)}|${norm(title)}|${date || ''}`;
+}
+
+type Raw = SanadPendingItem & { prefix: string; row: number; link: string; title: string; date: string | null; cols: { task: number; owner: number; due: number; action: number } };
+
+/**
+ * Every pending Inbox row and every project, across the hubs (no calendar filter).
+ * A row whose task is already on a hub Tasks tab from the same meeting (for
+ * example, confirmed earlier on Sanad's Chat card) is not pending: it was
+ * approved before, so it never asks to be approved again.
+ */
+async function loadRaw(): Promise<{ projects: SanadProject[]; people: { hub: string; name: string }[]; items: Raw[] }> {
+  const ranges: string[] = [];
+  for (const h of HUBS) ranges.push(`'${h.prefix}Inbox'!A1:H1000`, `'${h.prefix}Projects'!A1:A100`, `'${h.prefix}Team'!A1:A100`, `'${h.prefix}Tasks'!A1:I3000`);
+  const got = await valuesBatchGet(sanadSpreadsheetId(), ranges);
+  const projects: SanadProject[] = [];
+  const people: { hub: string; name: string }[] = [];
+  HUBS.forEach((h, i) => {
+    const seenP = new Set<string>();
+    for (const r of (got[i * 4 + 2] || []).slice(1)) {
+      const name = cell(r, 0);
+      if (!name || name.toLowerCase() === 'name' || seenP.has(name.toLowerCase())) continue;
+      seenP.add(name.toLowerCase());
+      people.push({ hub: h.name, name });
+    }
+    const seen = new Set<string>();
+    for (const r of (got[i * 4 + 1] || []).slice(1)) {
+      const name = cell(r, 0);
+      if (!name || name.toLowerCase() === 'project' || seen.has(name.toLowerCase())) continue;
+      seen.add(name.toLowerCase());
+      projects.push({ key: `${h.prefix}|${name}`, hub: h.name, prefix: h.prefix, name });
+    }
+  });
+  // Tasks already approved (in any hub), keyed by task text + meeting.
+  const approved = new Set<string>();
+  HUBS.forEach((_h, i) => {
+    const tasks = got[i * 4 + 3] || [];
+    if (!tasks.length) return;
+    const head = tasks[0].map((x) => String(x ?? '').trim().toLowerCase());
+    const t = head.findIndex((x) => x === 'task');
+    const s = head.findIndex((x) => x === 'source');
+    if (t < 0 || s < 0) return;
+    for (const r of tasks.slice(1)) {
+      const k = approvedKey(cell(r, t), cell(r, s));
+      if (k) approved.add(k);
+    }
+  });
+  const items: Raw[] = [];
+  HUBS.forEach((h, i) => {
+    const inbox = got[i * 4] || [];
+    if (!inbox.length) return;
+    const head = inbox[0].map((x) => String(x ?? '').trim().toLowerCase());
+    const col = (name: string) => head.findIndex((x) => x === name || x.startsWith(name));
+    const c = { project: col('project'), task: col('suggested task'), owner: col('suggested owner'), due: col('due'), source: col('source'), link: col('link'), action: col('action') };
+    if (c.task < 0 || c.action < 0) return;
+    const own = projects.filter((p) => p.prefix === h.prefix);
+    inbox.slice(1).forEach((r, n) => {
+      const task = cell(r, c.task);
+      if (!task || cell(r, c.action)) return;
+      const source = cell(r, c.source);
+      const k = approvedKey(task, source);
+      if (k && approved.has(k)) return;
+      const { title, date } = parseSource(source);
+      const named = cell(r, c.project);
+      const exact = named ? own.find((p) => p.name.toLowerCase() === named.toLowerCase()) || projects.find((p) => p.name.toLowerCase() === named.toLowerCase()) : undefined;
+      items.push({
+        id: `${h.prefix}|${n + 2}`,
+        hub: h.name,
+        task,
+        owner: cell(r, c.owner),
+        due: isoDay(cell(r, c.due)),
+        source,
+        project: exact ? exact.key : guessProject(task, own) || guessProject(task, projects),
+        prefix: h.prefix,
+        row: n + 2,
+        link: cell(r, c.link),
+        title,
+        date,
+        cols: { task: c.task, owner: c.owner, due: c.due, action: c.action },
+      });
+    });
+  });
+  return { projects, people, items };
+}
+
+/** Titles and attached doc ids of the person's calendar events around each date. */
+async function calendarFor(token: string, dates: string[]): Promise<{ titles: Set<string>; docs: Set<string> } | null> {
+  const titles = new Set<string>();
+  const docs = new Set<string>();
+  const headers = { Authorization: `Bearer ${token}` };
+  for (const d of dates) {
+    const [y, m, day] = d.split('-').map(Number);
+    const q = new URLSearchParams({
+      timeMin: new Date(Date.UTC(y, m - 1, day - 1)).toISOString(),
+      timeMax: new Date(Date.UTC(y, m - 1, day + 2)).toISOString(),
+      singleEvents: 'true',
+      maxResults: '250',
+      fields: 'items(summary,attachments(fileId,fileUrl))',
+    });
+    const res = await fetch(`${CAL_API}/calendars/primary/events?${q.toString()}`, { headers });
+    if (!res.ok) return null;
+    const body = (await res.json().catch(() => ({}))) as { items?: { summary?: string; attachments?: { fileId?: string; fileUrl?: string }[] }[] };
+    for (const ev of body.items || []) {
+      if (ev.summary) titles.add(norm(ev.summary));
+      for (const a of ev.attachments || []) {
+        if (a.fileId) docs.add(a.fileId);
+        const m = (a.fileUrl || '').match(/\/d\/([\w-]{20,})/);
+        if (m) docs.add(m[1]);
+      }
+    }
+  }
+  return { titles, docs };
+}
+
+const docId = (link: string) => (link.match(/\/d\/([\w-]{20,})/) || [])[1] || '';
+
+function groupMeetings(items: Raw[]): SanadMeeting[] {
+  const out = new Map<string, SanadMeeting>();
+  for (const it of items) {
+    const key = `${norm(it.title)}|${it.date || ''}`;
+    let m = out.get(key);
+    if (!m) {
+      m = { key, title: it.title, date: it.date, link: it.link, items: [] };
+      out.set(key, m);
+    }
+    if (!m.link && it.link) m.link = it.link;
+    m.items.push({ id: it.id, hub: it.hub, task: it.task, owner: it.owner, due: it.due, source: it.source, project: it.project });
+  }
+  return [...out.values()].sort((a, b) => (b.date || '').localeCompare(a.date || '') || a.title.localeCompare(b.title));
+}
+
+/**
+ * The pending meetings this person may see: those on their Google Calendar
+ * (same title on that date, or the notes doc attached to the event).
+ * token: the person's own Google token; null in a preview or before the
+ * calendar scope was granted, and then no meetings are shown.
+ */
+export async function loadSanadPending(token: string | null, previewing: boolean): Promise<SanadPending & { raw: Raw[] }> {
+  if (!sheetsReady()) return { projects: [], people: [], meetings: [], calendar: 'sample', raw: [] };
+  const { projects, people, items } = await loadRaw();
+  if (previewing) return { projects, people, meetings: [], calendar: 'preview', raw: [] };
+  if (!token) return { projects, people, meetings: [], calendar: 'unavailable', raw: [] };
+  const dates = [...new Set(items.map((i) => i.date).filter((d): d is string => !!d))];
+  const cal = dates.length ? await calendarFor(token, dates) : { titles: new Set<string>(), docs: new Set<string>() };
+  if (!cal) return { projects, people, meetings: [], calendar: 'unavailable', raw: [] };
+  const mine = items.filter((it) => {
+    if (!it.date) return false;
+    const d = docId(it.link);
+    if (d && cal.docs.has(d)) return true;
+    const t = norm(it.title);
+    return !!t && [...cal.titles].some((x) => x === t || (x.length >= 8 && t.length >= 8 && (x.includes(t) || t.includes(x))));
+  });
+  return { projects, people, meetings: groupMeetings(mine), calendar: 'ok', raw: mine };
+}
+
+/**
+ * Approve (to a project) or drop pending items. Only items the person can
+ * see (their meetings, still pending) are touched; anything else is refused.
+ */
+export async function decideSanadItems(opts: {
+  token: string | null;
+  name: string;
+  ids: string[];
+  action: 'approve' | 'drop';
+  projectKey?: string;
+}): Promise<{ done: number; project?: string }> {
+  const { projects, raw } = await loadSanadPending(opts.token, false);
+  const byId = new Map(raw.map((r) => [r.id, r]));
+  const picked = opts.ids.map((id) => byId.get(id));
+  if (!picked.length || picked.some((p) => !p)) {
+    throw Object.assign(new Error('Some of these items were already handled, or aren’t from your meetings. Reload and try again.'), { status: 409 });
+  }
+  const items = picked as Raw[];
+  const by = opts.name || 'dashboard';
+  const today = todayIso();
+  const sid = sanadSpreadsheetId();
+  let project: SanadProject | undefined;
+  if (opts.action === 'approve') {
+    project = projects.find((p) => p.key === opts.projectKey);
+    if (!project) throw Object.assign(new Error('Pick a project for these tasks.'), { status: 400 });
+    const [head] = await valuesBatchGet(sid, [`'${project.prefix}Tasks'!A1:J1`]);
+    const h = (head[0] || []).map((x) => String(x ?? '').trim().toLowerCase());
+    if (!h.length) throw new Error('That hub’s Tasks tab has no header row.');
+    const rows = items.map((it) => {
+      const v: Record<string, string> = {
+        project: project!.name,
+        task: it.task,
+        owner: it.owner,
+        due: sheetDate(it.due),
+        priority: 'Medium',
+        status: 'Not started',
+        'next step': '',
+        source: it.source,
+        added: sheetDate(today),
+      };
+      return h.map((name) => {
+        const k = Object.keys(v).find((key) => name === key || name.startsWith(key));
+        return k ? v[k] : '';
+      });
+    });
+    await valuesAppendFor(sid, `'${project.prefix}Tasks'!A1`, rows);
+  }
+  const note = opts.action === 'approve' ? `Approved on dashboard by ${by}, ${today} → ${project!.name}` : `Dropped on dashboard by ${by}, ${today}`;
+  await valuesBatchUpdateFor(
+    sid,
+    items.map((it) => ({ range: `'${it.prefix}Inbox'!${colLetter(it.cols.action)}${it.row}`, values: [[note]] })),
+  );
+  bust('sheets:sanad:');
+  return { done: items.length, project: project?.name };
+}
+
+/**
+ * Fix a pending task before it is approved: its description, owner and due
+ * date, written straight to its Inbox row (Suggested task / Suggested owner /
+ * Due), so the edit sticks and approval sends the corrected task.
+ */
+export async function editSanadItem(opts: { token: string | null; id: string; task: string; owner: string; due: string | null }): Promise<void> {
+  const { raw } = await loadSanadPending(opts.token, false);
+  const it = raw.find((r) => r.id === opts.id);
+  if (!it) throw Object.assign(new Error('This task was already handled, or isn’t from your meetings. Reload and try again.'), { status: 409 });
+  const task = opts.task.trim();
+  if (!task) throw Object.assign(new Error('The task can’t be empty.'), { status: 400 });
+  const data = [{ range: `'${it.prefix}Inbox'!${colLetter(it.cols.task)}${it.row}`, values: [[task]] }];
+  if (it.cols.owner >= 0) data.push({ range: `'${it.prefix}Inbox'!${colLetter(it.cols.owner)}${it.row}`, values: [[opts.owner.trim()]] });
+  if (it.cols.due >= 0) data.push({ range: `'${it.prefix}Inbox'!${colLetter(it.cols.due)}${it.row}`, values: [[opts.due || '']] });
+  await valuesBatchUpdateFor(sanadSpreadsheetId(), data);
+}
+
+/**
+ * Undo a drop: clear the Action cell of rows this person dropped on the
+ * dashboard, so they are pending again.
+ */
+export async function restoreSanadItems(opts: { ids: string[]; name: string }): Promise<number> {
+  const sid = sanadSpreadsheetId();
+  const rows = opts.ids.map((id) => {
+    const i = id.lastIndexOf('|');
+    return { prefix: id.slice(0, i), row: Number(id.slice(i + 1)) };
+  }).filter((r) => HUBS.some((h) => h.prefix === r.prefix) && r.row >= 2);
+  if (!rows.length) return 0;
+  const prefixes = [...new Set(rows.map((r) => r.prefix))];
+  const heads = await valuesBatchGet(sid, prefixes.map((p) => `'${p}Inbox'!A1:H1`));
+  const actionCol = new Map(prefixes.map((p, i) => [p, (heads[i][0] || []).map((x) => String(x ?? '').trim().toLowerCase()).findIndex((x) => x.startsWith('action'))]));
+  const cells = rows.map((r) => ({ ...r, col: actionCol.get(r.prefix) ?? -1 })).filter((r) => r.col >= 0);
+  const got = await valuesBatchGet(sid, cells.map((c) => `'${c.prefix}Inbox'!${colLetter(c.col)}${c.row}`));
+  const mine = `dropped on dashboard by ${opts.name}`.toLowerCase();
+  const clear = cells.filter((c, i) => String((got[i][0] || [])[0] ?? '').toLowerCase().startsWith(mine));
+  await valuesBatchUpdateFor(sid, clear.map((c) => ({ range: `'${c.prefix}Inbox'!${colLetter(c.col)}${c.row}`, values: [['']] })));
+  return clear.length;
+}
