@@ -1,8 +1,8 @@
-import type { ApiRows, HoursRow, PhaseRow, ProjectRateRow, ProjectRow, TaskRow } from '../types';
+import type { ApiRows, HoursRow, PhaseRow, ProjectRateRow, ProjectRow, TaskRow, TimeEntryRow } from '../types';
 import { sampleProjects } from '../fixtures/projects';
-import { sampleHours, sampleProjectData } from '../fixtures/tasks';
+import { sampleHours, sampleProjectData, sampleTimeEntries } from '../fixtures/tasks';
 import { cached } from './cache';
-import { hasNextPage, parseHours, parsePhase, parseProjects, parseProjectUsers, parseTasks, parseTimelogs, phaseIdsOf } from './parse/zoho';
+import { hasNextPage, parseHours, parsePhase, parseProjects, parseProjectUsers, parseTasks, parseTimeEntries, parseTimelogs, phaseIdsOf } from './parse/zoho';
 import { mapLimit, portalId, projectsBase, projectsRestBase, zohoGet, zohoPostForm, zohoReady } from './zoho';
 
 // Zoho Projects loaders (datasets.json -> projects, projectTasks, projectHours, projectPhases).
@@ -133,17 +133,52 @@ export async function debugTimelogs(projectId: string) {
 
 const TIMELOG_MAX_PAGES = 50; // 50 pages x 200 date-groups, far above any one project
 
+/** Every page of the V3 Bulk Time Logs endpoint with the given extra params (cached, shared by hours and time entries). */
+async function timelogPages(projectId: string, extra: Record<string, string | number>): Promise<{ pages: unknown[]; truncated: boolean }> {
+  return cached(`zoho:${portalId()}:timelogpages:${projectId}:${JSON.stringify(extra)}`, async () => {
+    const pages: unknown[] = [];
+    let page = 1, more = true;
+    while (more && page <= TIMELOG_MAX_PAGES) {
+      const ans = await zohoGet(`${projectsBase()}/projects/${projectId}/timelogs`, { view_type: 'projectspan', per_page: PER_PAGE, page, ...extra });
+      pages.push(ans);
+      more = hasNextPage(ans);
+      page += 1;
+    }
+    return { pages, truncated: more };
+  });
+}
+
 /** One full read of the V3 Bulk Time Logs endpoint with the given extra params. */
 async function readTimelogs(projectId: string, extra: Record<string, string | number>): Promise<ApiRows<HoursRow>> {
-  const pages: unknown[] = [];
-  let page = 1, more = true;
-  while (more && page <= TIMELOG_MAX_PAGES) {
-    const ans = await zohoGet(`${projectsBase()}/projects/${projectId}/timelogs`, { view_type: 'projectspan', per_page: PER_PAGE, page, ...extra });
-    pages.push(ans);
-    more = hasNextPage(ans);
-    page += 1;
+  const { pages, truncated } = await timelogPages(projectId, extra);
+  return { rows: parseTimelogs(pages), truncated, source: 'live' as const, exact: true };
+}
+
+const SCOPE_ERR = /403|insufficient|scope|permission|not authorized|unauthorised/i;
+
+/**
+ * A project's time logs kept by day (date, task, person, billable), for the
+ * Timesheets page and the Resources period picker. Same Zoho read as
+ * loadProjectHours (cached together). exact: false with no rows when the
+ * token lacks the timesheets scope, since the old estimate has no dates.
+ */
+export async function loadProjectTimeEntries(projectId: string): Promise<ApiRows<TimeEntryRow>> {
+  if (!zohoReady()) return { rows: sampleTimeEntries(projectId), source: 'sample', exact: false };
+  try {
+    let got;
+    try {
+      got = await timelogPages(projectId, { module: JSON.stringify({ type: 'task' }) });
+    } catch (err) {
+      const msg = err instanceof Error ? err.message : String(err);
+      if (SCOPE_ERR.test(msg)) throw err;
+      got = await timelogPages(projectId, {});
+    }
+    return { rows: parseTimeEntries(got.pages), truncated: got.truncated, source: 'live', exact: true };
+  } catch (err) {
+    const msg = err instanceof Error ? err.message : String(err);
+    if (SCOPE_ERR.test(msg)) return { rows: [], source: 'live', exact: false };
+    throw err;
   }
-  return { rows: parseTimelogs(pages), truncated: more, source: 'live' as const, exact: true };
 }
 
 /**

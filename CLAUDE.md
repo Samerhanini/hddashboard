@@ -60,7 +60,7 @@ with Google, restricted to the group's Workspace domains: `@hanini.com`,
   `ResourcesView` (hours by person), `ProformaView`, `LegalView` + `MediaView`
   (placeholders), `MeetingsView`, `SettingsView`, `FormsView` (the Legal page:
   NDA + LOI templates), `PropertiesView`, `SkPnLView`, `SkLeasingView`,
-  `SkWorkOrdersView`, `brands.ts` (brand themes), `loiTemplates.ts`,
+  `SkWorkOrdersView`, `TimesheetsView` (Tier 3 Timesheets), `brands.ts` (brand themes), `loiTemplates.ts`,
   `pasteFill.ts`.
 - `lib/types.ts` — shared types, `View` union, `VIEWS`, `OP_HIDDEN_VIEWS`,
   `DEPTS`, `AccessLevel` + `ACCESS_LEVELS`, `normalizeRole`, `canEditRole`,
@@ -123,7 +123,14 @@ Proforma nightly pull does nothing without it).
 - **Tier 2** — portfolio squares: **All, HG, AX, HR** on project pages;
   **All, HG, HR, 3D** in SK (from the Properties tab on the Roles Matrix sheet).
   The 2 Kirk/JK projects show only under All.
-- **Tier 3 (Master Views)** — Projects, **Legal**, People + 1 blank square.
+- **Tier 3 (Master Views)** — Projects, **Legal**, People, Sanad (or a blank
+  square), and **Timesheets** (clock, Dec 8, 2026: Zoho time logs Weekly (12 week
+  columns) or Monthly (Jan–Dec), arrows move the range, in the Sanad page's layout:
+  departments row → projects row → person cards with a week/month strip and task lines, your own hours by default; Super Admin/Admin
+  see every project plus billable value, Managers their departments' projects,
+  everyone else only their own hours — `lib/server/timesheets.ts`; feature
+  `timesheets`, Admins only by default). The Finance → Resources table has the
+  same Week/Month picker plus All time.
   (Legal was "Documents" until Dec 5, 2026 — the NDA/LOI page. The internal
   page id is still `'documents'`.)
 - **T4** — the Projects section: project tiles in the sidebar (or property

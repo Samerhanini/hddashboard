@@ -22,7 +22,7 @@ const TEMPLATE_MIN = 3;
 // under another company address (marah@brick-studios.com signs in as
 // marah@hanini.com): the same name before the @ counts as the same person.
 const GROUP_DOMAINS = ['hanini.com', 'brick-studios.com'];
-const sameLocal = (a: string, b: string): boolean => {
+export const sameLocal = (a: string, b: string): boolean => {
   const [la, da] = a.split('@');
   const [lb, db] = b.split('@');
   return !!la && la === lb && GROUP_DOMAINS.includes(da) && GROUP_DOMAINS.includes(db);

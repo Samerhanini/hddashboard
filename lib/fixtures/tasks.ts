@@ -2,7 +2,7 @@
 // `projectPhases` loaders in reference/data-loaders.js. Generated from each project's dates and
 // today's date so the views show a realistic mix of finished, current, overdue and upcoming work.
 
-import type { HoursRow, PhaseRow, ProjectRow, TaskRow } from '../types';
+import type { HoursRow, PhaseRow, ProjectRow, TaskRow, TimeEntryRow } from '../types';
 import { sampleProjects } from './projects';
 
 // Small seeded random generator so a project always gets the same sample data.
@@ -123,4 +123,26 @@ export function sampleHours(projectId: string): HoursRow[] {
     names.forEach((n) => rows.push({ project_id: projectId, task_id: t.id, person: n, owners: names.length, task_hours: total, hours: Math.round((total / names.length) * 100) / 100 }));
   });
   return rows;
+}
+
+/**
+ * Sample time entries (Timesheets / Resources periods): the sample hours spread over
+ * the last 90 working days, in 0.5–4 hour pieces, about one in six non-billable.
+ */
+export function sampleTimeEntries(projectId: string): TimeEntryRow[] {
+  const r = rng(projectId + ':entries');
+  const out: TimeEntryRow[] = [];
+  const today = Date.now();
+  sampleHours(projectId).forEach((h) => {
+    let left = h.hours;
+    while (left > 0) {
+      const piece = Math.min(left, Math.round((0.5 + r() * 3.5) * 2) / 2);
+      left = Math.round((left - piece) * 100) / 100;
+      let t = today - Math.floor(r() * 90) * DAY;
+      const wd = new Date(t).getUTCDay();
+      if (wd === 0) t -= 2 * DAY; else if (wd === 6) t -= DAY;
+      out.push({ project_id: projectId, task_id: h.task_id, task: 'Sample task ' + h.task_id.slice(-3), person: h.person, date: ymd(t), hours: piece, billable: r() > 0.17 });
+    }
+  });
+  return out;
 }
