@@ -32,6 +32,14 @@ function isoDay(v: string): string | null {
   return `${d.getFullYear()}-${pad(d.getMonth() + 1)}-${pad(d.getDate())}`;
 }
 
+/**
+ * Meeting approval moved from Sanad's Chat card to the dashboard on this day.
+ * Inbox rows captured before it belong to the Chat flow (they were handled
+ * there, often reworded, so they can't be matched to a Tasks row), so the
+ * Sanad view leaves them alone.
+ */
+const DASHBOARD_APPROVAL_SINCE = '2026-12-08';
+
 /** "2026-12-10" -> "Dec 10, 2026" (the Tasks tab's date style). */
 function sheetDate(iso: string | null): string {
   if (!iso) return '';
@@ -121,12 +129,14 @@ async function loadRaw(): Promise<{ projects: SanadProject[]; people: { hub: str
     if (!inbox.length) return;
     const head = inbox[0].map((x) => String(x ?? '').trim().toLowerCase());
     const col = (name: string) => head.findIndex((x) => x === name || x.startsWith(name));
-    const c = { project: col('project'), task: col('suggested task'), owner: col('suggested owner'), due: col('due'), source: col('source'), link: col('link'), action: col('action') };
+    const c = { captured: col('captured'), project: col('project'), task: col('suggested task'), owner: col('suggested owner'), due: col('due'), source: col('source'), link: col('link'), action: col('action') };
     if (c.task < 0 || c.action < 0) return;
     const own = projects.filter((p) => p.prefix === h.prefix);
     inbox.slice(1).forEach((r, n) => {
       const task = cell(r, c.task);
       if (!task || cell(r, c.action)) return;
+      const captured = isoDay(cell(r, c.captured));
+      if (captured && captured < DASHBOARD_APPROVAL_SINCE) return;
       const source = cell(r, c.source);
       const k = approvedKey(task, source);
       if (k && approved.has(k)) return;
@@ -232,6 +242,16 @@ export async function loadSanadPending(token: string | null, previewing: boolean
   return { projects, people, meetings: groupMeetings(mine), calendar: 'ok', raw: mine };
 }
 
+/** The person's pending items for a write; a calendar failure is its own error, not "already handled". */
+async function pendingForWrite(token: string | null) {
+  const p = await loadSanadPending(token, false);
+  if (p.calendar !== 'ok') {
+    const why = p.calendarReason ? ` (Google says: ${p.calendarReason})` : '';
+    throw Object.assign(new Error(`Couldn’t check your Google Calendar just now, so nothing was changed${why}. Try again in a minute.`), { status: 503 });
+  }
+  return p;
+}
+
 /**
  * Approve (to a project) or drop pending items. Only items the person can
  * see (their meetings, still pending) are touched; anything else is refused.
@@ -243,11 +263,13 @@ export async function decideSanadItems(opts: {
   action: 'approve' | 'drop';
   projectKey?: string;
 }): Promise<{ done: number; project?: string }> {
-  const { projects, raw } = await loadSanadPending(opts.token, false);
+  const { projects, raw } = await pendingForWrite(opts.token);
   const byId = new Map(raw.map((r) => [r.id, r]));
   const picked = opts.ids.map((id) => byId.get(id));
-  if (!picked.length || picked.some((p) => !p)) {
-    throw Object.assign(new Error('Some of these items were already handled, or aren’t from your meetings. Reload and try again.'), { status: 409 });
+  const missing = picked.filter((p) => !p).length;
+  if (!picked.length || missing) {
+    const what = missing === picked.length ? (picked.length === 1 ? 'This task was' : 'These tasks were') : `${missing} of these ${picked.length} tasks were`;
+    throw Object.assign(new Error(`${what} already handled by someone else, so nothing was changed. The list is refreshed now.`), { status: 409 });
   }
   const items = picked as Raw[];
   const by = opts.name || 'dashboard';
@@ -294,9 +316,9 @@ export async function decideSanadItems(opts: {
  * Due), so the edit sticks and approval sends the corrected task.
  */
 export async function editSanadItem(opts: { token: string | null; id: string; task: string; owner: string; due: string | null }): Promise<void> {
-  const { raw } = await loadSanadPending(opts.token, false);
+  const { raw } = await pendingForWrite(opts.token);
   const it = raw.find((r) => r.id === opts.id);
-  if (!it) throw Object.assign(new Error('This task was already handled, or isn’t from your meetings. Reload and try again.'), { status: 409 });
+  if (!it) throw Object.assign(new Error('This task was already handled by someone else. The list is refreshed now.'), { status: 409 });
   const task = opts.task.trim();
   if (!task) throw Object.assign(new Error('The task can’t be empty.'), { status: 400 });
   const data = [{ range: `'${it.prefix}Inbox'!${colLetter(it.cols.task)}${it.row}`, values: [[task]] }];

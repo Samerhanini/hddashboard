@@ -163,6 +163,7 @@ export default function SanadView() {
       void mutate();
     } catch (e) {
       setMsg({ text: e instanceof Error ? e.message : 'Could not save to Sanad.', bad: true });
+      void mutate(); // drop anything someone else already handled
     } finally {
       setBusy(false);
     }
@@ -198,6 +199,7 @@ export default function SanadView() {
       setEditing(null);
     } catch (e) {
       setMsg({ text: e instanceof Error ? e.message : 'Could not save the change.', bad: true });
+      void mutate();
     } finally {
       setBusy(false);
     }
