@@ -285,8 +285,24 @@ export interface SanadMeeting {
   items: SanadPendingItem[];
 }
 
+/** An open task already on a hub's Tasks tab (sent to a project), for the project filter. */
+export interface SanadSentItem {
+  /** `${prefix}|${sheet row}` on the hub's Tasks tab. */
+  id: string;
+  hub: string;
+  /** Project square key (`${prefix}|${name}`). */
+  project: string;
+  task: string;
+  owner: string;
+  due: string | null;
+  status: string;
+  source: string;
+}
+
 export interface SanadPending {
   projects: SanadProject[];
+  /** Open tasks already on the hubs' Tasks tabs, by project (not limited to your meetings). */
+  sent: SanadSentItem[];
   /** Team names per hub (from each hub's Team tab), for the owner picker. */
   people: { hub: string; name: string }[];
   meetings: SanadMeeting[];
