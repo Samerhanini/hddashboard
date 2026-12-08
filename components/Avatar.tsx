@@ -33,7 +33,7 @@ export default function Avatar({ email, name, size = 28 }: { email?: string; nam
       style={{ width: size, height: size, fontSize: Math.round(size * 0.4), background: showPhoto ? undefined : colorFor(e || n) }}>
       {showPhoto
         // eslint-disable-next-line @next/next/no-img-element
-        ? <img src={'/api/avatar?email=' + encodeURIComponent(e)} alt="" width={size} height={size} loading="lazy" onError={() => setFailed(true)} />
+        ? <img src={'/api/avatar?v=2&email=' + encodeURIComponent(e)} alt="" width={size} height={size} loading="lazy" onError={() => setFailed(true)} />
         : initials(n, e)}
     </span>
   );
