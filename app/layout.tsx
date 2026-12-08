@@ -5,7 +5,8 @@ export const metadata: Metadata = {
   title: 'Hanini Hub',
   description: 'Hanini Hub — projects, schedules, finance, meetings and weekly agendas.',
   applicationName: 'Hanini Hub',
-  appleWebApp: { title: 'Hanini Hub' },
+  // iPhone "Add to Home Screen": open full screen like an app, named Hanini.
+  appleWebApp: { capable: true, title: 'Hanini', statusBarStyle: 'default' },
   robots: { index: false, follow: false },
 };
 
@@ -17,6 +18,8 @@ export const metadata: Metadata = {
 // tried Nov 28 and Samer went back to zoomed-out the same morning.)
 export const viewport: Viewport = {
   width: 1440,
+  // Title bar colour of the installed app window (matches the manifest).
+  themeColor: '#2f6fbd',
 };
 
 /** Must match THEME_KEY in components/ThemeToggle.tsx. */
