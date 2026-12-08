@@ -3,7 +3,7 @@
 import { useCallback, useEffect, useMemo, useState, type ReactNode } from 'react';
 import { useSWRConfig } from 'swr';
 import { ACCESS_LEVELS, canEditRole, canManageAccessRole, DEPTS, featureAllowed, OP_HIDDEN_VIEWS, VIEWS, ADMIN_EMAIL, type AccessLevel, type AccessRule, type Feature, type PreviewAs, type FeatureRule, type Dept, type LegalDocId, type Page, type ProjectRow, type SkView, type View } from '@/lib/types';
-import { bldgOf, PORTFOLIO_BUTTONS, portfolioMatches, deptFamilyProjects, firstFamilyProject, primaryDept, projectVisible, rowDept, sectionForDept, canSeeProperties as canSeePropertiesRule, SK_PORTFOLIO_BUTTONS, TIER1_SECTIONS, type SectionKey } from '@/lib/rules';
+import { bldgOf, PORTFOLIO_BUTTONS, portfolioMatches, deptFamilyProjects, primaryDept, projectVisible, rowDept, sectionForDept, canSeeProperties as canSeePropertiesRule, SK_PORTFOLIO_BUTTONS, TIER1_SECTIONS, type SectionKey } from '@/lib/rules';
 import { useDataset } from '@/lib/useDataset';
 import { DashboardContext, type DashboardState } from './DashboardContext';
 import ProjectBrowser from './ProjectBrowser';
@@ -12,6 +12,7 @@ import TierNav from './TierNav';
 import ThemeToggle from './ThemeToggle';
 import ViewNav from './ViewNav';
 import ViewSections from './ViewSections';
+import ProjectsWelcome from './views/ProjectsWelcome';
 import SettingsView from './views/SettingsView';
 import FormsView from './views/FormsView';
 import WelcomeView from './views/WelcomeView';
@@ -150,16 +151,14 @@ export default function Dashboard({ userbar, userEmail, userName }: { userbar?: 
     [projects.data, myRule, isAdmin],
   );
 
-  // ptKeepProjectInDept: keep the selected project inside the current section's
-  // department family (and portfolio filter).
+  // ptKeepProjectInDept: a selected project that falls outside the current
+  // section's department family (or portfolio filter) is cleared. Since Dec 8,
+  // 2026 nothing is picked automatically: with no project chosen the Projects
+  // page shows its welcome page (ProjectsWelcome) until a tile is clicked.
   useEffect(() => {
-    if (projects.status !== 'ok') return;
+    if (projects.status !== 'ok' || !projectId) return;
     const list = deptFamilyProjects(rows, dept, hidden, 'all').filter((p) => portfolioMatches(p, portfolio));
-    if (!list.length) { if (projectId !== null) setProjectId(null); return; }
-    if (!projectId || !list.some((p) => p.id === projectId)) {
-      const first = list.find((p) => !hidden.has(p.id)) || list[0];
-      setProjectId(first.id);
-    }
+    if (!list.some((p) => p.id === projectId)) setProjectId(null);
   }, [projects.status, rows, dept, hidden, projectId, portfolio]);
 
   // A portfolio picked in one context is meaningless in the other: AX (Axria)
@@ -202,12 +201,12 @@ export default function Dashboard({ userbar, userEmail, userName }: { userbar?: 
     if (key === 'asset') { setPage('properties'); return; }
     const primary = TIER1_SECTIONS.find((s) => s.key === key)!.depts[0];
     setDept(primary);
-    setProjectId(firstFamilyProject(rows, primary, hidden));
+    setProjectId(null);
     setShowHidden(false);
     history.replaceState(null, '', '#' + primary);
     window.scrollTo({ top: 0 });
     setPage('main');
-  }, [rows, hidden, canSeeProperties]);
+  }, [canSeeProperties]);
 
   // Opening a project (e.g. from a task card on Home) also moves the sidebar
   // to that project's Tier 1 section, so the selection is never yanked away.
@@ -224,10 +223,13 @@ export default function Dashboard({ userbar, userEmail, userName }: { userbar?: 
 
   // Tier 3 Projects: the Properties page when in Asset, else the Projects workspace.
   // From Home it also moves the sidebar into Dev (the default department).
+  // Since Dec 8, 2026 it opens the Projects welcome page (no project picked)
+  // instead of jumping into the first project.
   const goProjects = useCallback(() => {
     if (section === 'asset') setPage('properties');
     else {
-      if (section === 'home') setSection('dev');
+      if (section === 'home') { setSection('dev'); setDept('HD'); }
+      setProjectId(null);
       setPage('main');
     }
   }, [section]);
@@ -325,11 +327,8 @@ export default function Dashboard({ userbar, userEmail, userName }: { userbar?: 
     if (hide) nextHidden.add(id); else nextHidden.delete(id);
     setHiddenSet(nextHidden);
     try { localStorage.setItem(HIDDEN_KEY, JSON.stringify([...nextHidden])); } catch { /* storage blocked */ }
-    if (hide && id === projectId) {
-      const vis = deptFamilyProjects(rows, dept, nextHidden, 'visible').filter((p) => portfolioMatches(p, portfolio));
-      if (vis.length) setProjectId(vis[0].id);
-    }
-  }, [rows, dept, projectId, hidden, portfolio]);
+    if (hide && id === projectId) setProjectId(null);
+  }, [projectId, hidden]);
 
   const state: DashboardState = {
     dept, section, view, skView, projectId, project, projects: { ...projects, data: rows }, hidden, showHidden, portfolio, selectedProperty, isAdmin, role: myRole, canEdit, canManageAccess, canSeeProperties, hasFeature, preview: previewOn, startPreview, exitPreview, page,
@@ -350,22 +349,33 @@ export default function Dashboard({ userbar, userEmail, userName }: { userbar?: 
   const greetDate = new Intl.DateTimeFormat('en-US', {
     timeZone: 'America/New_York', weekday: 'long', year: 'numeric', month: 'long', day: 'numeric',
   }).format(new Date());
-  const navToggle = (
-    <button type="button" className="pt-nav-toggle" aria-label={navOpen ? 'Hide menu' : 'Show menu'} aria-expanded={navOpen} onClick={toggleNav}>
-      <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" aria-hidden="true"><path d="M4 7h16M4 12h16M4 17h16" /></svg>
+  // Sidebar hide/show (Dec 8, 2026): a small chevron built into the sidebar's
+  // right edge replaces the 48px burger in the topbar, so it takes no space.
+  // Hidden, the sidebar leaves a thin strip at the page's left edge with a
+  // chevron to bring it back.
+  const navHandle = (
+    <button type="button" className={'pt-nav-handle' + (navOpen ? '' : ' pt-nav-handle-closed')}
+      aria-label={navOpen ? 'Hide menu' : 'Show menu'} title={navOpen ? 'Hide menu' : 'Show menu'}
+      aria-expanded={navOpen} onClick={toggleNav}>
+      <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
+        <path d={navOpen ? 'M15 6l-6 6 6 6' : 'M9 6l6 6-6 6'} />
+      </svg>
     </button>
   );
 
   return (
     <DashboardContext.Provider value={state}>
       <div className="pt-wrap">
-        {navOpen && (
-          <aside className="pt-sidebar">
-            <TierNav />
-            {page === 'main' && <ProjectBrowser />}
-            {page === 'properties' && <PropertyBrowser />}
-          </aside>
-        )}
+        {navOpen ? (
+          <div className="pt-sidebar-shell">
+            <aside className="pt-sidebar">
+              <TierNav />
+              {page === 'main' && <ProjectBrowser />}
+              {page === 'properties' && <PropertyBrowser />}
+            </aside>
+            {navHandle}
+          </div>
+        ) : navHandle}
         <div className="pt-main">
           {previewOn && (
             <div className="pt-preview-bar" role="status">
@@ -373,12 +383,11 @@ export default function Dashboard({ userbar, userEmail, userName }: { userbar?: 
               <button type="button" className="pt-print-btn" onClick={exitPreview}>Exit preview</button>
             </div>
           )}
-          {(page === 'main' || page === 'home' || page === 'properties' || page === 'people' || page === 'sanad') && (
+          {(page === 'home' || (page === 'main' && project) || page === 'properties') && (
             <div className="pt-topbar">
               {page === 'home' ? (
                 <div className="pt-topbar-left">
                   <div className="pt-topbar-row">
-                    {navToggle}
                     <ThemeToggle />
                     {userbar}
                   </div>
@@ -386,12 +395,7 @@ export default function Dashboard({ userbar, userEmail, userName }: { userbar?: 
                     {greeting}, {greetName} &middot; {greetDate}
                   </p>
                 </div>
-              ) : (
-                <>
-                  {navToggle}
-                  <ThemeToggle />
-                </>
-              )}
+              ) : null}
               {page === 'main' && <ViewNav />}
               {page === 'properties' && <SkViewNav />}
               {page === 'home' && (
@@ -413,7 +417,7 @@ export default function Dashboard({ userbar, userEmail, userName }: { userbar?: 
               {projects.source === 'sample' && (
                 <p className="pt-notice">Showing sample data. Live Zoho projects appear once the Zoho credentials are set.</p>
               )}
-              <ViewSections />
+              {project ? <ViewSections /> : <ProjectsWelcome />}
             </>
           ) : page === 'home' ? (
             <WelcomeView userName={userName} onOpenProject={selectProject} onOpenTask={openTask} />

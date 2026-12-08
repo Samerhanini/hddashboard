@@ -1,20 +1,21 @@
 'use client';
 
-import { useEffect, useLayoutEffect, useMemo, useRef, useState, type DragEvent } from 'react';
+import { useEffect, useLayoutEffect, useMemo, useRef, useState, type CSSProperties, type DragEvent } from 'react';
 import useSWR from 'swr';
 import { SANAD_DOT, sanadHubCode } from '@/lib/rules';
 import type { SanadMeeting, SanadPending, SanadPendingItem, SanadProject, SanadSentItem } from '@/lib/types';
 import { useDashboard } from '../DashboardContext';
 
 // Sanad view (Tier 3, Dec 8, 2026): meeting next steps are approved here
-// instead of in Sanad's Chat card. Project squares on top (from each Sanad
-// hub's Projects tab); below, one square per meeting waiting in Sanad's Inbox
-// tabs, only meetings on your own calendar. Click a meeting to open it; drag
-// the whole meeting, one project group inside it, or a single task onto a
-// project square to send those tasks to Sanad (the hub's Tasks tab), or onto
-// the Bin to drop them (with Undo). A pencil on each task edits its
-// description, owner and due date in the Inbox row before approval. Each
-// group also has a "Send to…" picker for touch screens.
+// instead of in Sanad's Chat card. The page starts with one row of
+// departments (Sanad hubs, in the dashboard's Settings codes); picking one
+// opens a second row with its project squares (plus "No project"). Below:
+// Current tasks (open rows already on Sanad's Tasks tabs, one card per
+// person; with nothing picked, only your own) and Waiting (one square per
+// meeting in Sanad's Inbox tabs, only meetings on your own calendar).
+// Drag a meeting, a group or a task onto a project square to send it to
+// Sanad; hold it over a department to open that department's projects. The
+// bin appears at the top right only while something is being dragged.
 
 const DRAG_TYPE = 'application/x-sanad-items';
 /** Tasks already sent to a project (rows on a hub's Tasks tab). */
@@ -69,6 +70,28 @@ function groupsOf(m: SanadMeeting, projects: SanadProject[]): Group[] {
   return [...out.values()].sort((a, b) => (a.key === '' ? 1 : b.key === '' ? -1 : a.label.localeCompare(b.label)));
 }
 
+/** The "No project" square in a department's project row. */
+const NONE = '__none';
+const cssVars = (v: Record<string, string>) => v as CSSProperties;
+
+/** A drag picture: a little purple card (a stack when it carries several tasks). */
+function setGhost(e: DragEvent, n: number, label: string) {
+  if (typeof document === 'undefined' || !e.dataTransfer.setDragImage) return;
+  const wrap = document.createElement('div');
+  wrap.className = 'pt-sn-ghost' + (n > 1 ? ' pt-sn-ghost-stack' : '');
+  const card = document.createElement('div');
+  card.className = 'pt-sn-ghost-card';
+  const count = document.createElement('b');
+  count.textContent = String(n);
+  const text = document.createElement('span');
+  text.textContent = label.length > 48 ? `${label.slice(0, 46)}…` : label;
+  card.append(count, text);
+  wrap.append(card);
+  document.body.append(wrap);
+  e.dataTransfer.setDragImage(wrap, 22, 22);
+  window.setTimeout(() => wrap.remove(), 0);
+}
+
 export default function SanadView() {
   const { canEdit } = useDashboard();
   const { data, error, isLoading, mutate } = useSWR<SanadPending>('/api/sanad/pending', fetchPending, { revalidateOnFocus: false });
@@ -79,13 +102,45 @@ export default function SanadView() {
   const [gone, setGone] = useState<Set<string>>(() => new Set());
   const [undo, setUndo] = useState<string[] | null>(null);
   const [undoSent, setUndoSent] = useState<{ prefix: string; values: unknown[] }[] | null>(null);
-  /** Filter: the clicked project square, or the clicked department (hub) tag for its no-project tasks. */
+  /** Row 1: the picked department (hub). Row 2: the picked project square in it, or NONE for its tasks with no project. */
+  const [dept, setDept] = useState<string | null>(null);
   const [sel, setSel] = useState<string | null>(null);
-  const [selHub, setSelHub] = useState<string | null>(null);
   const [mineOnly, setMineOnly] = useState(false);
-  const pickProject = (key: string) => { setSelHub(null); setSel((x) => (x === key ? null : key)); };
-  const pickHub = (hub: string) => { setSel(null); setSelHub((x) => (x === hub ? null : hub)); };
+  const pickDept = (hub: string) => { setSel(null); setDept((x) => (x === hub ? null : hub)); };
+  // The project row pops in once when a department opens (not again after every drag).
+  const [popping, setPopping] = useState(false);
+  useEffect(() => {
+    if (!dept) return;
+    setPopping(true);
+    const t = window.setTimeout(() => setPopping(false), 700);
+    return () => window.clearTimeout(t);
+  }, [dept]);
+  const pickProject = (key: string) => setSel((x) => (x === key ? null : key));
   const [editing, setEditing] = useState<{ id: string; task: string; owner: string; due: string } | null>(null);
+
+  // Dragging: what is in the air (its ids fade where they sit), the bin
+  // showing at the top right, a spring timer that opens a department when a
+  // drag rests on it, and the little bursts where something lands.
+  const [drag, setDrag] = useState<Set<string> | null>(null);
+  const [binGulp, setBinGulp] = useState(false);
+  const [landed, setLanded] = useState<string | null>(null);
+  const [bursts, setBursts] = useState<{ id: number; x: number; y: number; color: string }[]>([]);
+  const spring = useRef<{ hub: string; t: number } | null>(null);
+  const binRef = useRef<HTMLDivElement | null>(null);
+  const clearSpring = () => { if (spring.current) window.clearTimeout(spring.current.t); spring.current = null; };
+  useEffect(() => {
+    const end = () => { setDrag(null); setOver(null); setHover(null); setPopping(false); clearSpring(); };
+    document.addEventListener('dragend', end);
+    document.addEventListener('drop', end);
+    return () => { document.removeEventListener('dragend', end); document.removeEventListener('drop', end); };
+  }, []);
+  const burst = (el: Element | null, color: string) => {
+    if (!el) return;
+    const r = el.getBoundingClientRect();
+    const id = Date.now() + Math.random();
+    setBursts((b) => [...b, { id, x: r.left + r.width / 2, y: r.top + r.height / 2, color }]);
+    window.setTimeout(() => setBursts((b) => b.filter((x) => x.id !== id)), 800);
+  };
 
   const projects = useMemo(() => data?.projects || [], [data]);
   const hubs = useMemo(() => {
@@ -94,8 +149,11 @@ export default function SanadView() {
       if (!m.has(p.hub)) m.set(p.hub, []);
       m.get(p.hub)!.push(p);
     }
+    // Departments with tasks but no Projects-tab rows still get a square.
+    for (const x of [...(data?.sent || []), ...(data?.meetings || []).flatMap((mt) => mt.items)]) if (x.hub && !m.has(x.hub)) m.set(x.hub, []);
     return [...m.entries()];
-  }, [projects]);
+  }, [projects, data]);
+  const deptProjects = dept ? hubs.find(([h]) => h === dept)?.[1] || [] : [];
   const meetings = useMemo(
     () => (data?.meetings || []).map((m) => ({ ...m, items: m.items.filter((i) => !gone.has(i.id)) })).filter((m) => m.items.length > 0),
     [data, gone],
@@ -103,8 +161,8 @@ export default function SanadView() {
   const openMeeting = meetings.find((m) => m.key === open) || null;
 
   // The "network": while a meeting is hovered, dragged or open, wires run from
-  // it to the project squares its tasks are headed for (Sanad's project guess),
-  // each square shows how many, and the other squares fade back.
+  // it to the project squares its tasks are headed for (Sanad's project guess);
+  // a project in a closed department wires to its department square instead.
   const [hover, setHover] = useState<string | null>(null);
   const [status, setStatus] = useState<string | null>(null);
   const activeMeeting = meetings.find((m) => m.key === (hover || open)) || null;
@@ -113,9 +171,19 @@ export default function SanadView() {
     for (const it of activeMeeting?.items || []) if (it.project) t.set(it.project, (t.get(it.project) || 0) + 1);
     return t;
   }, [activeMeeting]);
+  /** Tasks headed for a project in a department that isn't open: counted on the department square. */
+  const hubTargets = useMemo(() => {
+    const t = new Map<string, number>();
+    for (const [key, n] of targets) {
+      const p = projects.find((x) => x.key === key);
+      if (p && p.hub !== dept) t.set(p.hub, (t.get(p.hub) || 0) + n);
+    }
+    return t;
+  }, [targets, projects, dept]);
   const unsorted = activeMeeting ? activeMeeting.items.filter((i) => !i.project || !projects.some((p) => p.key === i.project)).length : 0;
   const boardRef = useRef<HTMLDivElement | null>(null);
   const projRefs = useRef(new Map<string, HTMLElement>());
+  const hubRefs = useRef(new Map<string, HTMLElement>());
   const meetRefs = useRef(new Map<string, HTMLElement>());
   const [wires, setWires] = useState<{ d: string; color: string; width: number }[]>([]);
   const [tick, setTick] = useState(0);
@@ -132,19 +200,25 @@ export default function SanadView() {
     const f = from.getBoundingClientRect();
     const x1 = f.left + f.width / 2 - b.left;
     const y1 = f.top - b.top;
-    const out: { d: string; color: string; width: number }[] = [];
+    const ends = new Map<HTMLElement, { n: number; color: string }>();
     for (const [key, n] of targets) {
-      const el = projRefs.current.get(key);
       const p = projects.find((x) => x.key === key);
-      if (!el || !p) continue;
+      if (!p) continue;
+      const el = projRefs.current.get(key) || hubRefs.current.get(p.hub);
+      if (!el) continue;
+      const cur = ends.get(el);
+      ends.set(el, { n: (cur?.n || 0) + n, color: hubColor(hubCode(p.hub)) });
+    }
+    const out: { d: string; color: string; width: number }[] = [];
+    for (const [el, { n, color }] of ends) {
       const r = el.getBoundingClientRect();
       const x2 = r.left + r.width / 2 - b.left;
       const y2 = r.bottom - b.top;
       const dy = Math.max(30, (y1 - y2) / 2);
-      out.push({ d: `M${x1},${y1} C${x1},${y1 - dy} ${x2},${y2 + dy} ${x2},${y2}`, color: hubColor(hubCode(p.hub)), width: Math.min(6, 1.5 + n * 0.75) });
+      out.push({ d: `M${x1},${y1} C${x1},${y1 - dy} ${x2},${y2 + dy} ${x2},${y2}`, color, width: Math.min(6, 1.5 + n * 0.75) });
     }
     setWires(out);
-  }, [activeMeeting, targets, projects, tick, open]);
+  }, [activeMeeting, targets, projects, tick, open, dept]);
 
   const post = async (payload: Record<string, unknown>): Promise<{ done?: number }> => {
     const res = await fetch('/api/sanad/decide', {
@@ -274,6 +348,9 @@ export default function SanadView() {
       e.preventDefault();
       setOver(null);
       const d = dragged(e);
+      burst(binRef.current, 'var(--color-bad)');
+      setBinGulp(true);
+      window.setTimeout(() => setBinGulp(false), 700);
       void (d.sent ? moveSent(d.ids, null) : decide(d.ids, 'drop'));
     },
   };
@@ -283,11 +360,18 @@ export default function SanadView() {
     return current && !all.some((n) => n.toLowerCase() === current.toLowerCase()) ? [current, ...all] : all;
   };
 
-  const dragStart = (ids: string[]) => (e: DragEvent) => {
+  /** Start a drag: the payload, a custom drag picture, and (a tick later, so the picture isn't faded) the lifted look and the bin. */
+  const beginDrag = (type: string, ids: string[], label: string) => (e: DragEvent) => {
     e.stopPropagation();
-    e.dataTransfer.setData(DRAG_TYPE, JSON.stringify(ids));
+    e.dataTransfer.setData(type, JSON.stringify(ids));
     e.dataTransfer.effectAllowed = 'move';
+    setGhost(e, ids.length, label);
+    window.setTimeout(() => setDrag(new Set(ids)), 0);
   };
+  const dragStart = (ids: string[], label: string) => beginDrag(DRAG_TYPE, ids, label);
+  const dragSent = (ids: string[], label: string) => beginDrag(SENT_TYPE, ids, label);
+  const lifted = (ids: string[]) => (drag && ids.length > 0 && ids.every((i) => drag.has(i)) ? ' pt-sn-lifted' : '');
+
   const dropOn = (p: SanadProject) => ({
     onDragOver: (e: DragEvent) => { if (canDrop(e)) { e.preventDefault(); setOver(p.key); } },
     onDragLeave: () => setOver((o) => (o === p.key ? null : o)),
@@ -295,14 +379,26 @@ export default function SanadView() {
       e.preventDefault();
       setOver(null);
       const d = dragged(e);
+      burst(projRefs.current.get(p.key) || null, hubColor(hubCode(p.hub)));
+      setLanded(p.key);
+      window.setTimeout(() => setLanded((x) => (x === p.key ? null : x)), 600);
       void (d.sent ? moveSent(d.ids, p) : decide(d.ids, 'approve', p));
     },
   });
-  const dragSent = (ids: string[]) => (e: DragEvent) => {
-    e.stopPropagation();
-    e.dataTransfer.setData(SENT_TYPE, JSON.stringify(ids));
-    e.dataTransfer.effectAllowed = 'move';
-  };
+  /** A department square under a drag: rest on it to open its projects. */
+  const dropOnHub = (hub: string) => ({
+    onDragOver: (e: DragEvent) => {
+      if (!canDrop(e)) return;
+      e.preventDefault();
+      setOver(`hub:${hub}`);
+      if (dept !== hub && spring.current?.hub !== hub) {
+        clearSpring();
+        spring.current = { hub, t: window.setTimeout(() => { setSel(null); setDept(hub); spring.current = null; }, 450) };
+      }
+    },
+    onDragLeave: () => { setOver((o) => (o === `hub:${hub}` ? null : o)); if (spring.current?.hub === hub) clearSpring(); },
+    onDrop: (e: DragEvent) => { e.preventDefault(); clearSpring(); setOver(null); setSel(null); setDept(hub); },
+  });
 
   const pick = (ids: string[], sent = false, label = 'Send to…') => (
     <select
@@ -313,7 +409,7 @@ export default function SanadView() {
       onChange={(e) => { const p = projects.find((x) => x.key === e.target.value); if (p) void (sent ? moveSent(ids, p) : decide(ids, 'approve', p)); }}
     >
       <option value="">{label}</option>
-      {hubs.map(([hub, list]) => (
+      {hubs.filter(([, list]) => list.length).map(([hub, list]) => (
         <optgroup key={hub} label={`${hubCode(hub)} · ${hub}`}>
           {list.map((p) => <option key={p.key} value={p.key}>{p.name}</option>)}
         </optgroup>
@@ -336,7 +432,7 @@ export default function SanadView() {
         <button type="button" className="pt-sn-chip" disabled={busy} onClick={() => setEditing(null)}>Cancel</button>
       </div>
     ) : (
-      <div key={it.id} className="pt-sn-task" draggable={!busy} onDragStart={dragStart([it.id])} title={it.task}>
+      <div key={it.id} className={'pt-sn-task' + lifted([it.id])} draggable={!busy} onDragStart={dragStart([it.id], it.task)} title={it.task}>
         <span className="pt-task-dot" style={{ background: SANAD_DOT }} />
         <span className="pt-sn-task-text">{it.task}</span>
         <span className="pt-sn-task-meta">{it.owner || 'No owner'}{it.due ? ` · ${fmtShort(it.due)}` : ''}</span>
@@ -349,14 +445,22 @@ export default function SanadView() {
   const selProject = projects.find((p) => p.key === sel) || null;
   const myNames = useMemo(() => new Set((data?.myNames || []).map((n) => n.trim().toLowerCase())), [data]);
   const isMine = (owner: string) => myNames.has(owner.trim().toLowerCase());
-  const inScope = (x: { hub: string; project: string; owner: string }) =>
-    (selProject ? x.project === selProject.key : selHub ? x.hub === selHub && !x.project : true) && (!mineOnly || isMine(x.owner));
-  const scopeLabel = selProject ? `${selProject.name} · ${hubCode(selProject.hub)}` : selHub ? `${hubCode(selHub)} · no project` : 'All projects';
+  const known = (key: string) => !!key && projects.some((p) => p.key === key);
+  /** Where a task sits against the picked department / project (ignoring "mine"). */
+  const inPlace = (x: { hub: string; project: string }) =>
+    !!dept && x.hub === dept && (sel === NONE ? !known(x.project) : sel ? x.project === sel : true);
+  /** Current tasks: with nothing picked, only your own; inside a department, everyone's (or yours with "My tasks only"). */
+  const taskInScope = (x: { hub: string; project: string; owner: string }) =>
+    dept ? inPlace(x) && (!mineOnly || isMine(x.owner)) : isMine(x.owner);
+  const deptCode = dept ? hubCode(dept) : '';
+  const scopeLabel = !dept
+    ? 'Your tasks, every department'
+    : sel === NONE ? `${deptCode} · no project` : selProject ? `${selProject.name} · ${deptCode}` : `${deptCode} · all projects`;
   /** Current tasks (open rows on Sanad's Tasks tabs) in scope, one card per person, soonest due first. */
   const people = useMemo(() => {
     const by = new Map<string, SanadSentItem[]>();
     for (const x of data?.sent || []) {
-      if (!inScope(x)) continue;
+      if (!taskInScope(x)) continue;
       const k = x.owner || 'No owner';
       if (!by.has(k)) by.set(k, []);
       by.get(k)!.push(x);
@@ -365,9 +469,14 @@ export default function SanadView() {
     return [...by.entries()]
       .map(([name, items]) => ({ name, items: items.sort((a, b) => due(a).localeCompare(due(b)) || a.task.localeCompare(b.task)) }))
       .sort((a, b) => Number(isMine(b.name)) - Number(isMine(a.name)) || due(a.items[0]).localeCompare(due(b.items[0])) || a.name.localeCompare(b.name));
-  }, [data, sel, selHub, mineOnly, myNames]);
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [data, dept, sel, mineOnly, myNames, projects]);
   const currentCount = people.reduce((n, p) => n + p.items.length, 0);
-  const shownMeetings = meetings.filter((m) => m.items.some((i) => inScope(i)));
+  // Waiting: every meeting of yours until a department is picked.
+  const shownMeetings = dept ? meetings.filter((m) => m.items.some((i) => inPlace(i) && (!mineOnly || isMine(i.owner)))) : meetings;
+  const noProjectCount = dept
+    ? (data?.sent || []).filter((x) => x.hub === dept && !known(x.project)).length + meetings.flatMap((m) => m.items).filter((i) => i.hub === dept && !known(i.project)).length
+    : 0;
   const projName = (key: string, fallback: string) => {
     const p = projects.find((x) => x.key === key);
     return p ? shortCode(p.name).code : fallback ? fallback : '';
@@ -390,23 +499,42 @@ export default function SanadView() {
         ? 'A preview can’t see the other person’s calendar, so no meeting notes show here.'
         : null;
 
+  const hint = dept
+    ? `${dept} (${deptCode}): pick a project, or drag a meeting onto one.`
+    : 'Pick a department to see its projects. While dragging, rest on a department to open it.';
+
   return (
-    <section className="pt-card pt-sn">
-      <div className="pt-overview-head">
-        <h2 className="pt-h2">Sanad</h2>
-      </div>
-      <p className="pt-sub">
-        Drag a meeting onto a project to send its tasks to Sanad, or onto the bin to drop them. Click a meeting to split it by project or fix a task first (✎); click a project (or a department tag, for its tasks with no project) to filter Current tasks and Waiting. Only meetings you were in show here.
-      </p>
+    <section className={'pt-card pt-sn' + (drag ? ' pt-sn-dragging' : '')}>
       {msg && (
-        <p className={'pt-sn-msg' + (msg.bad ? ' pt-bad' : '')} role="status">
-          {msg.text}
-          {undo && !msg.bad && <> <button type="button" className="pt-sn-link" disabled={busy} onClick={() => void restore()}>Undo</button></>}
-          {undoSent && !msg.bad && <> <button type="button" className="pt-sn-link" disabled={busy} onClick={() => void restoreSent()}>Undo</button></>}
-        </p>
+        <div className={'pt-sn-toast' + (msg.bad ? ' pt-sn-toast-bad' : '')} role="status">
+          <span>{msg.text}</span>
+          {undo && !msg.bad && <button type="button" className="pt-sn-link" disabled={busy} onClick={() => void restore()}>Undo</button>}
+          {undoSent && !msg.bad && <button type="button" className="pt-sn-link" disabled={busy} onClick={() => void restoreSent()}>Undo</button>}
+          <button type="button" className="pt-sn-x" aria-label="Close" onClick={() => setMsg(null)}>×</button>
+        </div>
       )}
       {error && <p className="pt-empty">{error instanceof Error ? error.message : 'Could not load the Sanad view.'}</p>}
-      {isLoading && <p className="pt-empty">Loading meeting notes…</p>}
+      {isLoading && <p className="pt-empty">Loading Sanad…</p>}
+
+      {/* The bin: top right of the page, only while something is in the air. */}
+      <div
+        ref={binRef}
+        className={'pt-sn-bin' + (drag || binGulp ? ' pt-sn-bin-show' : '') + (over === 'bin' ? ' pt-sn-over-bin' : '') + (binGulp ? ' pt-sn-bin-gulp' : '')}
+        title="Bin: drop here to drop it (you can undo)"
+        aria-hidden={!drag}
+        {...binDrop}
+      >
+        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
+          <g className="pt-sn-bin-lid"><path d="M3 6h18M8 6V4h8v2" /></g>
+          <path d="M6 6l1 14h10l1-14M10 10v7M14 10v7" />
+        </svg>
+        <span>Bin</span>
+      </div>
+      {bursts.map((b) => (
+        <span key={b.id} className="pt-sn-burst" style={cssVars({ left: `${b.x}px`, top: `${b.y}px`, '--c': b.color })} aria-hidden="true">
+          {Array.from({ length: 10 }, (_, i) => <i key={i} style={cssVars({ '--a': `${i * 36}deg`, '--d': `${26 + (i % 3) * 8}px` })} />)}
+        </span>
+      ))}
 
       {data && (
         <>
@@ -416,55 +544,81 @@ export default function SanadView() {
                 <path key={i} d={w.d} stroke={w.color} strokeWidth={w.width} fill="none" strokeLinecap="round" />
               ))}
             </svg>
+            {hubs.length === 0 && <p className="pt-empty">No departments found on Sanad’s sheet.</p>}
+            <div className={'pt-sn-row1' + (dept ? ' pt-sn-has-pick' : '')} role="tablist" aria-label="Departments">
+              {hubs.map(([hub], i) => {
+                const code = hubCode(hub);
+                const n = hubTargets.get(hub) || 0;
+                return (
+                  <button
+                    key={hub}
+                    ref={(el) => { if (el) hubRefs.current.set(hub, el); else hubRefs.current.delete(hub); }}
+                    type="button"
+                    role="tab"
+                    style={cssVars({ '--hub': hubColor(code), '--i': String(i) })}
+                    className={'pt-sn-hub-tag' + (code.length > 3 ? ' pt-sn-hub-tag-long' : '') + (dept === hub ? ' pt-sn-hub-tag-on' : '') + (n ? ' pt-sn-hit' : '') + (over === `hub:${hub}` ? ' pt-sn-over' : '')}
+                    title={hub}
+                    aria-selected={dept === hub}
+                    onClick={() => pickDept(hub)}
+                    onMouseEnter={() => setStatus(`${hub} (${code})`)}
+                    onMouseLeave={() => setStatus(null)}
+                    {...dropOnHub(hub)}
+                  >
+                    {code}
+                    {n > 0 && <span className="pt-sn-badge">{n}</span>}
+                  </button>
+                );
+              })}
+            </div>
+            {dept && (
+              <div key={dept} className={'pt-sn-row2' + (popping ? ' pt-sn-row2-in' : '') + (sel ? ' pt-sn-has-pick' : '')} style={cssVars({ '--hub': hubColor(deptCode) })} role="tablist" aria-label={`${dept} projects`}>
+                {deptProjects.map((p, i) => {
+                  const sc = shortCode(p.name);
+                  const n = targets.get(p.key) || 0;
+                  return (
+                    <div
+                      key={p.key}
+                      ref={(el) => { if (el) projRefs.current.set(p.key, el); else projRefs.current.delete(p.key); }}
+                      className={'pt-sn-proj' + (over === p.key ? ' pt-sn-over' : '') + (n ? ' pt-sn-hit' : '') + (sel === p.key ? ' pt-sn-sel' : '') + (landed === p.key ? ' pt-sn-land' : '')}
+                      style={cssVars({ '--i': String(i) })}
+                      role="tab"
+                      tabIndex={0}
+                      aria-selected={sel === p.key}
+                      onClick={() => pickProject(p.key)}
+                      onKeyDown={(e) => { if (e.key === 'Enter' || e.key === ' ') { e.preventDefault(); pickProject(p.key); } }}
+                      title={`${p.name} · ${deptCode}`}
+                      onMouseEnter={() => setStatus(`${p.name} · ${deptCode}`)}
+                      onMouseLeave={() => setStatus(null)}
+                      {...dropOn(p)}
+                    >
+                      <span className="pt-sn-proj-code">{sc.code}</span>
+                      {sc.sub && <span className="pt-sn-proj-sub">{sc.sub}</span>}
+                      {n > 0 && <span className="pt-sn-badge">{n}</span>}
+                    </div>
+                  );
+                })}
+                <div
+                  className={'pt-sn-proj pt-sn-proj-none' + (sel === NONE ? ' pt-sn-sel' : '')}
+                  style={cssVars({ '--i': String(deptProjects.length) })}
+                  role="tab"
+                  tabIndex={0}
+                  aria-selected={sel === NONE}
+                  onClick={() => pickProject(NONE)}
+                  onKeyDown={(e) => { if (e.key === 'Enter' || e.key === ' ') { e.preventDefault(); pickProject(NONE); } }}
+                  title={`${dept}: tasks with no project`}
+                  onMouseEnter={() => setStatus(`${dept}: tasks with no project`)}
+                  onMouseLeave={() => setStatus(null)}
+                >
+                  <span className="pt-sn-proj-code">—</span>
+                  <span className="pt-sn-proj-sub">No project</span>
+                  {noProjectCount > 0 && <span className="pt-sn-badge pt-sn-badge-quiet">{noProjectCount}</span>}
+                </div>
+              </div>
+            )}
             <div className="pt-sn-status" aria-live="polite">
               {status || (activeMeeting
                 ? `${activeMeeting.title}: ${activeMeeting.items.length} task${activeMeeting.items.length === 1 ? '' : 's'}${unsorted ? `, ${unsorted} with no project yet` : ''}`
-                : 'Point at a meeting to see where its tasks go. Click a project, or a department for its tasks with no project.')}
-            </div>
-            {hubs.length === 0 && <p className="pt-empty">No projects found on Sanad’s Projects tabs.</p>}
-            <div className="pt-sn-hubs">
-              {hubs.map(([hub, list]) => {
-                const code = hubCode(hub);
-                return (
-                  <div key={hub} className="pt-sn-hub" style={{ ['--hub' as string]: hubColor(code) }}>
-                    <button
-                      type="button"
-                      className={'pt-sn-hub-tag' + (code.length > 3 ? ' pt-sn-hub-tag-long' : '') + (selHub === hub ? ' pt-sn-hub-tag-on' : '')}
-                      title={`${hub}: click to see its tasks with no project`}
-                      aria-pressed={selHub === hub}
-                      onClick={() => pickHub(hub)}
-                      onMouseEnter={() => setStatus(`${hub} (${code}): click to see its tasks with no project`)}
-                      onMouseLeave={() => setStatus(null)}
-                    >
-                      {code}
-                    </button>
-                    {list.map((p) => {
-                      const sc = shortCode(p.name);
-                      const n = targets.get(p.key) || 0;
-                      return (
-                        <div
-                          key={p.key}
-                          ref={(el) => { if (el) projRefs.current.set(p.key, el); else projRefs.current.delete(p.key); }}
-                          className={'pt-sn-proj' + (over === p.key ? ' pt-sn-over' : '') + (n ? ' pt-sn-hit' : '') + (sel === p.key ? ' pt-sn-sel' : '')}
-                          role="button"
-                          tabIndex={0}
-                          aria-pressed={sel === p.key}
-                          onClick={() => pickProject(p.key)}
-                          onKeyDown={(e) => { if (e.key === 'Enter' || e.key === ' ') { e.preventDefault(); pickProject(p.key); } }}
-                          title={`${p.name} · ${hubCode(p.hub)} ${p.hub}`}
-                          onMouseEnter={() => setStatus(`${p.name} · ${hubCode(p.hub)}`)}
-                          onMouseLeave={() => setStatus(null)}
-                          {...dropOn(p)}
-                        >
-                          <span className="pt-sn-proj-code">{sc.code}</span>
-                          {sc.sub && <span className="pt-sn-proj-sub">{sc.sub}</span>}
-                          {n > 0 && <span className="pt-sn-badge">{n}</span>}
-                        </div>
-                      );
-                    })}
-                  </div>
-                );
-              })}
+                : hint)}
             </div>
 
             <div className="pt-sn-current">
@@ -472,23 +626,31 @@ export default function SanadView() {
                 Current tasks <span className="pt-sn-count">{currentCount}</span>
                 <span className="pt-sn-meta" style={{ textTransform: 'none', letterSpacing: 0 }}>{scopeLabel}</span>
                 <span className="pt-sn-spacer" />
-                <button type="button" className={'pt-sn-chip' + (mineOnly ? ' pt-sn-chip-go' : '')} aria-pressed={mineOnly} onClick={() => setMineOnly((v) => !v)}>
-                  {mineOnly ? '✓ ' : ''}My tasks only
-                </button>
-                {(selProject || selHub) && <button type="button" className="pt-sn-chip" onClick={() => { setSel(null); setSelHub(null); }}>Show all</button>}
+                {dept && (
+                  <button type="button" className={'pt-sn-chip' + (mineOnly ? ' pt-sn-chip-go' : '')} aria-pressed={mineOnly} onClick={() => setMineOnly((v) => !v)}>
+                    {mineOnly ? '✓ ' : ''}My tasks only
+                  </button>
+                )}
+                {dept && <button type="button" className="pt-sn-chip" onClick={() => { setSel(null); setDept(null); }}>Back to mine</button>}
               </div>
-              {currentCount === 0 && <p className="pt-sn-none">{mineOnly ? 'No open tasks of yours here.' : 'No open tasks here.'}</p>}
+              {currentCount === 0 && (
+                <p className="pt-sn-none">
+                  {!dept
+                    ? myNames.size ? 'No open tasks of yours. Pick a department to see the team’s.' : 'Sanad’s Team tabs don’t list your email yet, so your own tasks can’t be found. Pick a department to see the team’s.'
+                    : mineOnly ? 'No open tasks of yours here.' : 'No open tasks here.'}
+                </p>
+              )}
               <div className="pt-sn-people">
                 {people.map((pp) => (
                   <div key={pp.name} className={'pt-sn-person' + (isMine(pp.name) ? ' pt-sn-person-me' : '')}>
-                    <div className="pt-sn-person-head" draggable={!busy} onDragStart={dragSent(pp.items.map((i) => i.id))} title="Drag to move all of this person’s tasks here">
+                    <div className={'pt-sn-person-head' + lifted(pp.items.map((i) => i.id))} draggable={!busy} onDragStart={dragSent(pp.items.map((i) => i.id), `${pp.name}’s tasks`)} title="Drag to move all of this person’s tasks here">
                       <strong>{pp.name}</strong>
                       <span className="pt-sn-n">{pp.items.length}</span>
                     </div>
                     <div className="pt-sn-person-list">
                       {pp.items.map((it) => (
-                        <div key={it.id} className="pt-sn-ptask" draggable={!busy} onDragStart={dragSent([it.id])} title={`${it.task}\n${it.source}${it.projectName ? ` · ${it.projectName}` : ''} · ${it.status}`}>
-                          {!selProject && <span className="pt-sn-ptag" style={{ ['--hub' as string]: hubColor(hubCode(it.hub)) }}>{projName(it.project, it.projectName) || hubCode(it.hub)}</span>}
+                        <div key={it.id} className={'pt-sn-ptask' + lifted([it.id])} draggable={!busy} onDragStart={dragSent([it.id], it.task)} title={`${it.task}\n${it.source}${it.projectName ? ` · ${it.projectName}` : ''} · ${it.status}`}>
+                          {!selProject && <span className="pt-sn-ptag" style={cssVars({ '--hub': hubColor(hubCode(it.hub)) })}>{projName(it.project, it.projectName) || hubCode(it.hub)}</span>}
                           <span className="pt-sn-task-text">{it.task}</span>
                           <span className={'pt-sn-pdue' + (it.due && it.due < todayIso ? ' pt-sn-late' : '')}>{it.due ? fmtShort(it.due) : '—'}</span>
                           <button type="button" className="pt-sn-x" disabled={busy} title="Take off Sanad’s list" aria-label={`Remove ${it.task}`} onClick={() => void moveSent([it.id], null)}>×</button>
@@ -503,25 +665,21 @@ export default function SanadView() {
             <div className="pt-sn-inbox">
               <div className="pt-sn-inbox-head">
                 Waiting {shownMeetings.length > 0 && <span className="pt-sn-count">{shownMeetings.length}</span>}
-                {(selProject || selHub || mineOnly) && <span className="pt-sn-meta" style={{ textTransform: 'none', letterSpacing: 0 }}>{scopeLabel}{mineOnly ? ' · mine' : ''}</span>}
+                {dept && <span className="pt-sn-meta" style={{ textTransform: 'none', letterSpacing: 0 }}>{scopeLabel}{mineOnly ? ' · mine' : ''}</span>}
               </div>
               {calNote && <p className="pt-empty">{calNote}</p>}
-              {!calNote && meetings.length === 0 && <p className="pt-empty">No meeting notes waiting for you.</p>}
+              {!calNote && shownMeetings.length === 0 && <p className="pt-empty">{meetings.length ? 'No meeting notes waiting here.' : 'No meeting notes waiting for you.'}</p>}
               <div className="pt-sn-row">
-                <div className={'pt-sn-bin' + (over === 'bin' ? ' pt-sn-over-bin' : '')} title="Bin: drop a meeting, group or task here to drop it (you can undo)" {...binDrop}>
-                  <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true"><path d="M3 6h18M8 6V4h8v2M6 6l1 14h10l1-14M10 10v7M14 10v7" /></svg>
-                </div>
                 {shownMeetings.map((m) => (
                   <button
                     key={m.key}
                     ref={(el) => { if (el) meetRefs.current.set(m.key, el); else meetRefs.current.delete(m.key); }}
                     type="button"
                     draggable={!busy}
-                    onDragStart={(e) => { setHover(m.key); dragStart(m.items.map((i) => i.id))(e); }}
-                    onDragEnd={() => setHover(null)}
-                    onMouseEnter={() => setHover(m.key)}
-                    onMouseLeave={() => setHover((h) => (h === m.key ? null : h))}
-                    className={'pt-sn-meet' + (open === m.key ? ' pt-sn-meet-on' : '')}
+                    onDragStart={(e) => { setHover(m.key); dragStart(m.items.map((i) => i.id), m.title)(e); }}
+                    onMouseEnter={() => { if (!drag) setHover(m.key); }}
+                    onMouseLeave={() => { if (!drag) setHover((h) => (h === m.key ? null : h)); }}
+                    className={'pt-sn-meet' + (open === m.key ? ' pt-sn-meet-on' : '') + lifted(m.items.map((i) => i.id))}
                     aria-expanded={open === m.key}
                     onClick={() => setOpen((o) => (o === m.key ? null : m.key))}
                     title={`${m.title}: click to open, drag onto a project to send all ${m.items.length} tasks`}
@@ -546,7 +704,7 @@ export default function SanadView() {
                 <button type="button" className="pt-sn-chip" disabled={busy} onClick={() => void decide(openMeeting.items.map((i) => i.id), 'drop')}>Bin all</button>
               </div>
               {groupsOf(openMeeting, projects).map((g) => (
-                <div key={g.key || 'none'} className="pt-sn-group" draggable={!busy} onDragStart={dragStart(g.items.map((i) => i.id))}>
+                <div key={g.key || 'none'} className={'pt-sn-group' + lifted(g.items.map((i) => i.id))} draggable={!busy} onDragStart={dragStart(g.items.map((i) => i.id), g.label)}>
                   <div className="pt-sn-group-head">
                     <span className="pt-sn-grip" aria-hidden="true">⠿</span>
                     <strong>{g.label}</strong>

@@ -191,7 +191,7 @@ body{margin:0;background:var(--color-bg);padding:24px}
      (The old absolute positioning left page 1 blank: in print the page is narrow enough
      that the layout stacks the sidebar above the schedule, and Chrome placed the section
      after that invisible sidebar.) */
-  .pt-sidebar,.pt-views,.pt-notice,.pt-nav-toggle{display:none !important}
+  .pt-sidebar,.pt-views,.pt-notice,.pt-nav-toggle,.pt-nav-handle{display:none !important}
   #project-phases,#project-phases *{visibility:visible}
   #project-phases{border:none;padding:0}
   #project-phases svg{max-width:100%;height:auto}
@@ -347,6 +347,18 @@ body{margin:0;background:var(--color-bg);padding:24px}
 .pt-nav-toggle{flex:none;width:48px;height:48px;display:flex;align-items:center;justify-content:center;color:var(--color-fg-muted);background:var(--color-panel);border:1px solid var(--color-border-line);border-radius:var(--cds-radius);cursor:pointer}
 .pt-nav-toggle svg{width:22px;height:22px}
 .pt-nav-toggle:hover{color:var(--color-fg);border-color:var(--color-fg-muted)}
+/* Sidebar hide/show chevron (Dec 8, 2026; replaces the 48px burger): a slim tab on the sidebar's right edge, sitting in the gap between sidebar and page so it takes no space. Hidden, the sidebar leaves the same tab fixed at the page's left edge (inside the body padding). */
+.pt-sidebar-shell{position:sticky;top:0;flex:none;align-self:flex-start}
+.pt-sidebar-shell .pt-sidebar{position:static}
+.pt-nav-handle{position:absolute;top:12px;right:-20px;z-index:4;width:16px;height:40px;padding:0;display:flex;align-items:center;justify-content:center;color:var(--color-fg-muted);background:var(--color-panel);border:1px solid var(--color-border-line);border-radius:6px;cursor:pointer;opacity:.7;transition:opacity .15s,color .15s,border-color .15s}
+.pt-nav-handle svg{width:14px;height:14px}
+.pt-nav-handle:hover,.pt-nav-handle:focus-visible{opacity:1;color:var(--color-fg);border-color:var(--color-fg-muted)}
+.pt-nav-handle-closed{position:fixed;top:12px;left:4px;right:auto}
+/* Projects welcome page (Dec 8, 2026): shown on the Projects page until a project tile is picked. */
+.pt-projects-welcome{display:flex;flex-direction:column;gap:var(--cds-gap-sm)}
+.pt-projects-welcome-sub{margin:0 0 var(--cds-gap-md);color:var(--color-fg-muted);font-size:var(--cds-font-size-body)}
+.pt-projects-welcome-hint{display:flex;align-items:center;gap:8px;margin:0;color:var(--color-fg-muted);font-size:var(--cds-font-size-body)}
+.pt-projects-welcome-hint svg{width:16px;height:16px}
 
 /* ---- quick-link squares + sub-pages: Settings (access) and Forms (Dec 3, 2026) ---- */
 .pt-quick-links{display:flex;gap:var(--cds-gap-sm)}
@@ -402,6 +414,11 @@ body{margin:0;background:var(--color-bg);padding:24px}
 .pt-tier-title{font-size:10px;font-weight:500;letter-spacing:.14em;text-transform:uppercase;color:var(--color-fg-muted);margin:0}
 .pt-tier-btns{display:flex;flex-wrap:wrap;gap:6px}
 .pt-tier-sep{border-top:3px solid var(--color-border-line)}
+/* Picked square stays strong; the rest of its row fade back a little (Dec 8, 2026). Hover brings one back. */
+.pt-tier-btns .pt-square,.pt-portfolio-btns .pt-square{transition:opacity .15s}
+.pt-tier-btns:has(.pt-square-on) .pt-square:not(.pt-square-on):not(.pt-square-blank),
+.pt-portfolio-btns:has(.pt-square-on) .pt-square:not(.pt-square-on){opacity:.6}
+.pt-tier-btns:has(.pt-square-on) .pt-square:hover,.pt-portfolio-btns:has(.pt-square-on) .pt-square:hover{opacity:1}
 .pt-square-tier-home{--sq:#2f6fbd}
 .pt-square-tier-dev{--sq:var(--dept-hd)}
 .pt-square-tier-design{--sq:var(--dept-bs)}
@@ -562,6 +579,7 @@ button.pt-welcome-link:hover .pt-welcome-name{text-decoration:underline}
 @media (max-width:760px){
   .pt-wrap{flex-direction:column}
   .pt-sidebar{position:static;width:100%;max-height:none;overflow:visible}
+  .pt-sidebar-shell{position:relative;width:100%}
   .pt-sidebar .pt-tabs{flex-direction:row;flex-wrap:wrap}
   .pt-sidebar .pt-depts{display:grid;grid-template-columns:repeat(auto-fill,minmax(150px,220px))}
 }
@@ -813,12 +831,10 @@ body{padding:12px 24px 24px}
 .pt-sn-wires path{opacity:.75;stroke-dasharray:4 3;animation:pt-sn-flow 1.2s linear infinite}
 @keyframes pt-sn-flow{to{stroke-dashoffset:-14}}
 @media (prefers-reduced-motion:reduce){.pt-sn-wires path{animation:none}}
-.pt-sn-status{position:relative;z-index:2;font-size:12px;color:var(--color-fg-muted);min-height:18px;margin-bottom:8px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
-.pt-sn-hubs{position:relative;z-index:2;display:flex;flex-direction:column;gap:6px}
-.pt-sn-hub{display:flex;flex-wrap:wrap;gap:6px;align-items:center}
+.pt-sn-status{position:relative;z-index:2;margin-top:6px;font-size:12px;color:var(--color-fg-muted);min-height:18px;margin-bottom:8px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
 .pt-sn-hub-tag-long{font-size:11.5px !important;letter-spacing:-.02em}
 .pt-sn-hub-tag-on{box-shadow:0 0 0 3px color-mix(in srgb, var(--hub) 35%, transparent);outline:2px solid #fff;outline-offset:-4px}
-.pt-sn-hub-tag{border:0;cursor:pointer;font-family:inherit;flex:none;width:48px;height:48px;display:flex;align-items:center;justify-content:center;font-size:15px;font-weight:600;color:#fff;background:var(--hub);border-radius:var(--cds-radius)}
+.pt-sn-hub-tag{position:relative;transition:opacity .15s, transform .12s, box-shadow .12s;border:0;cursor:pointer;font-family:inherit;flex:none;width:48px;height:48px;display:flex;align-items:center;justify-content:center;font-size:15px;font-weight:600;color:#fff;background:var(--hub);border-radius:var(--cds-radius)}
 .pt-sn-proj{position:relative;flex:none;width:48px;height:48px;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:1px;color:var(--hub);background:color-mix(in srgb, var(--hub) 12%, var(--color-panel));border:1px solid var(--color-border-line);border-radius:var(--cds-radius);cursor:default;transition:transform .12s, box-shadow .12s, opacity .15s, background .12s}
 .pt-sn-proj:hover{border-color:var(--hub)}
 .pt-sn-proj-code{font-size:15px;font-weight:600;line-height:1}
@@ -879,9 +895,51 @@ body{padding:12px 24px 24px}
 .pt-sn-meet-date{font-size:10px;font-weight:700;letter-spacing:.06em;color:#7b4fd6}
 .pt-sn-meet-title{font-size:11.5px;font-weight:600;line-height:1.2;display:-webkit-box;-webkit-line-clamp:4;-webkit-box-orient:vertical;overflow:hidden}
 .pt-sn-badge-meet{top:-7px;right:-7px}
-.pt-sn-bin{flex:none;width:48px;height:96px;display:flex;align-items:center;justify-content:center;color:var(--color-bad);border:1px dashed var(--color-bad);border-radius:var(--cds-radius);background:color-mix(in srgb, var(--color-bad) 6%, var(--color-panel));transition:transform .12s, background .12s}
-.pt-sn-bin svg{width:22px;height:22px}
-.pt-sn-bin.pt-sn-over-bin{background:var(--color-bad);color:#fff;transform:scale(1.08)}
+/* Sanad rows (Dec 8, 2026): departments first, then the picked department's
+ * projects. The picked square stays strong and the rest fade back a little. */
+.pt-sn-row1,.pt-sn-row2{position:relative;z-index:2;display:flex;flex-wrap:wrap;gap:6px;align-items:center}
+.pt-sn-row2{margin-top:6px;padding-top:6px;border-top:2px solid color-mix(in srgb, var(--hub) 35%, transparent)}
+.pt-sn-row2-in > *{animation:pt-sn-pop .28s cubic-bezier(.2,1.4,.4,1) backwards;animation-delay:calc(var(--i,0) * 22ms)}
+@keyframes pt-sn-pop{from{opacity:0;transform:translateY(-8px) scale(.85)}to{opacity:1;transform:none}}
+.pt-sn-has-pick > .pt-sn-hub-tag:not(.pt-sn-hub-tag-on),.pt-sn-has-pick > .pt-sn-proj:not(.pt-sn-sel){opacity:.6}
+.pt-sn-has-pick > .pt-sn-hub-tag:hover,.pt-sn-has-pick > .pt-sn-proj:hover,.pt-sn-has-pick > .pt-sn-over{opacity:1}
+.pt-sn-hub-tag.pt-sn-hit{box-shadow:0 0 0 3px color-mix(in srgb, var(--hub) 30%, transparent)}
+.pt-sn-hub-tag.pt-sn-over{transform:scale(1.12);box-shadow:0 0 0 4px color-mix(in srgb, var(--hub) 40%, transparent)}
+.pt-sn-proj-none{border-style:dashed;--hub:var(--color-fg-muted) !important;background:var(--color-panel)}
+.pt-sn-proj-none .pt-sn-proj-code{font-size:13px}
+.pt-sn-badge-quiet{background:var(--color-fg-muted)}
+/* Bin: top right of the page, only while dragging. */
+.pt-sn-bin{position:fixed;top:14px;right:24px;z-index:60;width:72px;height:72px;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:2px;font-size:11px;font-weight:600;color:var(--color-bad);border:2px dashed var(--color-bad);border-radius:14px;background:color-mix(in srgb, var(--color-bad) 8%, var(--color-panel));box-shadow:0 8px 24px rgba(0,0,0,.18);opacity:0;visibility:hidden;pointer-events:none;transform:translateY(-24px) scale(.7) rotate(-8deg);transition:opacity .18s, transform .32s cubic-bezier(.2,1.5,.4,1), background .12s, visibility 0s .32s}
+.pt-sn-bin svg{width:26px;height:26px;overflow:visible}
+.pt-sn-bin-lid{transform-origin:20px 6px;transition:transform .2s}
+.pt-sn-bin-show{opacity:1;visibility:visible;pointer-events:auto;transform:none;transition:opacity .18s, transform .32s cubic-bezier(.2,1.5,.4,1), background .12s, visibility 0s}
+.pt-sn-bin.pt-sn-over-bin{background:var(--color-bad);color:#fff;transform:scale(1.15)}
+.pt-sn-over-bin .pt-sn-bin-lid{transform:rotate(-28deg) translate(-1px,-2px)}
+.pt-sn-bin-gulp{animation:pt-sn-gulp .6s ease}
+@keyframes pt-sn-gulp{0%{transform:scale(1.15)}30%{transform:scale(.88) rotate(4deg)}55%{transform:scale(1.06) rotate(-3deg)}100%{transform:none}}
+/* Drag feel: the custom drag card, the lifted source, targets breathing in a wave, a pop + burst on landing. */
+.pt-sn-ghost{position:fixed;top:-400px;left:-400px;padding:4px 12px 12px 4px;pointer-events:none}
+.pt-sn-ghost-card{display:flex;align-items:center;gap:8px;max-width:240px;padding:7px 12px 7px 7px;border-radius:10px;background:#7b4fd6;color:#fff;font-size:12.5px;font-weight:600;line-height:1.2;box-shadow:0 6px 16px rgba(60,30,120,.35);transform:rotate(-3deg)}
+.pt-sn-ghost-stack .pt-sn-ghost-card{box-shadow:4px 4px 0 -1px #a98be6,8px 8px 0 -2px #d6c8f3,0 6px 16px rgba(60,30,120,.35)}
+.pt-sn-ghost-card b{flex:none;min-width:22px;height:22px;padding:0 6px;border-radius:999px;background:#fff;color:#7b4fd6;display:inline-flex;align-items:center;justify-content:center;font-size:12px}
+.pt-sn-ghost-card span{white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.pt-sn-lifted{opacity:.35 !important;transform:scale(.97);outline:1.5px dashed #7b4fd6;outline-offset:1px}
+.pt-sn-dragging .pt-sn-row2 > .pt-sn-proj:not(.pt-sn-proj-none),.pt-sn-dragging .pt-sn-row1 > .pt-sn-hub-tag{animation:pt-sn-breathe 1.3s ease-in-out infinite;animation-delay:calc(var(--i,0) * 70ms)}
+@keyframes pt-sn-breathe{0%,100%{transform:translateY(0)}50%{transform:translateY(-3px)}}
+.pt-sn-dragging .pt-sn-row2 > .pt-sn-proj.pt-sn-over,.pt-sn-dragging .pt-sn-row1 > .pt-sn-hub-tag.pt-sn-over{animation:none}
+.pt-sn-land{animation:pt-sn-land .5s cubic-bezier(.2,1.6,.4,1) !important}
+@keyframes pt-sn-land{0%{transform:scale(1.25)}45%{transform:scale(.92)}100%{transform:none}}
+.pt-sn-burst{position:fixed;width:0;height:0;pointer-events:none;z-index:70}
+.pt-sn-burst::before{content:"";position:absolute;left:-24px;top:-24px;width:48px;height:48px;border-radius:50%;border:2px solid var(--c);animation:pt-sn-ring .55s ease-out forwards}
+.pt-sn-burst i{position:absolute;left:-3px;top:-3px;width:6px;height:6px;border-radius:50%;background:var(--c);animation:pt-sn-spark .6s ease-out forwards}
+@keyframes pt-sn-spark{from{transform:rotate(var(--a)) translateX(10px) scale(1);opacity:1}to{transform:rotate(var(--a)) translateX(var(--d,30px)) scale(.2);opacity:0}}
+@keyframes pt-sn-ring{from{transform:scale(.6);opacity:.9}to{transform:scale(1.7);opacity:0}}
+@media (prefers-reduced-motion:reduce){.pt-sn-row2-in > *,.pt-sn-dragging .pt-sn-row2 > .pt-sn-proj,.pt-sn-dragging .pt-sn-row1 > .pt-sn-hub-tag,.pt-sn-land,.pt-sn-bin-gulp,.pt-sn-burst,.pt-sn-burst::before,.pt-sn-burst i{animation:none !important}.pt-sn-burst{display:none}}
+.pt-sn-toast{position:fixed;left:50%;bottom:24px;z-index:65;transform:translateX(-50%);display:flex;align-items:center;gap:10px;max-width:min(640px,90vw);padding:9px 10px 9px 14px;border-radius:10px;background:var(--color-fg);color:var(--color-panel);font-size:13px;box-shadow:0 8px 24px rgba(0,0,0,.25);animation:pt-sn-toast .3s cubic-bezier(.2,1.4,.4,1)}
+.pt-sn-toast .pt-sn-link{color:#c9b5ff}
+.pt-sn-toast .pt-sn-x{color:inherit;opacity:.7}
+.pt-sn-toast-bad{background:var(--color-bad);color:#fff}
+@keyframes pt-sn-toast{from{opacity:0;transform:translate(-50%,16px)}to{opacity:1;transform:translate(-50%,0)}}
 .pt-sn-spacer{flex:1}
 .pt-sn-msg{margin:0 0 8px;font-size:14px}
 .pt-sn-link{border:0;background:none;padding:0;color:#7b4fd6;font:inherit;font-weight:600;text-decoration:underline;cursor:pointer}
