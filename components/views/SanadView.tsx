@@ -1,6 +1,6 @@
 'use client';
 
-import { useMemo, useState, type DragEvent } from 'react';
+import { useEffect, useLayoutEffect, useMemo, useRef, useState, type DragEvent } from 'react';
 import useSWR from 'swr';
 import { SANAD_DOT } from '@/lib/rules';
 import type { SanadMeeting, SanadPending, SanadPendingItem, SanadProject } from '@/lib/types';
@@ -30,6 +30,29 @@ const fmtDay = (iso: string | null) => {
   const [y, m, d] = iso.split('-').map(Number);
   return new Intl.DateTimeFormat('en-US', { weekday: 'short', month: 'short', day: 'numeric', timeZone: 'UTC' }).format(new Date(Date.UTC(y, m - 1, d)));
 };
+
+const fmtShort = (iso: string | null) => {
+  if (!iso) return '';
+  const [y, m, d] = iso.split('-').map(Number);
+  return new Intl.DateTimeFormat('en-US', { month: 'short', day: 'numeric', timeZone: 'UTC' }).format(new Date(Date.UTC(y, m - 1, d))).toUpperCase();
+};
+
+/** Hub code from its tab prefix ('' is the Development hub). */
+const hubCode = (prefix: string) => prefix.trim() || 'HD';
+const HUB_COLORS: Record<string, string> = {
+  HD: 'var(--dept-hd)', JT: '#5b5fb0', BS: 'var(--dept-bs)', UC: 'var(--dept-uc)',
+  AI: '#7b4fd6', MK: '#a44a8f', AC: '#0f766e', PM: 'var(--dept-op)',
+};
+const hubColor = (code: string) => HUB_COLORS[code] || 'var(--dept-none)';
+
+/** Short label for a 48px project square: the building number (744 / Broad) or initials (RM / Rust). */
+function shortCode(name: string): { code: string; sub: string } {
+  const words = name.replace(/\(.*?\)/g, ' ').trim().split(/\s+/).filter(Boolean);
+  if (!words.length) return { code: '?', sub: '' };
+  if (/^\d/.test(words[0])) return { code: words[0].slice(0, 4), sub: words[1] || '' };
+  const code = words.length > 1 ? words.map((w) => w[0]).join('').slice(0, 3) : words[0].slice(0, 3);
+  return { code: code.toUpperCase(), sub: words[0] };
+}
 
 type Group = { key: string; label: string; items: SanadPendingItem[] };
 
@@ -69,6 +92,50 @@ export default function SanadView() {
     [data, gone],
   );
   const openMeeting = meetings.find((m) => m.key === open) || null;
+
+  // The "network": while a meeting is hovered, dragged or open, wires run from
+  // it to the project squares its tasks are headed for (Sanad's project guess),
+  // each square shows how many, and the other squares fade back.
+  const [hover, setHover] = useState<string | null>(null);
+  const [status, setStatus] = useState<string | null>(null);
+  const activeMeeting = meetings.find((m) => m.key === (hover || open)) || null;
+  const targets = useMemo(() => {
+    const t = new Map<string, number>();
+    for (const it of activeMeeting?.items || []) if (it.project) t.set(it.project, (t.get(it.project) || 0) + 1);
+    return t;
+  }, [activeMeeting]);
+  const unsorted = activeMeeting ? activeMeeting.items.filter((i) => !i.project || !projects.some((p) => p.key === i.project)).length : 0;
+  const boardRef = useRef<HTMLDivElement | null>(null);
+  const projRefs = useRef(new Map<string, HTMLElement>());
+  const meetRefs = useRef(new Map<string, HTMLElement>());
+  const [wires, setWires] = useState<{ d: string; color: string; width: number }[]>([]);
+  const [tick, setTick] = useState(0);
+  useEffect(() => {
+    const bump = () => setTick((t) => t + 1);
+    window.addEventListener('resize', bump);
+    return () => window.removeEventListener('resize', bump);
+  }, []);
+  useLayoutEffect(() => {
+    const board = boardRef.current;
+    const from = activeMeeting ? meetRefs.current.get(activeMeeting.key) : null;
+    if (!board || !from || !targets.size) { setWires([]); return; }
+    const b = board.getBoundingClientRect();
+    const f = from.getBoundingClientRect();
+    const x1 = f.left + f.width / 2 - b.left;
+    const y1 = f.top - b.top;
+    const out: { d: string; color: string; width: number }[] = [];
+    for (const [key, n] of targets) {
+      const el = projRefs.current.get(key);
+      const p = projects.find((x) => x.key === key);
+      if (!el || !p) continue;
+      const r = el.getBoundingClientRect();
+      const x2 = r.left + r.width / 2 - b.left;
+      const y2 = r.bottom - b.top;
+      const dy = Math.max(30, (y1 - y2) / 2);
+      out.push({ d: `M${x1},${y1} C${x1},${y1 - dy} ${x2},${y2 + dy} ${x2},${y2}`, color: hubColor(hubCode(p.prefix)), width: Math.min(6, 1.5 + n * 0.75) });
+    }
+    setWires(out);
+  }, [activeMeeting, targets, projects, tick, open]);
 
   const post = async (payload: Record<string, unknown>): Promise<{ done?: number }> => {
     const res = await fetch('/api/sanad/decide', {
@@ -187,9 +254,18 @@ export default function SanadView() {
     </select>
   );
 
+  const why = data?.calendarReason || '';
+  // Check SERVICE_DISABLED first: Google also sends PERMISSION_DENIED with it.
+  const calFix = /SERVICE_DISABLED|accessNotConfigured/i.test(why)
+    ? 'The Google Calendar API is turned off in the dashboard’s Google Cloud project, so an admin has to turn it on there. Signing in again won’t help.'
+    : /SCOPE_INSUFFICIENT|insufficientPermissions|PERMISSION_DENIED/i.test(why)
+      ? 'Google didn’t give the dashboard calendar permission at sign-in. Sign out, sign in again, and on Google’s permission screen tick the box to see your calendars.'
+      : /401|UNAUTHENTICATED/i.test(why)
+        ? 'Your Google sign-in has expired. Sign out and sign in again.'
+        : 'Sign out and sign in again to allow it.';
   const calNote =
     data?.calendar === 'unavailable'
-      ? 'The dashboard can’t see your Google Calendar yet, so it can’t tell which meetings you were in. Sign out and sign in again to allow it.'
+      ? `The dashboard can’t see your Google Calendar yet, so it can’t tell which meetings you were in. ${calFix}${why ? ` (Google says: ${why})` : ''}`
       : data?.calendar === 'preview'
         ? 'A preview can’t see the other person’s calendar, so no meeting notes show here.'
         : null;
@@ -200,7 +276,7 @@ export default function SanadView() {
         <h2 className="pt-h2">Sanad</h2>
       </div>
       <p className="pt-sub">
-        Drag a meeting, one project group inside it, or a single task onto a project to send those tasks to Sanad, or onto the Bin to drop them. Open a meeting to fix a task’s wording, owner or due date first (✎). Only meetings on your calendar show here.
+        Drag a meeting onto a project to send its tasks to Sanad, or onto the bin to drop them. Click a meeting to split it by project or fix a task first (✎). Only meetings you were in show here.
       </p>
       {msg && (
         <p className={'pt-sn-msg' + (msg.bad ? ' pt-bad' : '')} role="status">
@@ -213,44 +289,80 @@ export default function SanadView() {
 
       {data && (
         <>
-          <h3 className="pt-sn-h">Projects</h3>
-          {hubs.length === 0 && <p className="pt-empty">No projects found on Sanad’s Projects tabs.</p>}
-          {hubs.map(([hub, list]) => (
-            <div key={hub} className="pt-sn-hub">
-              <div className="pt-sn-hub-name">{hub}</div>
-              <div className="pt-sn-row">
-                {list.map((p) => (
-                  <div key={p.key} className={'pt-sn-proj' + (over === p.key ? ' pt-sn-over' : '')} title={`${p.name} (${p.hub}): drop tasks here`} {...dropOn(p)}>
-                    {p.name}
+          <div className="pt-sn-board" ref={boardRef}>
+            <svg className="pt-sn-wires" aria-hidden="true">
+              {wires.map((w, i) => (
+                <path key={i} d={w.d} stroke={w.color} strokeWidth={w.width} fill="none" strokeLinecap="round" />
+              ))}
+            </svg>
+            <div className="pt-sn-status" aria-live="polite">
+              {status || (activeMeeting
+                ? `${activeMeeting.title}: ${activeMeeting.items.length} task${activeMeeting.items.length === 1 ? '' : 's'}${unsorted ? `, ${unsorted} with no project yet` : ''}`
+                : 'Point at a meeting to see where its tasks go.')}
+            </div>
+            {hubs.length === 0 && <p className="pt-empty">No projects found on Sanad’s Projects tabs.</p>}
+            <div className="pt-sn-hubs">
+              {hubs.map(([hub, list]) => {
+                const code = hubCode(list[0].prefix);
+                return (
+                  <div key={hub} className="pt-sn-hub" style={{ ['--hub' as string]: hubColor(code) }}>
+                    <div className="pt-sn-hub-tag" title={hub}>{code}</div>
+                    {list.map((p) => {
+                      const sc = shortCode(p.name);
+                      const n = targets.get(p.key) || 0;
+                      return (
+                        <div
+                          key={p.key}
+                          ref={(el) => { if (el) projRefs.current.set(p.key, el); else projRefs.current.delete(p.key); }}
+                          className={'pt-sn-proj' + (over === p.key ? ' pt-sn-over' : '') + (activeMeeting ? (n ? ' pt-sn-hit' : ' pt-sn-dim') : '')}
+                          title={`${p.name} · ${p.hub}`}
+                          onMouseEnter={() => setStatus(`${p.name} · ${p.hub}`)}
+                          onMouseLeave={() => setStatus(null)}
+                          {...dropOn(p)}
+                        >
+                          <span className="pt-sn-proj-code">{sc.code}</span>
+                          {sc.sub && <span className="pt-sn-proj-sub">{sc.sub}</span>}
+                          {n > 0 && <span className="pt-sn-badge">{n}</span>}
+                        </div>
+                      );
+                    })}
                   </div>
+                );
+              })}
+            </div>
+
+            <div className="pt-sn-inbox">
+              <div className="pt-sn-inbox-head">
+                Waiting {meetings.length > 0 && <span className="pt-sn-count">{meetings.length}</span>}
+              </div>
+              {calNote && <p className="pt-empty">{calNote}</p>}
+              {!calNote && meetings.length === 0 && <p className="pt-empty">No meeting notes waiting for you.</p>}
+              <div className="pt-sn-row">
+                <div className={'pt-sn-bin' + (over === 'bin' ? ' pt-sn-over-bin' : '')} title="Bin: drop a meeting, group or task here to drop it (you can undo)" {...binDrop}>
+                  <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true"><path d="M3 6h18M8 6V4h8v2M6 6l1 14h10l1-14M10 10v7M14 10v7" /></svg>
+                </div>
+                {meetings.map((m) => (
+                  <button
+                    key={m.key}
+                    ref={(el) => { if (el) meetRefs.current.set(m.key, el); else meetRefs.current.delete(m.key); }}
+                    type="button"
+                    draggable={!busy}
+                    onDragStart={(e) => { setHover(m.key); dragStart(m.items.map((i) => i.id))(e); }}
+                    onDragEnd={() => setHover(null)}
+                    onMouseEnter={() => setHover(m.key)}
+                    onMouseLeave={() => setHover((h) => (h === m.key ? null : h))}
+                    className={'pt-sn-meet' + (open === m.key ? ' pt-sn-meet-on' : '')}
+                    aria-expanded={open === m.key}
+                    onClick={() => setOpen((o) => (o === m.key ? null : m.key))}
+                    title={`${m.title}: click to open, drag onto a project to send all ${m.items.length} tasks`}
+                  >
+                    <span className="pt-sn-meet-date">{fmtShort(m.date)}</span>
+                    <span className="pt-sn-meet-title">{m.title}</span>
+                    <span className="pt-sn-badge pt-sn-badge-meet">{m.items.length}</span>
+                  </button>
                 ))}
               </div>
             </div>
-          ))}
-
-          <h3 className="pt-sn-h">Meeting notes waiting {meetings.length > 0 && <span className="pt-sn-count">{meetings.length}</span>}</h3>
-          {calNote && <p className="pt-empty">{calNote}</p>}
-          {!calNote && meetings.length === 0 && <p className="pt-empty">No meeting notes waiting for you.</p>}
-          <div className="pt-sn-row">
-            <div className={'pt-sn-bin' + (over === 'bin' ? ' pt-sn-over-bin' : '')} title="Bin: drop a meeting, group or task here to drop it (you can undo)" {...binDrop}>
-              <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true"><path d="M3 6h18M8 6V4h8v2M6 6l1 14h10l1-14M10 10v7M14 10v7" /></svg>
-              <span>Bin</span>
-            </div>
-            {meetings.map((m) => (
-              <button
-                key={m.key}
-                type="button"
-                draggable={!busy}
-                onDragStart={dragStart(m.items.map((i) => i.id))}
-                className={'pt-sn-meet' + (open === m.key ? ' pt-sn-meet-on' : '')}
-                aria-expanded={open === m.key}
-                onClick={() => setOpen((o) => (o === m.key ? null : m.key))}
-                title={`${m.title}: click to open, drag onto a project to send all ${m.items.length} tasks`}
-              >
-                <span className="pt-sn-meet-title">{m.title}</span>
-                <span className="pt-sn-meet-meta">{fmtDay(m.date)} · {m.items.length} task{m.items.length === 1 ? '' : 's'}</span>
-              </button>
-            ))}
           </div>
 
           {openMeeting && (

@@ -161,7 +161,7 @@ type SaveState =
   | { status: 'idle' }
   | { status: 'needs-filing' }
   | { status: 'saving' }
-  | { status: 'saved'; docUrl: string; pdfUrl: string; sheetWarning: boolean; savedIn: string; folderUrl: string }
+  | { status: 'saved'; docUrl: string; pdfUrl: string; sheetWarning: boolean; savedIn: string; folderUrl: string; driveSignIn: boolean }
   | { status: 'error'; message: string };
 
 /** Save this filled-in document to Google Drive (Google Doc + PDF) via /api/legal-saved.
@@ -187,6 +187,7 @@ function SaveToDriveButton({ kind, title, projectName, property, plainText, part
       setState({
         status: 'saved', docUrl: row?.docUrl || '', pdfUrl: row?.pdfUrl || '', sheetWarning: body.sheetWarning === true,
         savedIn: typeof body.savedIn === 'string' ? body.savedIn : '', folderUrl: typeof body.folderUrl === 'string' ? body.folderUrl : '',
+        driveSignIn: body.driveSignIn === true,
       });
     } catch (err) {
       setState({ status: 'error', message: err instanceof Error ? err.message : 'Save failed.' });
@@ -209,6 +210,7 @@ function SaveToDriveButton({ kind, title, projectName, property, plainText, part
           {state.docUrl && state.pdfUrl ? ' · ' : ''}
           {state.pdfUrl ? <a href={state.pdfUrl} target="_blank" rel="noreferrer">PDF</a> : '—'}
           {state.savedIn ? <> in {state.folderUrl ? <a href={state.folderUrl} target="_blank" rel="noreferrer">{state.savedIn}</a> : state.savedIn}</> : ''}
+          {state.driveSignIn && state.savedIn.startsWith('Hanini Hub') ? ' — sign out and back in once to let the dashboard save into the project’s own folder as you.' : ''}
           {state.sheetWarning ? ' (The Drive files are saved, but the sheet index didn’t update — the links above still work.)' : ''}
         </p>
       )}

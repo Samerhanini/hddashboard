@@ -1,7 +1,9 @@
 import { NextResponse, type NextRequest } from 'next/server';
 import { auth } from '@/auth';
 import { canEditForEmail } from '@/lib/server/access';
-import { LEGAL_DOC_KINDS, loadSavedLegalDocs, saveLegalDoc, type LegalDocKind } from '@/lib/server/legalSaved';
+import { hdCodeRoot, LEGAL_DOC_KINDS, loadSavedLegalDocs, saveLegalDoc, type LegalDocKind } from '@/lib/server/legalSaved';
+import { DRIVE_SCOPE } from '@/auth';
+import { hasScope, userGoogleAccess } from '@/lib/server/userGoogle';
 import { badInput } from '@/lib/server/respond';
 import { requireSession } from '@/lib/server/session';
 
@@ -50,6 +52,9 @@ export async function POST(req: NextRequest) {
     return badInput('Invalid legal document — fill in Project Name or Property address first.');
   }
   try {
+    // Save as the signed-in person when their sign-in granted Drive.
+    const google = await userGoogleAccess();
+    const userToken = hasScope(google, DRIVE_SCOPE) ? google!.token : undefined;
     const { row, sheetWarning, savedIn, folderUrl } = await saveLegalDoc(
       {
         kind: String(b.kind) as LegalDocKind,
@@ -59,8 +64,9 @@ export async function POST(req: NextRequest) {
         parties: (b.parties as string).trim(),
       },
       (session?.user?.email || '').trim(),
+      userToken,
     );
-    return NextResponse.json({ ok: true, row, sheetWarning, savedIn, folderUrl });
+    return NextResponse.json({ ok: true, row, sheetWarning, savedIn, folderUrl, driveSignIn: !userToken && !!hdCodeRoot(row.project) });
   } catch (err) {
     console.error('legal saved save failed', err);
     return NextResponse.json({ error: 'failed', message: err instanceof Error ? err.message : 'Google Drive didn’t answer. The document may or may not have been saved; check the “Hanini Hub — Legal Documents” folder before trying again.' }, { status: 502 });

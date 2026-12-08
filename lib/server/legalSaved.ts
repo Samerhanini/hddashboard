@@ -239,6 +239,32 @@ async function createGoogleDoc(token: string, folderId: string, title: string, p
   return docId;
 }
 
+/**
+ * Create the Google Doc by uploading the plain text and letting Drive convert
+ * it. Used with the signed-in person's own token, which carries the Drive
+ * scope only (no Docs API scope), so the Docs batchUpdate path isn't open.
+ */
+async function createGoogleDocByUpload(token: string, folderId: string, title: string, plainText: string): Promise<string> {
+  const boundary = 'hanini-legal-doc';
+  const meta = JSON.stringify({ name: title, mimeType: 'application/vnd.google-apps.document', parents: [folderId] });
+  const body = Buffer.concat([
+    Buffer.from(`--${boundary}\r\nContent-Type: application/json; charset=UTF-8\r\n\r\n${meta}\r\n--${boundary}\r\nContent-Type: text/plain; charset=UTF-8\r\n\r\n`),
+    Buffer.from(plainText || ' ', 'utf8'),
+    Buffer.from(`\r\n--${boundary}--`),
+  ]);
+  const up = await fetch(`${UPLOAD_API}?uploadType=multipart&supportsAllDrives=true`, {
+    method: 'POST',
+    headers: { Authorization: `Bearer ${token}`, 'Content-Type': `multipart/related; boundary=${boundary}` },
+    body,
+  });
+  const res = (await up.json().catch(() => ({}))) as Record<string, unknown>;
+  if (!up.ok || typeof res.id !== 'string' || !res.id) {
+    const msg = (res.error as { message?: string } | undefined)?.message || `Google Doc upload failed (${up.status}).`;
+    throw new Error(msg);
+  }
+  return res.id;
+}
+
 /** Export the doc as a PDF and upload the bytes into the same folder. */
 async function uploadPdf(token: string, folderId: string, docId: string, baseName: string): Promise<string> {
   const res = await fetch(`${DRIVE_API}/files/${encodeURIComponent(docId)}/export?mimeType=application/pdf&supportsAllDrives=true`, {
@@ -337,7 +363,21 @@ export async function loadSavedLegalDocs(): Promise<ApiRows<SavedLegalDocRow>> {
 }
 
 /** Save one filled-in legal document to Drive (Doc + PDF) and index it in the sheet. */
-export async function saveLegalDoc(input: SaveLegalDocInput, savedBy: string): Promise<SaveLegalDocResult> {
+/**
+ * Save with the signed-in person's own Google access (Dec 8, 2026): when their
+ * sign-in granted the Drive scope, the files are created as them in the HD
+ * project's Legal folder, using the shared-drive access they already have.
+ * Returns null (caller falls back) when there is no folder they can reach.
+ */
+async function saveAsUser(userToken: string, project: string, baseName: string, plainText: string): Promise<{ docId: string; pdfId: string; folderId: string; savedIn: string } | null> {
+  const own = await projectLegalFolder(userToken, project);
+  if (!own) return null;
+  const docId = await createGoogleDocByUpload(userToken, own.id, baseName, plainText);
+  const pdfId = await uploadPdf(userToken, own.id, docId, baseName);
+  return { docId, pdfId, folderId: own.id, savedIn: own.label };
+}
+
+export async function saveLegalDoc(input: SaveLegalDocInput, savedBy: string, userToken?: string): Promise<SaveLegalDocResult> {
   if (!googleReady()) throw new Error('GOOGLE_SERVICE_ACCOUNT_JSON is not set.');
   if (!sheetsReady()) throw new Error('GOOGLE_SERVICE_ACCOUNT_JSON is not set.');
   const title = LEGAL_DOC_TITLES[input.kind];
@@ -360,27 +400,41 @@ export async function saveLegalDoc(input: SaveLegalDocInput, savedBy: string): P
   const filing = project || property;
   const baseName = [filing, title, input.parties.trim(), date].filter(Boolean).join(' — ');
 
-  const token = await googleAccessToken(SCOPES);
-  // HD/HDO projects: the project's own Legal folder (drive members get edit
-  // access through the shared drive). Everything else: the central folder.
-  const own = project ? await projectLegalFolder(token, project) : null;
-  let folderId: string;
-  let savedIn: string;
-  if (own) {
-    folderId = own.id;
-    savedIn = own.label;
-  } else {
-    folderId = await ensureFolder(token);
-    savedIn = 'Hanini Hub — Legal Documents';
-    await ensureFolderShared(token, folderId);
+  // 1. HD/HDO projects, as the signed-in person (their own shared-drive access).
+  let saved: { docId: string; pdfId: string; folderId: string; savedIn: string } | null = null;
+  if (project && userToken && hdCodeRoot(project)) {
+    try {
+      saved = await saveAsUser(userToken, project, baseName, input.plainText);
+    } catch (err) {
+      console.warn('legal-saved: save as the signed-in user failed, using the service account', err instanceof Error ? err.message : err);
+      saved = null;
+    }
   }
-  const docId = await createGoogleDoc(token, folderId, baseName, input.plainText);
-  const pdfId = await uploadPdf(token, folderId, docId, baseName);
-  if (!own) {
-    // Belt and braces on top of the folder share, so the returned links open for Samer.
-    await shareWithSamer(token, docId);
-    await shareWithSamer(token, pdfId);
+  if (!saved) {
+    const token = await googleAccessToken(SCOPES);
+    // 2. HD/HDO projects via the service account (needs it on the drive).
+    // 3. Everything else: the central folder, shared with Samer.
+    const own = project ? await projectLegalFolder(token, project) : null;
+    let folderId: string;
+    let savedIn: string;
+    if (own) {
+      folderId = own.id;
+      savedIn = own.label;
+    } else {
+      folderId = await ensureFolder(token);
+      savedIn = 'Hanini Hub — Legal Documents';
+      await ensureFolderShared(token, folderId);
+    }
+    const docId = await createGoogleDoc(token, folderId, baseName, input.plainText);
+    const pdfId = await uploadPdf(token, folderId, docId, baseName);
+    if (!own) {
+      // Belt and braces on top of the folder share, so the returned links open for Samer.
+      await shareWithSamer(token, docId);
+      await shareWithSamer(token, pdfId);
+    }
+    saved = { docId, pdfId, folderId, savedIn };
   }
+  const { docId, pdfId, folderId, savedIn } = saved;
   const row: SavedLegalDocRow = {
     id: '',
     date,
