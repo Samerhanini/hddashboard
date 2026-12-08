@@ -15,8 +15,9 @@ export async function GET() {
   if (!who) return NextResponse.json({ error: 'Could not load the Sanad view.' }, { status: 502 });
   try {
     const token = (await userGoogleAccess())?.token || null;
-    const { raw: _raw, ...data } = await loadSanadPending(who.previewing ? null : token, who.previewing);
+    const { raw: _raw, sentRaw: _sentRaw, ...data } = await loadSanadPending(who.previewing ? null : token, who.previewing);
     void _raw;
+    void _sentRaw;
     return NextResponse.json(data, { headers: { 'Cache-Control': 'no-store' } });
   } catch (err) {
     console.error('sanad pending failed', err);

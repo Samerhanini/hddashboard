@@ -1,6 +1,6 @@
-import type { SanadMeeting, SanadPending, SanadPendingItem, SanadProject } from '../types';
+import type { SanadMeeting, SanadPending, SanadPendingItem, SanadProject, SanadSentItem } from '../types';
 import { bust } from './cache';
-import { sheetsReady, valuesAppendFor, valuesBatchGet, valuesBatchUpdateFor } from './googleSheets';
+import { deleteRowsFor, sheetIdsFor, sheetsReady, valuesAppendFor, valuesBatchGet, valuesBatchUpdateFor } from './googleSheets';
 import { HUBS, sanadSpreadsheetId } from './sanad';
 
 // The Sanad view (Dec 8, 2026): meeting next steps are approved on the
@@ -31,6 +31,14 @@ function isoDay(v: string): string | null {
   const pad = (n: number) => String(n).padStart(2, '0');
   return `${d.getFullYear()}-${pad(d.getMonth() + 1)}-${pad(d.getDate())}`;
 }
+
+/**
+ * Meeting approval moved from Sanad's Chat card to the dashboard on this day.
+ * Inbox rows captured before it belong to the Chat flow (they were handled
+ * there, often reworded, so they can't be matched to a Tasks row), so the
+ * Sanad view leaves them alone.
+ */
+const DASHBOARD_APPROVAL_SINCE = '2026-12-08';
 
 /** "2026-12-10" -> "Dec 10, 2026" (the Tasks tab's date style). */
 function sheetDate(iso: string | null): string {
@@ -71,6 +79,11 @@ function approvedKey(task: string, source: string): string {
   return `${norm(task)}|${norm(title)}|${date || ''}`;
 }
 
+const CLOSED_STATUS = new Set(['done', 'cancelled', 'canceled', 'dropped', 'closed', 'removed']);
+
+/** An open Tasks-tab row with its sheet position and raw cells (to copy or restore it). */
+type SentRaw = SanadSentItem & { prefix: string; row: number; head: string[]; values: unknown[] };
+
 type Raw = SanadPendingItem & { prefix: string; row: number; link: string; title: string; date: string | null; cols: { task: number; owner: number; due: number; action: number } };
 
 /**
@@ -79,7 +92,7 @@ type Raw = SanadPendingItem & { prefix: string; row: number; link: string; title
  * example, confirmed earlier on Sanad's Chat card) is not pending: it was
  * approved before, so it never asks to be approved again.
  */
-async function loadRaw(): Promise<{ projects: SanadProject[]; people: { hub: string; name: string }[]; items: Raw[] }> {
+async function loadRaw(): Promise<{ projects: SanadProject[]; people: { hub: string; name: string }[]; items: Raw[]; sent: SentRaw[] }> {
   const ranges: string[] = [];
   for (const h of HUBS) ranges.push(`'${h.prefix}Inbox'!A1:H1000`, `'${h.prefix}Projects'!A1:A100`, `'${h.prefix}Team'!A1:A100`, `'${h.prefix}Tasks'!A1:I3000`);
   const got = await valuesBatchGet(sanadSpreadsheetId(), ranges);
@@ -101,19 +114,47 @@ async function loadRaw(): Promise<{ projects: SanadProject[]; people: { hub: str
       projects.push({ key: `${h.prefix}|${name}`, hub: h.name, prefix: h.prefix, name });
     }
   });
-  // Tasks already approved (in any hub), keyed by task text + meeting.
+  // Tasks already approved (in any hub), keyed by task text + meeting; and
+  // the open ones per project, for the project filter.
   const approved = new Set<string>();
-  HUBS.forEach((_h, i) => {
+  const sent: SentRaw[] = [];
+  HUBS.forEach((h, i) => {
     const tasks = got[i * 4 + 3] || [];
     if (!tasks.length) return;
     const head = tasks[0].map((x) => String(x ?? '').trim().toLowerCase());
+    const col = (name: string) => head.findIndex((x) => x === name || x.startsWith(name));
     const t = head.findIndex((x) => x === 'task');
     const s = head.findIndex((x) => x === 'source');
+    const pj = col('project');
+    const ow = col('owner');
+    const du = col('due');
+    const st = col('status');
     if (t < 0 || s < 0) return;
-    for (const r of tasks.slice(1)) {
+    const own = projects.filter((p) => p.prefix === h.prefix);
+    tasks.slice(1).forEach((r, n) => {
       const k = approvedKey(cell(r, t), cell(r, s));
       if (k) approved.add(k);
-    }
+      const task = cell(r, t);
+      const pname = cell(r, pj);
+      const status = cell(r, st);
+      if (!task || !pname || CLOSED_STATUS.has(status.toLowerCase())) return;
+      const p = own.find((x) => x.name.toLowerCase() === pname.toLowerCase());
+      if (!p) return;
+      sent.push({
+        id: `${h.prefix}|${n + 2}`,
+        hub: h.name,
+        project: p.key,
+        task,
+        owner: cell(r, ow),
+        due: isoDay(cell(r, du)),
+        status: status || 'Not started',
+        source: cell(r, s),
+        prefix: h.prefix,
+        row: n + 2,
+        head,
+        values: head.map((_x, j) => (r[j] == null ? '' : r[j])),
+      });
+    });
   });
   const items: Raw[] = [];
   HUBS.forEach((h, i) => {
@@ -121,12 +162,14 @@ async function loadRaw(): Promise<{ projects: SanadProject[]; people: { hub: str
     if (!inbox.length) return;
     const head = inbox[0].map((x) => String(x ?? '').trim().toLowerCase());
     const col = (name: string) => head.findIndex((x) => x === name || x.startsWith(name));
-    const c = { project: col('project'), task: col('suggested task'), owner: col('suggested owner'), due: col('due'), source: col('source'), link: col('link'), action: col('action') };
+    const c = { captured: col('captured'), project: col('project'), task: col('suggested task'), owner: col('suggested owner'), due: col('due'), source: col('source'), link: col('link'), action: col('action') };
     if (c.task < 0 || c.action < 0) return;
     const own = projects.filter((p) => p.prefix === h.prefix);
     inbox.slice(1).forEach((r, n) => {
       const task = cell(r, c.task);
       if (!task || cell(r, c.action)) return;
+      const captured = isoDay(cell(r, c.captured));
+      if (captured && captured < DASHBOARD_APPROVAL_SINCE) return;
       const source = cell(r, c.source);
       const k = approvedKey(task, source);
       if (k && approved.has(k)) return;
@@ -150,7 +193,7 @@ async function loadRaw(): Promise<{ projects: SanadProject[]; people: { hub: str
       });
     });
   });
-  return { projects, people, items };
+  return { projects, people, items, sent };
 }
 
 /** Titles and attached doc ids of the person's calendar events around each date. */
@@ -213,15 +256,17 @@ function groupMeetings(items: Raw[]): SanadMeeting[] {
  * token: the person's own Google token; null in a preview or before the
  * calendar scope was granted, and then no meetings are shown.
  */
-export async function loadSanadPending(token: string | null, previewing: boolean): Promise<SanadPending & { raw: Raw[] }> {
-  if (!sheetsReady()) return { projects: [], people: [], meetings: [], calendar: 'sample', raw: [] };
-  const { projects, people, items } = await loadRaw();
-  if (previewing) return { projects, people, meetings: [], calendar: 'preview', raw: [] };
-  if (!token) return { projects, people, meetings: [], calendar: 'unavailable', calendarReason: 'no-token', raw: [] };
+export async function loadSanadPending(token: string | null, previewing: boolean): Promise<SanadPending & { raw: Raw[]; sentRaw: SentRaw[] }> {
+  if (!sheetsReady()) return { projects: [], people: [], meetings: [], sent: [], calendar: 'sample', raw: [], sentRaw: [] };
+  const { projects, people, items, sent: sentRaw } = await loadRaw();
+  const sent: SanadSentItem[] = sentRaw.map((x) => ({ id: x.id, hub: x.hub, project: x.project, task: x.task, owner: x.owner, due: x.due, status: x.status, source: x.source }));
+  const base = { projects, people, sent, sentRaw };
+  if (previewing) return { ...base, meetings: [], calendar: 'preview', raw: [] };
+  if (!token) return { ...base, meetings: [], calendar: 'unavailable', calendarReason: 'no-token', raw: [] };
   const dates = [...new Set(items.map((i) => i.date).filter((d): d is string => !!d))];
   // With nothing pending, still look at today's calendar so a missing permission shows up at once.
   const cal = await calendarFor(token, dates.length ? dates : [new Date().toISOString().slice(0, 10)]);
-  if ('error' in cal) return { projects, people, meetings: [], calendar: 'unavailable', calendarReason: cal.error, raw: [] };
+  if ('error' in cal) return { ...base, meetings: [], calendar: 'unavailable', calendarReason: cal.error, raw: [] };
   const mine = items.filter((it) => {
     if (!it.date) return false;
     const d = docId(it.link);
@@ -229,7 +274,17 @@ export async function loadSanadPending(token: string | null, previewing: boolean
     const t = norm(it.title);
     return !!t && [...cal.titles].some((x) => x === t || (x.length >= 8 && t.length >= 8 && (x.includes(t) || t.includes(x))));
   });
-  return { projects, people, meetings: groupMeetings(mine), calendar: 'ok', raw: mine };
+  return { ...base, meetings: groupMeetings(mine), calendar: 'ok', raw: mine };
+}
+
+/** The person's pending items for a write; a calendar failure is its own error, not "already handled". */
+async function pendingForWrite(token: string | null) {
+  const p = await loadSanadPending(token, false);
+  if (p.calendar !== 'ok') {
+    const why = p.calendarReason ? ` (Google says: ${p.calendarReason})` : '';
+    throw Object.assign(new Error(`Couldn’t check your Google Calendar just now, so nothing was changed${why}. Try again in a minute.`), { status: 503 });
+  }
+  return p;
 }
 
 /**
@@ -243,11 +298,13 @@ export async function decideSanadItems(opts: {
   action: 'approve' | 'drop';
   projectKey?: string;
 }): Promise<{ done: number; project?: string }> {
-  const { projects, raw } = await loadSanadPending(opts.token, false);
+  const { projects, raw } = await pendingForWrite(opts.token);
   const byId = new Map(raw.map((r) => [r.id, r]));
   const picked = opts.ids.map((id) => byId.get(id));
-  if (!picked.length || picked.some((p) => !p)) {
-    throw Object.assign(new Error('Some of these items were already handled, or aren’t from your meetings. Reload and try again.'), { status: 409 });
+  const missing = picked.filter((p) => !p).length;
+  if (!picked.length || missing) {
+    const what = missing === picked.length ? (picked.length === 1 ? 'This task was' : 'These tasks were') : `${missing} of these ${picked.length} tasks were`;
+    throw Object.assign(new Error(`${what} already handled by someone else, so nothing was changed. The list is refreshed now.`), { status: 409 });
   }
   const items = picked as Raw[];
   const by = opts.name || 'dashboard';
@@ -294,9 +351,9 @@ export async function decideSanadItems(opts: {
  * Due), so the edit sticks and approval sends the corrected task.
  */
 export async function editSanadItem(opts: { token: string | null; id: string; task: string; owner: string; due: string | null }): Promise<void> {
-  const { raw } = await loadSanadPending(opts.token, false);
+  const { raw } = await pendingForWrite(opts.token);
   const it = raw.find((r) => r.id === opts.id);
-  if (!it) throw Object.assign(new Error('This task was already handled, or isn’t from your meetings. Reload and try again.'), { status: 409 });
+  if (!it) throw Object.assign(new Error('This task was already handled by someone else. The list is refreshed now.'), { status: 409 });
   const task = opts.task.trim();
   if (!task) throw Object.assign(new Error('The task can’t be empty.'), { status: 400 });
   const data = [{ range: `'${it.prefix}Inbox'!${colLetter(it.cols.task)}${it.row}`, values: [[task]] }];
@@ -325,4 +382,79 @@ export async function restoreSanadItems(opts: { ids: string[]; name: string }): 
   const clear = cells.filter((c, i) => String((got[i][0] || [])[0] ?? '').toLowerCase().startsWith(mine));
   await valuesBatchUpdateFor(sid, clear.map((c) => ({ range: `'${c.prefix}Inbox'!${colLetter(c.col)}${c.row}`, values: [['']] })));
   return clear.length;
+}
+
+/**
+ * Move tasks already sent to a project (rows on a hub's Tasks tab) to another
+ * project, or take them off (bin). Same hub: only the Project cell changes.
+ * Another hub: the row is copied to that hub's Tasks tab, then removed from
+ * the old one. Bin removes the row. Sanad's Status column only allows Not
+ * started / In progress / Waiting on others / Done, so there is no
+ * "cancelled" to mark; the removed rows are returned so Undo can put them back.
+ * Any Admin with the Sanad view can do this (not limited to their meetings).
+ */
+export async function moveSentTasks(opts: { ids: string[]; projectKey: string | null; name: string }): Promise<{ done: number; project?: string; removed: { prefix: string; values: unknown[] }[] }> {
+  const { projects, sent } = await loadRaw();
+  const byId = new Map(sent.map((r) => [r.id, r]));
+  const picked = opts.ids.map((id) => byId.get(id));
+  const missing = picked.filter((p) => !p).length;
+  if (!picked.length || missing) {
+    throw Object.assign(new Error(`${missing === picked.length ? 'These tasks were' : `${missing} of these tasks were`} changed or closed in Sanad meanwhile, so nothing was changed. The list is refreshed now.`), { status: 409 });
+  }
+  const rows = picked as SentRaw[];
+  const sid = sanadSpreadsheetId();
+  let target: SanadProject | undefined;
+  if (opts.projectKey) {
+    target = projects.find((p) => p.key === opts.projectKey);
+    if (!target) throw Object.assign(new Error('Pick a project for these tasks.'), { status: 400 });
+  }
+  const t = target;
+  const stay = t ? rows.filter((r) => r.prefix === t.prefix) : [];
+  const leave = t ? rows.filter((r) => r.prefix !== t.prefix) : rows;
+  // Same hub: rename the project on the row.
+  if (t && stay.length) {
+    await valuesBatchUpdateFor(sid, stay.map((r) => {
+      const c = r.head.findIndex((x) => x === 'project' || x.startsWith('project'));
+      return { range: `'${r.prefix}Tasks'!${colLetter(c)}${r.row}`, values: [[t.name]] };
+    }));
+  }
+  // Another hub: copy the row over, mapped by the target tab's header.
+  if (t && leave.length) {
+    const [head] = await valuesBatchGet(sid, [`'${t.prefix}Tasks'!A1:J1`]);
+    const th = (head[0] || []).map((x) => String(x ?? '').trim().toLowerCase());
+    if (!th.length) throw new Error('That hub’s Tasks tab has no header row.');
+    const copy = leave.map((r) => th.map((name) => {
+      if (name === 'project' || name.startsWith('project')) return t.name;
+      const j = r.head.findIndex((x) => x === name);
+      return j >= 0 ? r.values[j] ?? '' : '';
+    }));
+    await valuesAppendFor(sid, `'${t.prefix}Tasks'!A1`, copy);
+  }
+  // Remove the rows that left their hub (or were binned).
+  if (leave.length) {
+    const ids = await sheetIdsFor(sid);
+    await deleteRowsFor(sid, leave.map((r) => {
+      const sheetId = ids.get(`${r.prefix}Tasks`);
+      if (sheetId == null) throw new Error(`Couldn’t find the ${r.prefix}Tasks tab.`);
+      return { sheetId, row: r.row };
+    }));
+  }
+  bust('sheets:sanad:');
+  return {
+    done: rows.length,
+    project: t?.name,
+    removed: t ? [] : leave.map((r) => ({ prefix: r.prefix, values: r.values })),
+  };
+}
+
+/** Undo a bin of sent tasks: put the removed rows back at the end of their hub's Tasks tab. */
+export async function restoreSentTasks(rows: { prefix: string; values: unknown[] }[]): Promise<number> {
+  const valid = new Set(HUBS.map((h) => h.prefix));
+  const ok = rows.filter((r) => valid.has(r.prefix) && Array.isArray(r.values) && r.values.length <= 20).slice(0, 200);
+  const sid = sanadSpreadsheetId();
+  for (const prefix of new Set(ok.map((r) => r.prefix))) {
+    await valuesAppendFor(sid, `'${prefix}Tasks'!A1`, ok.filter((r) => r.prefix === prefix).map((r) => r.values.map((v) => (typeof v === 'string' || typeof v === 'number' ? v : ''))));
+  }
+  bust('sheets:sanad:');
+  return ok.length;
 }

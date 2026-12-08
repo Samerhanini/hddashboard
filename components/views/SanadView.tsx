@@ -2,8 +2,8 @@
 
 import { useEffect, useLayoutEffect, useMemo, useRef, useState, type DragEvent } from 'react';
 import useSWR from 'swr';
-import { SANAD_DOT } from '@/lib/rules';
-import type { SanadMeeting, SanadPending, SanadPendingItem, SanadProject } from '@/lib/types';
+import { SANAD_DOT, sanadHubCode } from '@/lib/rules';
+import type { SanadMeeting, SanadPending, SanadPendingItem, SanadProject, SanadSentItem } from '@/lib/types';
 import { useDashboard } from '../DashboardContext';
 
 // Sanad view (Tier 3, Dec 8, 2026): meeting next steps are approved here
@@ -17,6 +17,8 @@ import { useDashboard } from '../DashboardContext';
 // group also has a "Send to…" picker for touch screens.
 
 const DRAG_TYPE = 'application/x-sanad-items';
+/** Tasks already sent to a project (rows on a hub's Tasks tab). */
+const SENT_TYPE = 'application/x-sanad-sent';
 
 async function fetchPending(url: string): Promise<SanadPending> {
   const res = await fetch(url);
@@ -37,11 +39,11 @@ const fmtShort = (iso: string | null) => {
   return new Intl.DateTimeFormat('en-US', { month: 'short', day: 'numeric', timeZone: 'UTC' }).format(new Date(Date.UTC(y, m - 1, d))).toUpperCase();
 };
 
-/** Hub code from its tab prefix ('' is the Development hub). */
-const hubCode = (prefix: string) => prefix.trim() || 'HD';
+/** Hub code in the dashboard's Settings naming (Sanad's PM hub shows as SK, JT as HD+BS). */
+const hubCode = (hub: string) => sanadHubCode(hub);
 const HUB_COLORS: Record<string, string> = {
-  HD: 'var(--dept-hd)', JT: '#5b5fb0', BS: 'var(--dept-bs)', UC: 'var(--dept-uc)',
-  AI: '#7b4fd6', MK: '#a44a8f', AC: '#0f766e', PM: 'var(--dept-op)',
+  HD: 'var(--dept-hd)', 'HD+BS': '#5b5fb0', BS: 'var(--dept-bs)', UC: 'var(--dept-uc)',
+  AI: '#7b4fd6', MK: '#a44a8f', AC: '#0f766e', SK: 'var(--dept-bs)',
 };
 const hubColor = (code: string) => HUB_COLORS[code] || 'var(--dept-none)';
 
@@ -76,6 +78,9 @@ export default function SanadView() {
   const [msg, setMsg] = useState<{ text: string; bad?: boolean } | null>(null);
   const [gone, setGone] = useState<Set<string>>(() => new Set());
   const [undo, setUndo] = useState<string[] | null>(null);
+  const [undoSent, setUndoSent] = useState<{ prefix: string; values: unknown[] }[] | null>(null);
+  /** Project filter: the clicked project square. */
+  const [sel, setSel] = useState<string | null>(null);
   const [editing, setEditing] = useState<{ id: string; task: string; owner: string; due: string } | null>(null);
 
   const projects = useMemo(() => data?.projects || [], [data]);
@@ -132,7 +137,7 @@ export default function SanadView() {
       const x2 = r.left + r.width / 2 - b.left;
       const y2 = r.bottom - b.top;
       const dy = Math.max(30, (y1 - y2) / 2);
-      out.push({ d: `M${x1},${y1} C${x1},${y1 - dy} ${x2},${y2 + dy} ${x2},${y2}`, color: hubColor(hubCode(p.prefix)), width: Math.min(6, 1.5 + n * 0.75) });
+      out.push({ d: `M${x1},${y1} C${x1},${y1 - dy} ${x2},${y2 + dy} ${x2},${y2}`, color: hubColor(hubCode(p.hub)), width: Math.min(6, 1.5 + n * 0.75) });
     }
     setWires(out);
   }, [activeMeeting, targets, projects, tick, open]);
@@ -154,15 +159,62 @@ export default function SanadView() {
     setBusy(true);
     setMsg(null);
     setUndo(null);
+    setUndoSent(null);
     try {
       const body = await post({ ids, action, project: project?.key });
       setGone((g) => new Set([...g, ...ids]));
       const n = body.done ?? ids.length;
-      setMsg({ text: action === 'approve' ? `${n} task${n === 1 ? '' : 's'} sent to ${project!.name} (${project!.hub}).` : `${n} task${n === 1 ? '' : 's'} moved to the bin.` });
+      setMsg({ text: action === 'approve' ? `${n} task${n === 1 ? '' : 's'} sent to ${project!.name} (${hubCode(project!.hub)}).` : `${n} task${n === 1 ? '' : 's'} moved to the bin.` });
       if (action === 'drop') setUndo(ids);
       void mutate();
     } catch (e) {
       setMsg({ text: e instanceof Error ? e.message : 'Could not save to Sanad.', bad: true });
+      void mutate(); // drop anything someone else already handled
+    } finally {
+      setBusy(false);
+    }
+  };
+
+  /** Tasks already sent: move to another project, or bin (removes the rows; Undo puts them back). */
+  const moveSent = async (ids: string[], project: SanadProject | null) => {
+    if (!ids.length || busy) return;
+    if (!canEdit) { setMsg({ text: 'Your access level is read-only.', bad: true }); return; }
+    const rows = (data?.sent || []).filter((x) => ids.includes(x.id));
+    if (project && rows.every((r) => r.project === project.key)) return;
+    if (!project && !window.confirm(`Take ${ids.length === 1 ? 'this task' : `these ${ids.length} tasks`} off Sanad’s task list? You can undo right after.`)) return;
+    setBusy(true);
+    setMsg(null);
+    setUndo(null);
+    setUndoSent(null);
+    try {
+      const res = await fetch('/api/sanad/decide', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify(project ? { ids, action: 'move', project: project.key } : { ids, action: 'unsend' }),
+      });
+      const body = (await res.json().catch(() => ({}))) as { error?: string; done?: number; removed?: { prefix: string; values: unknown[] }[] };
+      if (!res.ok) throw new Error(body.error || 'Could not change Sanad’s sheet.');
+      const n = body.done ?? ids.length;
+      setMsg({ text: project ? `${n} task${n === 1 ? '' : 's'} moved to ${project.name} (${hubCode(project.hub)}).` : `${n} task${n === 1 ? '' : 's'} taken off Sanad’s list.` });
+      if (!project && body.removed?.length) setUndoSent(body.removed);
+    } catch (e) {
+      setMsg({ text: e instanceof Error ? e.message : 'Could not change Sanad’s sheet.', bad: true });
+    } finally {
+      setBusy(false);
+      void mutate();
+    }
+  };
+
+  const restoreSent = async () => {
+    if (!undoSent || busy) return;
+    setBusy(true);
+    try {
+      await post({ action: 'resend', rows: undoSent });
+      setMsg({ text: 'Brought back.' });
+      setUndoSent(null);
+      await mutate();
+    } catch (e) {
+      setMsg({ text: e instanceof Error ? e.message : 'Could not undo.', bad: true });
     } finally {
       setBusy(false);
     }
@@ -198,20 +250,27 @@ export default function SanadView() {
       setEditing(null);
     } catch (e) {
       setMsg({ text: e instanceof Error ? e.message : 'Could not save the change.', bad: true });
+      void mutate();
     } finally {
       setBusy(false);
     }
   };
 
+  const dragged = (e: DragEvent): { sent: boolean; ids: string[] } => {
+    const sent = e.dataTransfer.types.includes(SENT_TYPE);
+    let ids: string[] = [];
+    try { ids = JSON.parse(e.dataTransfer.getData(sent ? SENT_TYPE : DRAG_TYPE) || '[]'); } catch { ids = []; }
+    return { sent, ids };
+  };
+  const canDrop = (e: DragEvent) => e.dataTransfer.types.includes(DRAG_TYPE) || e.dataTransfer.types.includes(SENT_TYPE);
   const binDrop = {
-    onDragOver: (e: DragEvent) => { if (e.dataTransfer.types.includes(DRAG_TYPE)) { e.preventDefault(); setOver('bin'); } },
+    onDragOver: (e: DragEvent) => { if (canDrop(e)) { e.preventDefault(); setOver('bin'); } },
     onDragLeave: () => setOver((o) => (o === 'bin' ? null : o)),
     onDrop: (e: DragEvent) => {
       e.preventDefault();
       setOver(null);
-      let ids: string[] = [];
-      try { ids = JSON.parse(e.dataTransfer.getData(DRAG_TYPE) || '[]'); } catch { ids = []; }
-      void decide(ids, 'drop');
+      const d = dragged(e);
+      void (d.sent ? moveSent(d.ids, null) : decide(d.ids, 'drop'));
     },
   };
   const peopleFor = (hub: string, current: string) => {
@@ -226,33 +285,87 @@ export default function SanadView() {
     e.dataTransfer.effectAllowed = 'move';
   };
   const dropOn = (p: SanadProject) => ({
-    onDragOver: (e: DragEvent) => { if (e.dataTransfer.types.includes(DRAG_TYPE)) { e.preventDefault(); setOver(p.key); } },
+    onDragOver: (e: DragEvent) => { if (canDrop(e)) { e.preventDefault(); setOver(p.key); } },
     onDragLeave: () => setOver((o) => (o === p.key ? null : o)),
     onDrop: (e: DragEvent) => {
       e.preventDefault();
       setOver(null);
-      let ids: string[] = [];
-      try { ids = JSON.parse(e.dataTransfer.getData(DRAG_TYPE) || '[]'); } catch { ids = []; }
-      void decide(ids, 'approve', p);
+      const d = dragged(e);
+      void (d.sent ? moveSent(d.ids, p) : decide(d.ids, 'approve', p));
     },
   });
+  const dragSent = (ids: string[]) => (e: DragEvent) => {
+    e.stopPropagation();
+    e.dataTransfer.setData(SENT_TYPE, JSON.stringify(ids));
+    e.dataTransfer.effectAllowed = 'move';
+  };
 
-  const pick = (ids: string[]) => (
+  const pick = (ids: string[], sent = false, label = 'Send to…') => (
     <select
-      className="dash-input pt-sn-pick"
+      className="pt-sn-pick"
       value=""
       disabled={busy}
-      aria-label="Send to project"
-      onChange={(e) => { const p = projects.find((x) => x.key === e.target.value); if (p) void decide(ids, 'approve', p); }}
+      aria-label={sent ? 'Move to project' : 'Send to project'}
+      onChange={(e) => { const p = projects.find((x) => x.key === e.target.value); if (p) void (sent ? moveSent(ids, p) : decide(ids, 'approve', p)); }}
     >
-      <option value="">Send to…</option>
+      <option value="">{label}</option>
       {hubs.map(([hub, list]) => (
-        <optgroup key={hub} label={hub}>
+        <optgroup key={hub} label={`${hubCode(hub)} · ${hub}`}>
           {list.map((p) => <option key={p.key} value={p.key}>{p.name}</option>)}
         </optgroup>
       ))}
     </select>
   );
+
+  /** One waiting task (compact): drag it, edit it (✎) or bin it (×). */
+  const pendingRow = (it: SanadPendingItem) =>
+    editing && editing.id === it.id ? (
+      <div key={it.id} className="pt-sn-task pt-sn-edit">
+        <textarea className="dash-input pt-sn-edit-task" rows={2} value={editing.task} aria-label="Task"
+          onChange={(e) => setEditing({ ...editing, task: e.target.value })} />
+        <select className="dash-input pt-sn-edit-sm" value={editing.owner} aria-label="Owner" onChange={(e) => setEditing({ ...editing, owner: e.target.value })}>
+          <option value="">No owner</option>
+          {peopleFor(it.hub, it.owner).map((n) => <option key={n} value={n}>{n}</option>)}
+        </select>
+        <input type="date" className="dash-input pt-sn-edit-sm" value={editing.due} aria-label="Due date" onChange={(e) => setEditing({ ...editing, due: e.target.value })} />
+        <button type="button" className="pt-sn-chip" disabled={busy} onClick={() => void saveEdit()}>Save</button>
+        <button type="button" className="pt-sn-chip" disabled={busy} onClick={() => setEditing(null)}>Cancel</button>
+      </div>
+    ) : (
+      <div key={it.id} className="pt-sn-task" draggable={!busy} onDragStart={dragStart([it.id])} title={it.task}>
+        <span className="pt-task-dot" style={{ background: SANAD_DOT }} />
+        <span className="pt-sn-task-text">{it.task}</span>
+        <span className="pt-sn-task-meta">{it.owner || 'No owner'}{it.due ? ` · ${fmtShort(it.due)}` : ''}</span>
+        <button type="button" className="pt-sn-x" disabled={busy} title="Edit task, owner and due date" aria-label={`Edit ${it.task}`}
+          onClick={() => setEditing({ id: it.id, task: it.task, owner: it.owner, due: it.due || '' })}>✎</button>
+        <button type="button" className="pt-sn-x" disabled={busy} title="Move to the bin" aria-label={`Drop ${it.task}`} onClick={() => void decide([it.id], 'drop')}>×</button>
+      </div>
+    );
+
+  /** One task already sent to the project: drag it to another project, or take it off (×). */
+  const sentRow = (it: SanadSentItem) => (
+    <div key={it.id} className="pt-sn-task" draggable={!busy} onDragStart={dragSent([it.id])} title={it.task}>
+      <span className="pt-task-dot" style={{ background: SANAD_DOT, opacity: 0.45 }} />
+      <span className="pt-sn-task-text">{it.task}</span>
+      <span className="pt-sn-task-meta">{it.owner || 'No owner'}{it.due ? ` · ${fmtShort(it.due)}` : ''} · {it.status}</span>
+      {pick([it.id], true, 'Move…')}
+      <button type="button" className="pt-sn-x" disabled={busy} title="Take off Sanad’s list" aria-label={`Remove ${it.task}`} onClick={() => void moveSent([it.id], null)}>×</button>
+    </div>
+  );
+
+  const selProject = projects.find((p) => p.key === sel) || null;
+  const selWaiting = selProject ? meetings.map((m) => ({ m, items: m.items.filter((i) => i.project === selProject.key) })).filter((x) => x.items.length) : [];
+  const selSent = selProject ? (data?.sent || []).filter((x) => x.project === selProject.key) : [];
+  const selSentGroups = (() => {
+    const g = new Map<string, SanadSentItem[]>();
+    for (const x of selSent) {
+      const k = x.source || 'No source';
+      if (!g.has(k)) g.set(k, []);
+      g.get(k)!.push(x);
+    }
+    return [...g.entries()];
+  })();
+  const shownMeetings = selProject ? meetings.filter((m) => m.items.some((i) => i.project === selProject.key)) : meetings;
 
   const why = data?.calendarReason || '';
   // Check SERVICE_DISABLED first: Google also sends PERMISSION_DENIED with it.
@@ -276,12 +389,13 @@ export default function SanadView() {
         <h2 className="pt-h2">Sanad</h2>
       </div>
       <p className="pt-sub">
-        Drag a meeting onto a project to send its tasks to Sanad, or onto the bin to drop them. Click a meeting to split it by project or fix a task first (✎). Only meetings you were in show here.
+        Drag a meeting onto a project to send its tasks to Sanad, or onto the bin to drop them. Click a meeting to split it by project or fix a task first (✎); click a project to see what’s waiting for it and what it already has. Only meetings you were in show here.
       </p>
       {msg && (
         <p className={'pt-sn-msg' + (msg.bad ? ' pt-bad' : '')} role="status">
           {msg.text}
           {undo && !msg.bad && <> <button type="button" className="pt-sn-link" disabled={busy} onClick={() => void restore()}>Undo</button></>}
+          {undoSent && !msg.bad && <> <button type="button" className="pt-sn-link" disabled={busy} onClick={() => void restoreSent()}>Undo</button></>}
         </p>
       )}
       {error && <p className="pt-empty">{error instanceof Error ? error.message : 'Could not load the Sanad view.'}</p>}
@@ -298,15 +412,15 @@ export default function SanadView() {
             <div className="pt-sn-status" aria-live="polite">
               {status || (activeMeeting
                 ? `${activeMeeting.title}: ${activeMeeting.items.length} task${activeMeeting.items.length === 1 ? '' : 's'}${unsorted ? `, ${unsorted} with no project yet` : ''}`
-                : 'Point at a meeting to see where its tasks go.')}
+                : 'Point at a meeting to see where its tasks go. Click a project to see its tasks.')}
             </div>
             {hubs.length === 0 && <p className="pt-empty">No projects found on Sanad’s Projects tabs.</p>}
             <div className="pt-sn-hubs">
               {hubs.map(([hub, list]) => {
-                const code = hubCode(list[0].prefix);
+                const code = hubCode(hub);
                 return (
                   <div key={hub} className="pt-sn-hub" style={{ ['--hub' as string]: hubColor(code) }}>
-                    <div className="pt-sn-hub-tag" title={hub}>{code}</div>
+                    <div className={'pt-sn-hub-tag' + (code.length > 3 ? ' pt-sn-hub-tag-long' : '')} title={hub}>{code}</div>
                     {list.map((p) => {
                       const sc = shortCode(p.name);
                       const n = targets.get(p.key) || 0;
@@ -314,9 +428,14 @@ export default function SanadView() {
                         <div
                           key={p.key}
                           ref={(el) => { if (el) projRefs.current.set(p.key, el); else projRefs.current.delete(p.key); }}
-                          className={'pt-sn-proj' + (over === p.key ? ' pt-sn-over' : '') + (activeMeeting ? (n ? ' pt-sn-hit' : ' pt-sn-dim') : '')}
-                          title={`${p.name} · ${p.hub}`}
-                          onMouseEnter={() => setStatus(`${p.name} · ${p.hub}`)}
+                          className={'pt-sn-proj' + (over === p.key ? ' pt-sn-over' : '') + (n ? ' pt-sn-hit' : '') + (sel === p.key ? ' pt-sn-sel' : '')}
+                          role="button"
+                          tabIndex={0}
+                          aria-pressed={sel === p.key}
+                          onClick={() => setSel((x) => (x === p.key ? null : p.key))}
+                          onKeyDown={(e) => { if (e.key === 'Enter' || e.key === ' ') { e.preventDefault(); setSel((x) => (x === p.key ? null : p.key)); } }}
+                          title={`${p.name} · ${hubCode(p.hub)} ${p.hub}`}
+                          onMouseEnter={() => setStatus(`${p.name} · ${hubCode(p.hub)}`)}
                           onMouseLeave={() => setStatus(null)}
                           {...dropOn(p)}
                         >
@@ -333,7 +452,8 @@ export default function SanadView() {
 
             <div className="pt-sn-inbox">
               <div className="pt-sn-inbox-head">
-                Waiting {meetings.length > 0 && <span className="pt-sn-count">{meetings.length}</span>}
+                Waiting {shownMeetings.length > 0 && <span className="pt-sn-count">{shownMeetings.length}</span>}
+                {selProject && <span className="pt-sn-meta" style={{ textTransform: 'none', letterSpacing: 0 }}>for {selProject.name}</span>}
               </div>
               {calNote && <p className="pt-empty">{calNote}</p>}
               {!calNote && meetings.length === 0 && <p className="pt-empty">No meeting notes waiting for you.</p>}
@@ -341,7 +461,7 @@ export default function SanadView() {
                 <div className={'pt-sn-bin' + (over === 'bin' ? ' pt-sn-over-bin' : '')} title="Bin: drop a meeting, group or task here to drop it (you can undo)" {...binDrop}>
                   <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true"><path d="M3 6h18M8 6V4h8v2M6 6l1 14h10l1-14M10 10v7M14 10v7" /></svg>
                 </div>
-                {meetings.map((m) => (
+                {shownMeetings.map((m) => (
                   <button
                     key={m.key}
                     ref={(el) => { if (el) meetRefs.current.set(m.key, el); else meetRefs.current.delete(m.key); }}
@@ -365,55 +485,72 @@ export default function SanadView() {
             </div>
           </div>
 
+          {selProject && (
+            <div className="pt-sn-open pt-sn-filter" style={{ ['--hub' as string]: hubColor(hubCode(selProject.hub)) }}>
+              <div className="pt-sn-open-head">
+                <span className="pt-sn-filter-tag">{hubCode(selProject.hub)}</span>
+                <strong>{selProject.name}</strong>
+                <span className="pt-sn-spacer" />
+                <button type="button" className="pt-sn-chip" onClick={() => setSel(null)}>Show all</button>
+              </div>
+              <div className="pt-sn-sec">Waiting for approval <span className="pt-sn-n">{selWaiting.reduce((n, x) => n + x.items.length, 0)}</span></div>
+              {selWaiting.length === 0 && <p className="pt-sn-none">Nothing waiting for this project from your meetings.</p>}
+              {selWaiting.map(({ m, items }) => (
+                <div key={m.key} className="pt-sn-group" draggable={!busy} onDragStart={dragStart(items.map((i) => i.id))}>
+                  <div className="pt-sn-group-head">
+                    <span className="pt-sn-grip" aria-hidden="true">⠿</span>
+                    <strong>{m.title}</strong>
+                    <span className="pt-sn-meta">{fmtShort(m.date)}</span>
+                    <span className="pt-sn-spacer" />
+                    <button type="button" className="pt-sn-chip pt-sn-chip-go" disabled={busy} onClick={() => void decide(items.map((i) => i.id), 'approve', selProject)}>Send here</button>
+                    {pick(items.map((i) => i.id))}
+                  </div>
+                  {items.map(pendingRow)}
+                </div>
+              ))}
+              <div className="pt-sn-sec">Already sent <span className="pt-sn-n">{selSent.length}</span><span className="pt-sn-meta">open tasks on Sanad’s list; drag one to another project or the bin</span></div>
+              {selSent.length === 0 && <p className="pt-sn-none">No open tasks on this project.</p>}
+              {selSentGroups.map(([src, items]) => (
+                <div key={src} className="pt-sn-group" draggable={!busy} onDragStart={dragSent(items.map((i) => i.id))}>
+                  <div className="pt-sn-group-head">
+                    <span className="pt-sn-grip" aria-hidden="true">⠿</span>
+                    <strong>{(() => { const m = src.match(/^Meeting:\s*(.+?),\s*(\d{4}-\d{2}-\d{2})\s*$/i); return m ? <>{m[1]} <span className="pt-sn-meta">{fmtShort(m[2])}</span></> : src; })()}</strong>
+                    <span className="pt-sn-meta">{items.length}</span>
+                    <span className="pt-sn-spacer" />
+                    {pick(items.map((i) => i.id), true, 'Move all…')}
+                  </div>
+                  {items.map(sentRow)}
+                </div>
+              ))}
+            </div>
+          )}
+
           {openMeeting && (
             <div className="pt-sn-open">
               <div className="pt-sn-open-head">
                 <strong>{openMeeting.title}</strong>
-                <span className="pt-sub" style={{ margin: 0 }}>{fmtDay(openMeeting.date)}</span>
-                {openMeeting.link && <a href={openMeeting.link} target="_blank" rel="noreferrer">Open notes</a>}
+                <span className="pt-sn-meta">{fmtDay(openMeeting.date)}</span>
+                {openMeeting.link && <a className="pt-sn-meta" href={openMeeting.link} target="_blank" rel="noreferrer">Open notes</a>}
                 <span className="pt-sn-spacer" />
-                {pick(openMeeting.items.map((i) => i.id))}
-                <button type="button" className="pt-print-btn" disabled={busy} onClick={() => void decide(openMeeting.items.map((i) => i.id), 'drop')}>Bin all</button>
+                {pick(openMeeting.items.map((i) => i.id), false, 'Send all to…')}
+                <button type="button" className="pt-sn-chip" disabled={busy} onClick={() => void decide(openMeeting.items.map((i) => i.id), 'drop')}>Bin all</button>
               </div>
               {groupsOf(openMeeting, projects).map((g) => (
                 <div key={g.key || 'none'} className="pt-sn-group" draggable={!busy} onDragStart={dragStart(g.items.map((i) => i.id))}>
                   <div className="pt-sn-group-head">
                     <span className="pt-sn-grip" aria-hidden="true">⠿</span>
                     <strong>{g.label}</strong>
-                    <span className="pt-sub" style={{ margin: 0 }}>{g.items.length} task{g.items.length === 1 ? '' : 's'}</span>
+                    <span className="pt-sn-meta">{g.items.length}</span>
                     <span className="pt-sn-spacer" />
                     {g.key && (
-                      <button type="button" className="pt-print-btn" disabled={busy}
+                      <button type="button" className="pt-sn-chip pt-sn-chip-go" disabled={busy}
                         onClick={() => { const p = projects.find((x) => x.key === g.key); if (p) void decide(g.items.map((i) => i.id), 'approve', p); }}>
-                        Send to {g.label}
+                        Send to {shortCode(g.label).code}
                       </button>
                     )}
                     {pick(g.items.map((i) => i.id))}
                   </div>
-                  {g.items.map((it) => (
-                    editing && editing.id === it.id ? (
-                      <div key={it.id} className="pt-sn-task pt-sn-edit">
-                        <textarea className="dash-input pt-sn-edit-task" rows={2} value={editing.task} aria-label="Task"
-                          onChange={(e) => setEditing({ ...editing, task: e.target.value })} />
-                        <select className="dash-input" value={editing.owner} aria-label="Owner" onChange={(e) => setEditing({ ...editing, owner: e.target.value })}>
-                          <option value="">No owner</option>
-                          {peopleFor(it.hub, it.owner).map((n) => <option key={n} value={n}>{n}</option>)}
-                        </select>
-                        <input type="date" className="dash-input" value={editing.due} aria-label="Due date" onChange={(e) => setEditing({ ...editing, due: e.target.value })} />
-                        <button type="button" className="pt-print-btn" disabled={busy} onClick={() => void saveEdit()}>Save</button>
-                        <button type="button" className="pt-print-btn" disabled={busy} onClick={() => setEditing(null)}>Cancel</button>
-                      </div>
-                    ) : (
-                      <div key={it.id} className="pt-sn-task" draggable={!busy} onDragStart={dragStart([it.id])}>
-                        <span className="pt-task-dot" style={{ background: SANAD_DOT }} />
-                        <span className="pt-sn-task-text">{it.task}</span>
-                        <span className="pt-sn-task-meta">{it.owner || 'No owner'}{it.due ? ` · due ${fmtDay(it.due)}` : ''}</span>
-                        <button type="button" className="pt-sn-x" disabled={busy} title="Edit task, owner and due date" aria-label={`Edit ${it.task}`}
-                          onClick={() => setEditing({ id: it.id, task: it.task, owner: it.owner, due: it.due || '' })}>✎</button>
-                        <button type="button" className="pt-sn-x" disabled={busy} title="Move to the bin" aria-label={`Drop ${it.task}`} onClick={() => void decide([it.id], 'drop')}>×</button>
-                      </div>
-                    )
-                  ))}
+                  {g.items.map(pendingRow)}
                 </div>
               ))}
             </div>

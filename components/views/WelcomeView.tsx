@@ -2,7 +2,7 @@
 
 import { useMemo } from 'react';
 import { useMySanadTasks, useMyTasks, useProjects } from '@/lib/hooks';
-import { SANAD_DOT, ZOHO_DOT, sanadInProject } from '@/lib/rules';
+import { SANAD_DOT, ZOHO_DOT, sanadHubCode, sanadInProject } from '@/lib/rules';
 import { useDashboard } from '../DashboardContext';
 
 /** One task line on a Home card: a Zoho task, or a Sanad (Chat / meeting) action item. */
@@ -95,7 +95,7 @@ export default function WelcomeView({
         const key = 'sanad:' + t.hub + '|' + t.project;
         let g = sanadGroups.find((x) => x.key === key);
         if (!g) {
-          g = { key, project_id: null, project_name: t.project || `${t.hub} (no project)`, items: [] };
+          g = { key, project_id: null, project_name: t.project || `${sanadHubCode(t.hub)} (no project)`, items: [] };
           sanadGroups.push(g);
         }
         g.items.push(item);

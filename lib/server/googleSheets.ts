@@ -145,6 +145,26 @@ export async function valuesAppendFor(spreadsheetId: string, range: string, valu
   });
 }
 
+/** Tab titles -> sheet ids of any spreadsheet the service account can read. */
+export async function sheetIdsFor(spreadsheetId: string): Promise<Map<string, number>> {
+  const body = await sheetsFetchFor(spreadsheetId, '?fields=sheets.properties(sheetId,title)');
+  const sheets = Array.isArray(body.sheets) ? (body.sheets as { properties?: { sheetId?: number; title?: string } }[]) : [];
+  return new Map(sheets.filter((x) => x.properties?.title && typeof x.properties.sheetId === 'number').map((x) => [x.properties!.title!, x.properties!.sheetId!]));
+}
+
+/** Delete whole rows (1-based sheet rows) from tabs of any spreadsheet the service account can edit, in one call. */
+export async function deleteRowsFor(spreadsheetId: string, rows: { sheetId: number; row: number }[]): Promise<void> {
+  if (!rows.length) return;
+  // Bottom-up, so each deletion leaves the rows still to delete where they were.
+  const sorted = [...rows].sort((a, b) => (a.sheetId - b.sheetId) || (b.row - a.row));
+  await sheetsFetchFor(spreadsheetId, ':batchUpdate', {
+    method: 'POST',
+    body: JSON.stringify({
+      requests: sorted.map((r) => ({ deleteDimension: { range: { sheetId: r.sheetId, dimension: 'ROWS', startIndex: r.row - 1, endIndex: r.row } } })),
+    }),
+  });
+}
+
 /** Write several ranges of any spreadsheet the service account can edit, in one call. */
 export async function valuesBatchUpdateFor(spreadsheetId: string, data: { range: string; values: unknown[][] }[]): Promise<void> {
   if (!data.length) return;

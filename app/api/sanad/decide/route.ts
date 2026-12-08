@@ -3,11 +3,14 @@ import { auth } from '@/auth';
 import { canEditForEmail } from '@/lib/server/access';
 import { requireFeature } from '@/lib/server/features';
 import { badInput } from '@/lib/server/respond';
-import { decideSanadItems, editSanadItem, restoreSanadItems } from '@/lib/server/sanadInbox';
+import { decideSanadItems, editSanadItem, moveSentTasks, restoreSanadItems, restoreSentTasks } from '@/lib/server/sanadInbox';
 
 // POST { ids: string[], action: 'approve', project: string }, { ids, action: 'drop' },
 // { ids: [id], action: 'edit', task, owner, due } (fix a pending task in its Inbox row),
 // or { ids, action: 'restore' } (undo your own drop).
+// Tasks already sent: { ids, action: 'move', project } (another project; another
+// hub copies the row there and removes it here), { ids, action: 'unsend' } (bin:
+// removes the rows, returns them) and { action: 'resend', rows } (undo a bin).
 // Approve appends the tasks to the project's hub Tasks tab in Sanad's sheet and
 // marks the Inbox rows approved; drop only marks them. Only the person's own
 // meetings' pending items can be decided (checked again here).
@@ -18,7 +21,30 @@ export async function POST(req: Request) {
   const email = session?.user?.email || '';
   if (!email) return NextResponse.json({ error: 'Your session has ended. Reload the page to sign in again.' }, { status: 401 });
   if (!(await canEditForEmail(email))) return NextResponse.json({ error: 'Your access level is read-only.' }, { status: 403 });
-  const body = (await req.json().catch(() => null)) as { ids?: unknown; action?: unknown; project?: unknown; task?: unknown; owner?: unknown; due?: unknown } | null;
+  const body = (await req.json().catch(() => null)) as { ids?: unknown; action?: unknown; project?: unknown; task?: unknown; owner?: unknown; due?: unknown; rows?: unknown } | null;
+  if (body?.action === 'resend') {
+    const rows = Array.isArray(body.rows) ? (body.rows as { prefix?: unknown; values?: unknown }[]).filter((r) => typeof r?.prefix === 'string' && Array.isArray(r.values)).map((r) => ({ prefix: r.prefix as string, values: r.values as unknown[] })) : [];
+    if (!rows.length) return badInput('Nothing to bring back.');
+    try {
+      return NextResponse.json({ done: await restoreSentTasks(rows) });
+    } catch (err) {
+      console.error('sanad resend failed', err instanceof Error ? err.message : err);
+      return NextResponse.json({ error: 'Could not put the tasks back in Sanad’s sheet.' }, { status: 502 });
+    }
+  }
+  if (body?.action === 'move' || body?.action === 'unsend') {
+    const sids = Array.isArray(body.ids) ? body.ids.filter((x): x is string => typeof x === 'string').slice(0, 200) : [];
+    const to = body.action === 'move' && typeof body.project === 'string' ? body.project : null;
+    if (!sids.length || (body.action === 'move' && !to)) return badInput('Send ids (and a project to move to).');
+    try {
+      return NextResponse.json(await moveSentTasks({ ids: sids, projectKey: to, name: session?.user?.name || email }));
+    } catch (err) {
+      const status = (err as { status?: number }).status || 502;
+      const msg = err instanceof Error ? err.message : 'Could not change Sanad’s sheet.';
+      console.error('sanad move failed', msg);
+      return NextResponse.json({ error: status === 502 ? 'Could not change Sanad’s sheet.' : msg }, { status });
+    }
+  }
   const ids = Array.isArray(body?.ids) ? body!.ids.filter((x): x is string => typeof x === 'string').slice(0, 200) : [];
   const action = body?.action === 'approve' || body?.action === 'drop' || body?.action === 'edit' || body?.action === 'restore' ? body.action : null;
   if (!ids.length || !action) return badInput('Send ids and an action (approve, drop or edit).');
