@@ -61,6 +61,11 @@ export interface DashboardState {
   requestLegalDoc: (d: LegalDocId | null) => void;
   /** Open a legal document's form on the master Legal page. */
   openLegalDoc: (d: LegalDocId) => void;
+  /** A Zoho task the Schedule should open its phase for and highlight (set by a task click on Home). */
+  taskFocus: { projectId: string; taskId: string } | null;
+  /** Open a project on Schedule with this Zoho task's phase expanded and the task highlighted. */
+  openTask: (projectId: string, taskId: string) => void;
+  clearTaskFocus: () => void;
 }
 
 export const DashboardContext = createContext<DashboardState | null>(null);
