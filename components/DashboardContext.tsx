@@ -28,6 +28,8 @@ export interface DashboardState {
   isAdmin: boolean;
   /** The signed-in user's access level (null = no Access row, sees everything). */
   role: AccessLevel | null;
+  /** The signed-in user's email (the previewed person's during a person preview; '' in a level preview). */
+  myEmail: string;
   /** True when the user may edit dashboard content (People, Agenda notes). */
   canEdit: boolean;
   /** True when the user may open Settings and change access (Super Admin or Admin). */

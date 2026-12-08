@@ -7,6 +7,7 @@ import { COLORS, SANAD_DOT, ZOHO_DOT, bldgOf, isoWeek, rowInDept, sanadInProject
 import { useAgendaNotes, useMeetings, useProjectPhases, useProjectTasks, useSanadTasks, useTaskNotes } from '@/lib/hooks';
 import type { AgendaNoteRow, MeetingRow, PhaseRow, ProjectRow, SanadTaskRow, TaskRow } from '@/lib/types';
 import { useDashboard } from '../DashboardContext';
+import AgendaBoard from './AgendaBoard';
 
 interface Section { id: string; title: string; items: string[] }
 const SECTIONS = (template as { sections: Section[] }).sections;
@@ -20,12 +21,19 @@ const fmtDay = timeFormat('%b-%d-%y');
 const fmtUtc = utcFormat('%b-%d-%y');
 const parseUtc = utcParse('%Y-%m-%d');
 
+/** The Agenda: the topic board (AgendaBoard, Dec 8, 2026) by default; "By phase" switches to the
+    earlier per-phase list (HD/HDO) or the sheet template (other departments), remembered per browser. */
 export default function AgendaView() {
   const { project, projectId } = useDashboard();
+  const [byPhase, setByPhase] = useState(false);
+  useEffect(() => { try { setByPhase(localStorage.getItem('pt-agenda-by-phase') === '1'); } catch { /* storage off */ } }, []);
+  const set = (v: boolean) => { setByPhase(v); try { localStorage.setItem('pt-agenda-by-phase', v ? '1' : '0'); } catch { /* storage off */ } };
+  if (!byPhase && projectId && project) return <AgendaBoard onByPhase={() => set(true)} hasPhaseView />;
+  const back = projectId && project ? <div className="pt-ag2-back"><button type="button" className="pt-print-btn" onClick={() => set(false)}>Back to topics</button></div> : null;
   if (projectId && project && (rowInDept(project, 'HD') || rowInDept(project, 'HDO'))) {
-    return <PhaseAgenda projectId={projectId} projectName={project?.name ?? null} />;
+    return <>{back}<PhaseAgenda projectId={projectId} projectName={project?.name ?? null} /></>;
   }
-  return <TemplateAgenda />;
+  return <>{back}<TemplateAgenda /></>;
 }
 
 // Case-insensitive, curly quotes normalised (agCell in the original).

@@ -32,7 +32,7 @@ const TASKS = [
   'Order title and survey', 'Confirm insurance requirements', 'Finalize scope of work', 'Circulate meeting minutes',
   'Review shop drawings', 'Approve pay application', 'Schedule inspection', 'Send document set to lender',
 ];
-const LISTS = ['General', 'Owner items', 'Consultants', 'Agency', 'Finance'];
+const LISTS = ['General', 'Site Control', 'Planning Board', 'Schematic Design', 'Equity Raise', 'Debt Financing', 'LIHTC', 'Estimating', 'Owner items', 'Consultants'];
 const PEOPLE = ['Sample Person A', 'Sample Person B', 'Sample Person C', 'Sample Person D', 'Sample Person E'];
 const OPEN_STATUSES = ['Open', 'In Progress', 'Waiting on Others', 'Under Review'];
 const PHASE_STATUS = {
@@ -84,6 +84,7 @@ function build(p: ProjectRow): SampleSet {
       status: OPEN_STATUSES[Math.floor(r() * OPEN_STATUSES.length)], completion: Math.floor(r() * 9) * 10,
       start: noDates ? null : zohoTs(Math.min(s, due - DAY)), due: noDates ? null : zohoTs(due),
       milestone_id: ph ? ph.id : '',
+      priority: r() < 0.08 ? 'high' : 'none',
     });
   }
   return { phases, tasks };
