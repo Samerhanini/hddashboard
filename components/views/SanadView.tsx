@@ -187,9 +187,17 @@ export default function SanadView() {
     </select>
   );
 
+  const why = data?.calendarReason || '';
+  const calFix = /SCOPE_INSUFFICIENT|insufficientPermissions|PERMISSION_DENIED/i.test(why)
+    ? 'Google didn’t give the dashboard calendar permission at sign-in. Sign out, sign in again, and on Google’s permission screen tick the box to see your calendars.'
+    : /SERVICE_DISABLED|accessNotConfigured/i.test(why)
+      ? 'The Google Calendar API is switched off for the dashboard’s Google Cloud project, so an admin has to turn it on.'
+      : /401|UNAUTHENTICATED/i.test(why)
+        ? 'Your Google sign-in has expired. Sign out and sign in again.'
+        : 'Sign out and sign in again to allow it.';
   const calNote =
     data?.calendar === 'unavailable'
-      ? 'The dashboard can’t see your Google Calendar yet, so it can’t tell which meetings you were in. Sign out and sign in again to allow it.'
+      ? `The dashboard can’t see your Google Calendar yet, so it can’t tell which meetings you were in. ${calFix}${why ? ` (Google says: ${why})` : ''}`
       : data?.calendar === 'preview'
         ? 'A preview can’t see the other person’s calendar, so no meeting notes show here.'
         : null;

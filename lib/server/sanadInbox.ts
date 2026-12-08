@@ -154,7 +154,7 @@ async function loadRaw(): Promise<{ projects: SanadProject[]; people: { hub: str
 }
 
 /** Titles and attached doc ids of the person's calendar events around each date. */
-async function calendarFor(token: string, dates: string[]): Promise<{ titles: Set<string>; docs: Set<string> } | null> {
+async function calendarFor(token: string, dates: string[]): Promise<{ titles: Set<string>; docs: Set<string> } | { error: string }> {
   const titles = new Set<string>();
   const docs = new Set<string>();
   const headers = { Authorization: `Bearer ${token}` };
@@ -168,7 +168,15 @@ async function calendarFor(token: string, dates: string[]): Promise<{ titles: Se
       fields: 'items(summary,attachments(fileId,fileUrl))',
     });
     const res = await fetch(`${CAL_API}/calendars/primary/events?${q.toString()}`, { headers });
-    if (!res.ok) return null;
+    if (!res.ok) {
+      // Google's error body names the cause; keep only its short status/reason words, never anything token-like.
+      const body = (await res.json().catch(() => ({}))) as { error?: { status?: string; errors?: { reason?: string }[]; details?: { reason?: string }[] } };
+      const words = [body.error?.status, ...(body.error?.details || []).map((x) => x.reason), ...(body.error?.errors || []).map((x) => x.reason)]
+        .filter((x): x is string => !!x && /^[A-Za-z_]{3,60}$/.test(x));
+      const why = [...new Set(words)].join(' ') || `HTTP_${res.status}`;
+      console.error('sanad calendar lookup failed', res.status, why);
+      return { error: why };
+    }
     const body = (await res.json().catch(() => ({}))) as { items?: { summary?: string; attachments?: { fileId?: string; fileUrl?: string }[] }[] };
     for (const ev of body.items || []) {
       if (ev.summary) titles.add(norm(ev.summary));
@@ -209,10 +217,11 @@ export async function loadSanadPending(token: string | null, previewing: boolean
   if (!sheetsReady()) return { projects: [], people: [], meetings: [], calendar: 'sample', raw: [] };
   const { projects, people, items } = await loadRaw();
   if (previewing) return { projects, people, meetings: [], calendar: 'preview', raw: [] };
-  if (!token) return { projects, people, meetings: [], calendar: 'unavailable', raw: [] };
+  if (!token) return { projects, people, meetings: [], calendar: 'unavailable', calendarReason: 'no-token', raw: [] };
   const dates = [...new Set(items.map((i) => i.date).filter((d): d is string => !!d))];
-  const cal = dates.length ? await calendarFor(token, dates) : { titles: new Set<string>(), docs: new Set<string>() };
-  if (!cal) return { projects, people, meetings: [], calendar: 'unavailable', raw: [] };
+  // With nothing pending, still look at today's calendar so a missing permission shows up at once.
+  const cal = await calendarFor(token, dates.length ? dates : [new Date().toISOString().slice(0, 10)]);
+  if ('error' in cal) return { projects, people, meetings: [], calendar: 'unavailable', calendarReason: cal.error, raw: [] };
   const mine = items.filter((it) => {
     if (!it.date) return false;
     const d = docId(it.link);
