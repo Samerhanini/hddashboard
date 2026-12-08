@@ -1,3 +1,4 @@
+import { userGoogleAccess } from './userGoogle';
 import { auth, ALLOWED_DOMAIN } from '@/auth';
 
 // Staff photos for the round avatar icons (components/Avatar.tsx).
@@ -102,7 +103,7 @@ export async function staffPhoto(rawEmail: string): Promise<PhotoResult> {
 
   let p = inflight.get(email);
   if (!p) {
-    p = load(email, session?.accessToken, ownImage).finally(() => inflight.delete(email));
+    p = load(email, (await userGoogleAccess())?.token, ownImage).finally(() => inflight.delete(email));
     inflight.set(email, p);
   }
   try {

@@ -1,5 +1,5 @@
+import { userGoogleAccess } from '@/lib/server/userGoogle';
 import { NextResponse } from 'next/server';
-import { auth } from '@/auth';
 import { requireFeature } from '@/lib/server/features';
 import { readIdentity } from '@/lib/server/preview';
 import { loadSanadPending } from '@/lib/server/sanadInbox';
@@ -14,8 +14,7 @@ export async function GET() {
   if (who instanceof NextResponse) return who;
   if (!who) return NextResponse.json({ error: 'Could not load the Sanad view.' }, { status: 502 });
   try {
-    const session = await auth();
-    const token = (session as { accessToken?: string } | null)?.accessToken || null;
+    const token = (await userGoogleAccess())?.token || null;
     const { raw: _raw, ...data } = await loadSanadPending(who.previewing ? null : token, who.previewing);
     void _raw;
     return NextResponse.json(data, { headers: { 'Cache-Control': 'no-store' } });
