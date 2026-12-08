@@ -98,6 +98,7 @@ body{margin:0;background:var(--color-bg);padding:24px}
 .pt-gantt .pt-g-label{fill:var(--color-fg);font-size:12px}
 .pt-gantt .pt-g-grid{stroke:var(--color-border-line)}
 .pt-gantt .pt-g-today{stroke:var(--color-bad);stroke-dasharray:3 3}
+.pt-gantt .pt-g-focus{fill:rgba(255,193,7,.28)}
 .pt-legend{display:flex;flex-wrap:wrap;gap:var(--cds-gap-md);font-size:var(--cds-font-size-caption);color:var(--color-fg-muted);margin-bottom:var(--cds-gap-sm)}
 .pt-legend i{display:inline-block;width:10px;height:10px;border-radius:2px;margin-right:6px;vertical-align:-1px}
 .pt-qb{display:grid;grid-template-columns:repeat(auto-fit,minmax(160px,1fr));gap:var(--cds-gap-md);margin-top:var(--cds-gap-sm)}

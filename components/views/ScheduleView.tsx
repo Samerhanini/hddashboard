@@ -15,7 +15,7 @@ const statusColor = (r: PhaseRow, i: number) => (/^#[0-9a-fA-F]{6}$/.test(r.stat
 
 /** Schedule view: phaseTitle, phaseLegend, phaseGantt and phaseEmpty in the original. */
 export default function ScheduleView() {
-  const { project, projectId } = useDashboard();
+  const { project, projectId, taskFocus, clearTaskFocus } = useDashboard();
   const ph = useProjectPhases(projectId);
   const ts = useProjectTasks(projectId);
   const [expanded, setExpanded] = useState<Set<string>>(() => new Set());
@@ -49,6 +49,32 @@ export default function ScheduleView() {
     else if (undated) empty = undated + (undated === 1 ? ' phase has' : ' phases have') + ' no start or end date and isn’t shown.';
   }
 
+  // A Zoho task clicked on Home: open its phase and highlight the task once
+  // both phases and tasks have loaded for this project.
+  const [focusId, setFocusId] = useState<string | null>(null);
+  const [focusNote, setFocusNote] = useState<string | null>(null);
+  useEffect(() => {
+    if (!taskFocus || taskFocus.projectId !== projectId || !rows || ts.status !== 'ok') return;
+    const t = tasks.find((x) => x.id === taskFocus.taskId);
+    const phase = t && t.milestone_id ? rows.find((r) => r.id === t.milestone_id) : undefined;
+    if (t && phase && phase.s && phase.e) {
+      setExpanded((prev) => new Set(prev).add(phase.id));
+      setFocusId(t.id);
+      setFocusNote(null);
+    } else {
+      setFocusId(null);
+      setFocusNote(
+        !t
+          ? 'That task is no longer open in Zoho.'
+          : phase
+            ? `“${t.task}” is in the phase “${phase.phase}”, which has no dates, so it isn’t on the chart.`
+            : `“${t.task}” isn’t in a phase in Zoho, so it isn’t on the chart.`,
+      );
+    }
+    clearTaskFocus();
+  }, [taskFocus, projectId, rows, ts.status, tasks, clearTaskFocus]);
+  useEffect(() => { setFocusId(null); setFocusNote(null); }, [projectId]);
+
   const toggle = (id: string) => setExpanded((prev) => { const n = new Set(prev); if (n.has(id)) n.delete(id); else n.add(id); return n; });
 
   /** Print the schedule exactly as shown: no expanding, just print the current view. */
@@ -68,7 +94,8 @@ export default function ScheduleView() {
           </>
         )}
       </div>
-      <Gantt loading={ph.status === 'loading'} rows={rows} tasks={tasks} expanded={expanded} onToggle={toggle} />
+      {focusNote && <div className="pt-empty">{focusNote}</div>}
+      <Gantt loading={ph.status === 'loading'} rows={rows} tasks={tasks} expanded={expanded} onToggle={toggle} focusId={focusId} />
       {empty && <div className="pt-empty">{empty}</div>}
     </section>
   );
@@ -84,10 +111,11 @@ type Entry =
   | { kind: 'task'; r: Phase; t: TaskRow; s: Date | null; e: Date | null; h: number; y: number };
 
 /** phaseGantt: drawn imperatively with d3, as in the original. Click a phase to show its open tasks. */
-function Gantt({ loading, rows, tasks, expanded, onToggle }: {
-  loading: boolean; rows: Phase[] | null; tasks: TaskRow[]; expanded: Set<string>; onToggle: (id: string) => void;
+function Gantt({ loading, rows, tasks, expanded, onToggle, focusId }: {
+  loading: boolean; rows: Phase[] | null; tasks: TaskRow[]; expanded: Set<string>; onToggle: (id: string) => void; focusId: string | null;
 }) {
   const ref = useRef<HTMLDivElement>(null);
+  const scrolledFor = useRef<string | null>(null);
   const [width, setWidth] = useState(0);
 
   useEffect(() => {
@@ -125,6 +153,7 @@ function Gantt({ loading, rows, tasks, expanded, onToggle }: {
       }
     });
     let y = top; entries.forEach((en) => { en.y = y; y += en.h; });
+    let focusNode: SVGRectElement | null = null;
     const H = y + 8;
 
     const now = new Date();
@@ -174,6 +203,9 @@ function Gantt({ loading, rows, tasks, expanded, onToggle }: {
       } else {
         const t = en.t, nowMs = Date.now();
         const late = !!en.e && en.e.getTime() < nowMs;
+        if (t.id === focusId) {
+          focusNode = g.append('rect').attr('class', 'pt-g-focus').attr('x', 0).attr('y', 0).attr('width', W).attr('height', en.h).attr('rx', 3).node();
+        }
         g.append('text').attr('x', 18).attr('y', en.h / 2 + 4).text(clip(t.task, narrow ? 20 : 34)).append('title').text(t.task);
         const color = colorBy.get(en.r.status)!;
         if (en.s && en.e && en.e > en.s) {
@@ -190,7 +222,12 @@ function Gantt({ loading, rows, tasks, expanded, onToggle }: {
     const tx = x(today);
     svg.append('line').attr('class', 'pt-g-today').attr('x1', tx).attr('x2', tx).attr('y1', top - 6).attr('y2', H - 4);
     el.appendChild(tip);
-  }, [rows, tasks, expanded, width, onToggle]);
+    // Scroll the highlighted task into view once per click, not on every redraw.
+    if (focusNode && scrolledFor.current !== focusId) {
+      scrolledFor.current = focusId;
+      (focusNode as SVGRectElement).scrollIntoView({ block: 'center', behavior: 'smooth' });
+    }
+  }, [rows, tasks, expanded, width, onToggle, focusId]);
 
   return (
     <div ref={ref} className={'pt-gantt' + (loading ? ' dash-skeleton' : '')} style={loading ? { minHeight: 160 } : undefined}

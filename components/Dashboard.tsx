@@ -297,6 +297,19 @@ export default function Dashboard({ userbar, userEmail, userName }: { userbar?: 
 
   const selectSkView = useCallback((v: SkView) => setSkView(v), []);
 
+  // Clicking a Zoho task on Home (Dec 8, 2026): open its project on Schedule
+  // with the task's phase expanded and the task highlighted. Without the
+  // Schedule feature it just opens the project.
+  const [taskFocus, setTaskFocus] = useState<{ projectId: string; taskId: string } | null>(null);
+  const openTask = useCallback((pid: string, taskId: string) => {
+    selectProject(pid);
+    if (hasFeature('schedule')) {
+      selectView('schedule');
+      setTaskFocus({ projectId: pid, taskId });
+    }
+  }, [selectProject, selectView, hasFeature]);
+  const clearTaskFocus = useCallback(() => setTaskFocus(null), []);
+
   const toggleNav = useCallback(() => {
     const next = !navOpen;
     setNavOpen(next);
@@ -322,6 +335,7 @@ export default function Dashboard({ userbar, userEmail, userName }: { userbar?: 
     toggleShowHidden: () => { setShowHidden((s) => !s); },
     goHome, goProjects, goDocuments, goSettings, goPeople,
     legalDocRequest, requestLegalDoc: setLegalDocRequest, openLegalDoc,
+    taskFocus, openTask, clearTaskFocus,
   };
 
   // Home greeting under the burger (Dec 6, 2026): the Good morning/afternoon/evening + date line WelcomeView used to show under the heading.
@@ -399,7 +413,7 @@ export default function Dashboard({ userbar, userEmail, userName }: { userbar?: 
               <ViewSections />
             </>
           ) : page === 'home' ? (
-            <WelcomeView userName={userName} onOpenProject={selectProject} />
+            <WelcomeView userName={userName} onOpenProject={selectProject} onOpenTask={openTask} />
           ) : page === 'properties' ? (
             !canSeeProperties ? (
               <>

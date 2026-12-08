@@ -41,9 +41,12 @@ function fmtDue(iso: string | null, today: string): string {
 export default function WelcomeView({
   userName,
   onOpenProject,
+  onOpenTask,
 }: {
   userName: string;
   onOpenProject: (projectId: string) => void;
+  /** A Zoho task: open its project on Schedule with the task shown. */
+  onOpenTask: (projectId: string, taskId: string) => void;
 }) {
   // Preview as a level has no single person, so there is no task list to show.
   const { preview } = useDashboard();
@@ -177,8 +180,8 @@ export default function WelcomeView({
                       key={t.id}
                       type="button"
                       className="pt-welcome-row pt-welcome-link"
-                      onClick={() => onOpenProject(g.project_id as string)}
-                      title={t.sanad ? `${t.source} · mark done in Chat with /mytasks` : `Open ${g.project_name}`}
+                      onClick={() => (t.sanad ? onOpenProject(g.project_id as string) : onOpenTask(g.project_id as string, t.id.slice(1)))}
+                      title={t.sanad ? `${t.source} · mark done in Chat with /mytasks` : `Show in ${g.project_name} schedule`}
                     >
                       {body}
                     </button>
