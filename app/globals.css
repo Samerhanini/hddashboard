@@ -323,8 +323,6 @@ body{margin:0;background:var(--color-bg);padding:24px}
 .pt-signin-btn:hover{border-color:var(--color-fg-muted)}
 .pt-signin-error{margin:var(--cds-gap-sm) 0 0;font-size:var(--cds-font-size-caption);color:var(--color-bad);line-height:1.5}
 .pt-signin-note{margin:var(--cds-gap-md) 0 0}
-.pt-signin-guest{font:inherit;font-size:var(--cds-font-size-caption);color:var(--color-fg-muted);background:none;border:0;padding:4px;margin-top:var(--cds-gap-sm);cursor:pointer;text-decoration:underline;text-underline-offset:2px}
-.pt-signin-guest:hover{color:var(--color-fg)}
 
 /* ---- left sidebar layout (Nov 27, 2026): full-height left nav (clients, departments, projects); views start right of it ---- */
 .pt-wrap{flex-direction:row;align-items:flex-start}

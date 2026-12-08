@@ -462,20 +462,6 @@ export function normalizeRole(v: string | null | undefined): AccessLevel {
   return 'manager';
 }
 
-/**
- * Access level for an invited guest (an account outside the staff domain).
- * Least access by default: a blank or unknown Role reads as Intern (only the
- * listed projects, read-only), and a guest can never be Admin or Super Admin
- * (those manage access), so either reads as Manager. Manager, Associate and
- * Intern set on purpose are kept.
- */
-export function guestRole(v: string | null | undefined): AccessLevel {
-  const s = String(v || '').trim().toLowerCase().replace(/[\s_]+/g, '-');
-  if (s === 'super-admin' || s === 'superadmin' || s === 'admin' || s === 'manager') return 'manager';
-  if (s === 'associate') return 'associate';
-  return 'intern';
-}
-
 /** Can this level edit dashboard content (People, Agenda notes)? No row = yes (today's behaviour). */
 export function canEditRole(role: AccessLevel | null): boolean {
   return role === null || role === 'super-admin' || role === 'admin' || role === 'manager';

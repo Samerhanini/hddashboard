@@ -1,6 +1,5 @@
 import type { AccessLevel, AccessRule, ApiRows } from '../types';
-import { ADMIN_EMAIL, canEditRole, canManageAccessRole, guestRole, normalizeRole } from '../types';
-import { isStaffEmail } from '../staff';
+import { ADMIN_EMAIL, canEditRole, canManageAccessRole, normalizeRole } from '../types';
 import { matrixValuesAppend, matrixValuesGet, matrixValuesUpdate, sheetsReady } from './googleSheets';
 
 // Access rules for the Settings page, stored in the "Access" tab of the Project
@@ -13,9 +12,6 @@ import { matrixValuesAppend, matrixValuesGet, matrixValuesUpdate, sheetsReady } 
 // Role is one of Super Admin / Admin / Manager / Associate / Intern (blank
 // reads as Manager); it decides what the row's restrictions mean — see
 // ACCESS_LEVELS in lib/types.ts and projectVisible in lib/rules.ts.
-// Invited guests (emails outside the staff domain, Dec 8, 2026): a row is what
-// lets them sign in at all, and their Role reads through guestRole — blank is
-// Intern, never Admin/Super Admin (see lib/staff.ts, lib/server/guest.ts).
 
 const TAB = 'Access';
 const HEADER = ['Email', 'Name', 'Departments', 'Projects', 'Role'];
@@ -41,7 +37,7 @@ export async function loadAccessRules(): Promise<ApiRows<AccessRule>> {
       name: pick(r, 'name'),
       departments: pick(r, 'departments'),
       projects: pick(r, 'projects'),
-      role: isStaffEmail(email) ? normalizeRole(pick(r, 'role')) : guestRole(pick(r, 'role')),
+      role: normalizeRole(pick(r, 'role')),
     });
   }
   return { rows, source: 'live' as const };

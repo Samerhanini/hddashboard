@@ -1,6 +1,5 @@
 import { NextResponse } from 'next/server';
 import { auth } from './auth';
-import { GUEST_DENIED_MESSAGE, guestMayCall, isStaffEmail } from './lib/staff';
 
 // The matrix sheet's CRM panel calls /api/crm/contacts with a shared secret instead of a
 // session. The route checks the key again (second line of defence); this just lets the
@@ -17,8 +16,7 @@ function cronOk(req: Request): boolean {
   return !!secret && req.headers.get('authorization') === `Bearer ${secret}`;
 }
 
-// Every page and API route needs a signed-in session: staff (@hanini.com) or an
-// invited guest on the Settings access list (auth.ts decides who may sign in).
+// Every page and API route needs a signed-in @hanini.com session.
 // Pages redirect to /signin; API routes answer 401 so the page can show "sign in again".
 export const proxy = auth((req) => {
   // Preview as is view only: a write carrying the preview header never
@@ -26,15 +24,7 @@ export const proxy = auth((req) => {
   if (req.headers.get('x-preview-as') && req.method !== 'GET' && req.method !== 'HEAD') {
     return NextResponse.json({ error: 'preview', message: 'Preview is view only. Exit preview to make changes.' }, { status: 403 });
   }
-  if (req.auth) {
-    // Invited guests (outside the staff domain) reach only a short list of
-    // read routes; the routes check their access row again (lib/server/guest.ts).
-    const email = req.auth.user?.email;
-    if (email && !isStaffEmail(email) && req.nextUrl.pathname.startsWith('/api/') && !guestMayCall(req.nextUrl.pathname, req.method)) {
-      return NextResponse.json({ error: 'forbidden', message: GUEST_DENIED_MESSAGE }, { status: 403 });
-    }
-    return NextResponse.next();
-  }
+  if (req.auth) return NextResponse.next();
   const { pathname, search } = req.nextUrl;
   if (pathname === '/api/crm/contacts' && sheetApiKeyOk(req)) return NextResponse.next();
   if (pathname.startsWith('/api/cron/') && cronOk(req)) return NextResponse.next();
