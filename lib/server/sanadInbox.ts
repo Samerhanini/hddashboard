@@ -64,17 +64,25 @@ function guessProject(text: string, projects: SanadProject[]): string {
   return names.size === 1 ? hits[0].key : '';
 }
 
-type Raw = SanadPendingItem & { prefix: string; row: number; link: string; title: string; date: string | null; actionCol: number };
+type Raw = SanadPendingItem & { prefix: string; row: number; link: string; title: string; date: string | null; cols: { task: number; owner: number; due: number; action: number } };
 
 /** Every pending Inbox row and every project, across the hubs (no calendar filter). */
-async function loadRaw(): Promise<{ projects: SanadProject[]; items: Raw[] }> {
+async function loadRaw(): Promise<{ projects: SanadProject[]; people: { hub: string; name: string }[]; items: Raw[] }> {
   const ranges: string[] = [];
-  for (const h of HUBS) ranges.push(`'${h.prefix}Inbox'!A1:H1000`, `'${h.prefix}Projects'!A1:A100`);
+  for (const h of HUBS) ranges.push(`'${h.prefix}Inbox'!A1:H1000`, `'${h.prefix}Projects'!A1:A100`, `'${h.prefix}Team'!A1:A100`);
   const got = await valuesBatchGet(sanadSpreadsheetId(), ranges);
   const projects: SanadProject[] = [];
+  const people: { hub: string; name: string }[] = [];
   HUBS.forEach((h, i) => {
+    const seenP = new Set<string>();
+    for (const r of (got[i * 3 + 2] || []).slice(1)) {
+      const name = cell(r, 0);
+      if (!name || name.toLowerCase() === 'name' || seenP.has(name.toLowerCase())) continue;
+      seenP.add(name.toLowerCase());
+      people.push({ hub: h.name, name });
+    }
     const seen = new Set<string>();
-    for (const r of (got[i * 2 + 1] || []).slice(1)) {
+    for (const r of (got[i * 3 + 1] || []).slice(1)) {
       const name = cell(r, 0);
       if (!name || name.toLowerCase() === 'project' || seen.has(name.toLowerCase())) continue;
       seen.add(name.toLowerCase());
@@ -83,7 +91,7 @@ async function loadRaw(): Promise<{ projects: SanadProject[]; items: Raw[] }> {
   });
   const items: Raw[] = [];
   HUBS.forEach((h, i) => {
-    const inbox = got[i * 2] || [];
+    const inbox = got[i * 3] || [];
     if (!inbox.length) return;
     const head = inbox[0].map((x) => String(x ?? '').trim().toLowerCase());
     const col = (name: string) => head.findIndex((x) => x === name || x.startsWith(name));
@@ -110,11 +118,11 @@ async function loadRaw(): Promise<{ projects: SanadProject[]; items: Raw[] }> {
         link: cell(r, c.link),
         title,
         date,
-        actionCol: c.action,
+        cols: { task: c.task, owner: c.owner, due: c.due, action: c.action },
       });
     });
   });
-  return { projects, items };
+  return { projects, people, items };
 }
 
 /** Titles and attached doc ids of the person's calendar events around each date. */
@@ -170,13 +178,13 @@ function groupMeetings(items: Raw[]): SanadMeeting[] {
  * calendar scope was granted, and then no meetings are shown.
  */
 export async function loadSanadPending(token: string | null, previewing: boolean): Promise<SanadPending & { raw: Raw[] }> {
-  if (!sheetsReady()) return { projects: [], meetings: [], calendar: 'sample', raw: [] };
-  const { projects, items } = await loadRaw();
-  if (previewing) return { projects, meetings: [], calendar: 'preview', raw: [] };
-  if (!token) return { projects, meetings: [], calendar: 'unavailable', raw: [] };
+  if (!sheetsReady()) return { projects: [], people: [], meetings: [], calendar: 'sample', raw: [] };
+  const { projects, people, items } = await loadRaw();
+  if (previewing) return { projects, people, meetings: [], calendar: 'preview', raw: [] };
+  if (!token) return { projects, people, meetings: [], calendar: 'unavailable', raw: [] };
   const dates = [...new Set(items.map((i) => i.date).filter((d): d is string => !!d))];
   const cal = dates.length ? await calendarFor(token, dates) : { titles: new Set<string>(), docs: new Set<string>() };
-  if (!cal) return { projects, meetings: [], calendar: 'unavailable', raw: [] };
+  if (!cal) return { projects, people, meetings: [], calendar: 'unavailable', raw: [] };
   const mine = items.filter((it) => {
     if (!it.date) return false;
     const d = docId(it.link);
@@ -184,7 +192,7 @@ export async function loadSanadPending(token: string | null, previewing: boolean
     const t = norm(it.title);
     return !!t && [...cal.titles].some((x) => x === t || (x.length >= 8 && t.length >= 8 && (x.includes(t) || t.includes(x))));
   });
-  return { projects, meetings: groupMeetings(mine), calendar: 'ok', raw: mine };
+  return { projects, people, meetings: groupMeetings(mine), calendar: 'ok', raw: mine };
 }
 
 /**
@@ -237,8 +245,47 @@ export async function decideSanadItems(opts: {
   const note = opts.action === 'approve' ? `Approved on dashboard by ${by}, ${today} → ${project!.name}` : `Dropped on dashboard by ${by}, ${today}`;
   await valuesBatchUpdateFor(
     sid,
-    items.map((it) => ({ range: `'${it.prefix}Inbox'!${colLetter(it.actionCol)}${it.row}`, values: [[note]] })),
+    items.map((it) => ({ range: `'${it.prefix}Inbox'!${colLetter(it.cols.action)}${it.row}`, values: [[note]] })),
   );
   bust('sheets:sanad:');
   return { done: items.length, project: project?.name };
+}
+
+/**
+ * Fix a pending task before it is approved: its description, owner and due
+ * date, written straight to its Inbox row (Suggested task / Suggested owner /
+ * Due), so the edit sticks and approval sends the corrected task.
+ */
+export async function editSanadItem(opts: { token: string | null; id: string; task: string; owner: string; due: string | null }): Promise<void> {
+  const { raw } = await loadSanadPending(opts.token, false);
+  const it = raw.find((r) => r.id === opts.id);
+  if (!it) throw Object.assign(new Error('This task was already handled, or isn’t from your meetings. Reload and try again.'), { status: 409 });
+  const task = opts.task.trim();
+  if (!task) throw Object.assign(new Error('The task can’t be empty.'), { status: 400 });
+  const data = [{ range: `'${it.prefix}Inbox'!${colLetter(it.cols.task)}${it.row}`, values: [[task]] }];
+  if (it.cols.owner >= 0) data.push({ range: `'${it.prefix}Inbox'!${colLetter(it.cols.owner)}${it.row}`, values: [[opts.owner.trim()]] });
+  if (it.cols.due >= 0) data.push({ range: `'${it.prefix}Inbox'!${colLetter(it.cols.due)}${it.row}`, values: [[opts.due || '']] });
+  await valuesBatchUpdateFor(sanadSpreadsheetId(), data);
+}
+
+/**
+ * Undo a drop: clear the Action cell of rows this person dropped on the
+ * dashboard, so they are pending again.
+ */
+export async function restoreSanadItems(opts: { ids: string[]; name: string }): Promise<number> {
+  const sid = sanadSpreadsheetId();
+  const rows = opts.ids.map((id) => {
+    const i = id.lastIndexOf('|');
+    return { prefix: id.slice(0, i), row: Number(id.slice(i + 1)) };
+  }).filter((r) => HUBS.some((h) => h.prefix === r.prefix) && r.row >= 2);
+  if (!rows.length) return 0;
+  const prefixes = [...new Set(rows.map((r) => r.prefix))];
+  const heads = await valuesBatchGet(sid, prefixes.map((p) => `'${p}Inbox'!A1:H1`));
+  const actionCol = new Map(prefixes.map((p, i) => [p, (heads[i][0] || []).map((x) => String(x ?? '').trim().toLowerCase()).findIndex((x) => x.startsWith('action'))]));
+  const cells = rows.map((r) => ({ ...r, col: actionCol.get(r.prefix) ?? -1 })).filter((r) => r.col >= 0);
+  const got = await valuesBatchGet(sid, cells.map((c) => `'${c.prefix}Inbox'!${colLetter(c.col)}${c.row}`));
+  const mine = `dropped on dashboard by ${opts.name}`.toLowerCase();
+  const clear = cells.filter((c, i) => String((got[i][0] || [])[0] ?? '').toLowerCase().startsWith(mine));
+  await valuesBatchUpdateFor(sid, clear.map((c) => ({ range: `'${c.prefix}Inbox'!${colLetter(c.col)}${c.row}`, values: [['']] })));
+  return clear.length;
 }

@@ -287,6 +287,8 @@ export interface SanadMeeting {
 
 export interface SanadPending {
   projects: SanadProject[];
+  /** Team names per hub (from each hub's Team tab), for the owner picker. */
+  people: { hub: string; name: string }[];
   meetings: SanadMeeting[];
   /** ok: filtered by your calendar; unavailable: no calendar access yet (sign in again); preview: an admin preview has no calendar. */
   calendar: 'ok' | 'unavailable' | 'preview' | 'sample';

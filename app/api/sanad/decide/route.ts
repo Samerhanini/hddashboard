@@ -3,9 +3,11 @@ import { auth } from '@/auth';
 import { canEditForEmail } from '@/lib/server/access';
 import { requireFeature } from '@/lib/server/features';
 import { badInput } from '@/lib/server/respond';
-import { decideSanadItems } from '@/lib/server/sanadInbox';
+import { decideSanadItems, editSanadItem, restoreSanadItems } from '@/lib/server/sanadInbox';
 
-// POST { ids: string[], action: 'approve', project: string } or { ids, action: 'drop' }.
+// POST { ids: string[], action: 'approve', project: string }, { ids, action: 'drop' },
+// { ids: [id], action: 'edit', task, owner, due } (fix a pending task in its Inbox row),
+// or { ids, action: 'restore' } (undo your own drop).
 // Approve appends the tasks to the project's hub Tasks tab in Sanad's sheet and
 // marks the Inbox rows approved; drop only marks them. Only the person's own
 // meetings' pending items can be decided (checked again here).
@@ -16,14 +18,24 @@ export async function POST(req: Request) {
   const email = session?.user?.email || '';
   if (!email) return NextResponse.json({ error: 'Your session has ended. Reload the page to sign in again.' }, { status: 401 });
   if (!(await canEditForEmail(email))) return NextResponse.json({ error: 'Your access level is read-only.' }, { status: 403 });
-  const body = (await req.json().catch(() => null)) as { ids?: unknown; action?: unknown; project?: unknown } | null;
+  const body = (await req.json().catch(() => null)) as { ids?: unknown; action?: unknown; project?: unknown; task?: unknown; owner?: unknown; due?: unknown } | null;
   const ids = Array.isArray(body?.ids) ? body!.ids.filter((x): x is string => typeof x === 'string').slice(0, 200) : [];
-  const action = body?.action === 'approve' || body?.action === 'drop' ? body.action : null;
-  if (!ids.length || !action) return badInput('Send ids and an action (approve or drop).');
+  const action = body?.action === 'approve' || body?.action === 'drop' || body?.action === 'edit' || body?.action === 'restore' ? body.action : null;
+  if (!ids.length || !action) return badInput('Send ids and an action (approve, drop or edit).');
   const project = typeof body?.project === 'string' ? body.project : undefined;
   if (action === 'approve' && !project) return badInput('Pick a project.');
   const token = (session as { accessToken?: string } | null)?.accessToken || null;
   try {
+    if (action === 'restore') {
+      const done = await restoreSanadItems({ ids, name: session?.user?.name || email });
+      return NextResponse.json({ done });
+    }
+    if (action === 'edit') {
+      const due = typeof body?.due === 'string' && /^\d{4}-\d{2}-\d{2}$/.test(body.due) ? body.due : null;
+      if (typeof body?.task !== 'string') return badInput('Send the task text.');
+      await editSanadItem({ token, id: ids[0], task: body.task.slice(0, 1000), owner: typeof body?.owner === 'string' ? body.owner.slice(0, 200) : '', due });
+      return NextResponse.json({ done: 1 });
+    }
     const r = await decideSanadItems({ token, name: session?.user?.name || email, ids, action, projectKey: project });
     return NextResponse.json(r);
   } catch (err) {

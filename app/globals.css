@@ -833,3 +833,9 @@ body{padding:12px 24px 24px}
 .pt-sn-x:hover{color:var(--color-bad)}
 .pt-sn-pick{height:32px}
 .pt-sn-msg{margin:0 0 8px;font-size:14px}
+.pt-sn-bin{width:84px;min-height:84px;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:4px;font-size:12px;font-weight:600;color:var(--color-bad);border:1px dashed var(--color-bad);border-radius:var(--cds-radius);background:color-mix(in srgb, var(--color-bad) 6%, var(--color-panel));transition:transform .12s, background .12s}
+.pt-sn-bin svg{width:24px;height:24px}
+.pt-sn-bin.pt-sn-over-bin{background:color-mix(in srgb, var(--color-bad) 22%, var(--color-panel));transform:scale(1.05)}
+.pt-sn-link{border:0;background:none;padding:0;color:#7b4fd6;font:inherit;font-weight:600;text-decoration:underline;cursor:pointer}
+.pt-sn-edit{flex-wrap:wrap;align-items:center;cursor:default}
+.pt-sn-edit-task{flex:1 1 320px;font:inherit;resize:vertical}
