@@ -78,6 +78,8 @@ export interface TaskRow {
   tasklist: string;
   depth: number;
   owners: string;
+  /** Owner emails from Zoho (lower case), used to find a person's own tasks. */
+  owner_emails?: string[];
   status: string;
   completion: number;
   start: string | null;

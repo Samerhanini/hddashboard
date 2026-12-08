@@ -122,16 +122,15 @@ export async function loadSanadTasks(): Promise<ApiRows<SanadTaskRow>> {
   });
 }
 
-/** The signed-in user's open Sanad tasks: owner email matches, or (no email on the team) the full or first name. */
+/** The signed-in user's open Sanad tasks: owner email matches, or (no email on the team) the full name exactly. First names alone never match: several people share one. */
 export async function loadMySanadTasks(email: string, name: string): Promise<ApiRows<SanadTaskRow>> {
   const all = await loadSanadTasks();
   const e = email.trim().toLowerCase();
   const full = name.trim().toLowerCase();
-  const first = full.split(/\s+/)[0] || '';
   const rows = all.rows.filter((t) => {
     if (t.owner_email) return t.owner_email === e;
     const o = t.owner.trim().toLowerCase();
-    return !!o && (o === full || (first !== '' && o === first));
+    return !!o && o === full;
   });
   return { rows, source: all.source };
 }
