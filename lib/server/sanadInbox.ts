@@ -64,34 +64,60 @@ function guessProject(text: string, projects: SanadProject[]): string {
   return names.size === 1 ? hits[0].key : '';
 }
 
+/** Task text + meeting title + date, for spotting a task that is already on a Tasks tab. */
+function approvedKey(task: string, source: string): string {
+  if (!task || !source) return '';
+  const { title, date } = parseSource(source);
+  return `${norm(task)}|${norm(title)}|${date || ''}`;
+}
+
 type Raw = SanadPendingItem & { prefix: string; row: number; link: string; title: string; date: string | null; cols: { task: number; owner: number; due: number; action: number } };
 
-/** Every pending Inbox row and every project, across the hubs (no calendar filter). */
+/**
+ * Every pending Inbox row and every project, across the hubs (no calendar filter).
+ * A row whose task is already on a hub Tasks tab from the same meeting (for
+ * example, confirmed earlier on Sanad's Chat card) is not pending: it was
+ * approved before, so it never asks to be approved again.
+ */
 async function loadRaw(): Promise<{ projects: SanadProject[]; people: { hub: string; name: string }[]; items: Raw[] }> {
   const ranges: string[] = [];
-  for (const h of HUBS) ranges.push(`'${h.prefix}Inbox'!A1:H1000`, `'${h.prefix}Projects'!A1:A100`, `'${h.prefix}Team'!A1:A100`);
+  for (const h of HUBS) ranges.push(`'${h.prefix}Inbox'!A1:H1000`, `'${h.prefix}Projects'!A1:A100`, `'${h.prefix}Team'!A1:A100`, `'${h.prefix}Tasks'!A1:I3000`);
   const got = await valuesBatchGet(sanadSpreadsheetId(), ranges);
   const projects: SanadProject[] = [];
   const people: { hub: string; name: string }[] = [];
   HUBS.forEach((h, i) => {
     const seenP = new Set<string>();
-    for (const r of (got[i * 3 + 2] || []).slice(1)) {
+    for (const r of (got[i * 4 + 2] || []).slice(1)) {
       const name = cell(r, 0);
       if (!name || name.toLowerCase() === 'name' || seenP.has(name.toLowerCase())) continue;
       seenP.add(name.toLowerCase());
       people.push({ hub: h.name, name });
     }
     const seen = new Set<string>();
-    for (const r of (got[i * 3 + 1] || []).slice(1)) {
+    for (const r of (got[i * 4 + 1] || []).slice(1)) {
       const name = cell(r, 0);
       if (!name || name.toLowerCase() === 'project' || seen.has(name.toLowerCase())) continue;
       seen.add(name.toLowerCase());
       projects.push({ key: `${h.prefix}|${name}`, hub: h.name, prefix: h.prefix, name });
     }
   });
+  // Tasks already approved (in any hub), keyed by task text + meeting.
+  const approved = new Set<string>();
+  HUBS.forEach((_h, i) => {
+    const tasks = got[i * 4 + 3] || [];
+    if (!tasks.length) return;
+    const head = tasks[0].map((x) => String(x ?? '').trim().toLowerCase());
+    const t = head.findIndex((x) => x === 'task');
+    const s = head.findIndex((x) => x === 'source');
+    if (t < 0 || s < 0) return;
+    for (const r of tasks.slice(1)) {
+      const k = approvedKey(cell(r, t), cell(r, s));
+      if (k) approved.add(k);
+    }
+  });
   const items: Raw[] = [];
   HUBS.forEach((h, i) => {
-    const inbox = got[i * 3] || [];
+    const inbox = got[i * 4] || [];
     if (!inbox.length) return;
     const head = inbox[0].map((x) => String(x ?? '').trim().toLowerCase());
     const col = (name: string) => head.findIndex((x) => x === name || x.startsWith(name));
@@ -102,6 +128,8 @@ async function loadRaw(): Promise<{ projects: SanadProject[]; people: { hub: str
       const task = cell(r, c.task);
       if (!task || cell(r, c.action)) return;
       const source = cell(r, c.source);
+      const k = approvedKey(task, source);
+      if (k && approved.has(k)) return;
       const { title, date } = parseSource(source);
       const named = cell(r, c.project);
       const exact = named ? own.find((p) => p.name.toLowerCase() === named.toLowerCase()) || projects.find((p) => p.name.toLowerCase() === named.toLowerCase()) : undefined;
