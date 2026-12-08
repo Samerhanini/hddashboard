@@ -167,8 +167,43 @@ type SaveState =
 
 /** Save this filled-in document to Google Drive (Google Doc + PDF) via /api/legal-saved.
  * Needs a filing key — Project Name or Property address — or it asks for one first. */
-function SaveToDriveButton({ kind, title, projectName, property, plainText, parties }: {
-  kind: DocKind; title: string; projectName: string; property: string; plainText: string; parties: string;
+type DocField = { key: string; label: string; value: string };
+
+/** Each party's names as connected fields (party1.company, party2.contactName, …). */
+function partyFields(parties: Party[]): DocField[] {
+  const out: DocField[] = [];
+  parties.forEach((p, i) => {
+    const n = i + 1;
+    out.push(
+      { key: `party${n}.company`, label: `Party ${n} company`, value: p.company.trim() },
+      { key: `party${n}.contactName`, label: `Party ${n} contact`, value: p.contactName.trim() },
+      { key: `party${n}.signer`, label: `Party ${n} signer`, value: p.signer.trim() },
+      { key: `party${n}.signerTitle`, label: `Party ${n} signer title`, value: p.signerTitle.trim() },
+    );
+  });
+  return out;
+}
+
+/** An LOI's form values as they appear in the letter (dates formatted), for connected fields. */
+function loiDocFields(kind: LoiKind, values: LoiValues, parties: Party[]): DocField[] {
+  const own = allFields(kind).map((f) => ({ key: f.key, label: f.label, value: f.type === 'date' ? fmtLoiDate(val(values, f.key)) : val(values, f.key) }));
+  return [...own, ...partyFields(parties)].filter((f) => f.value && !/^_+$/.test(f.value));
+}
+
+/** The NDA's form values as they appear in the agreement. */
+function ndaDocFields(f: NdaFields): DocField[] {
+  return [
+    { key: 'project', label: 'Property / project', value: f.project.trim() },
+    { key: 'purpose', label: 'Purpose', value: f.purpose.trim() },
+    { key: 'effectiveDate', label: 'Effective date', value: f.effectiveDate.trim() ? fmtDate(f.effectiveDate) : '' },
+    { key: 'termYears', label: 'Term (years)', value: f.termYears.trim() },
+    { key: 'governingLaw', label: 'Governing law', value: f.governingLaw.trim() },
+    ...partyFields(f.parties),
+  ].filter((x) => x.value && !/^_+$/.test(x.value));
+}
+
+function SaveToDriveButton({ kind, title, projectName, property, plainText, parties, fields }: {
+  kind: DocKind; title: string; projectName: string; property: string; plainText: string; parties: string; fields: DocField[];
 }) {
   const [state, setState] = useState<SaveState>({ status: 'idle' });
   const save = async () => {
@@ -177,7 +212,7 @@ function SaveToDriveButton({ kind, title, projectName, property, plainText, part
     try {
       const res = await fetch('/api/legal-saved', {
         method: 'POST', credentials: 'same-origin', headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({ kind, title, projectName, property, plainText, parties, html: formDocHtml(title) }),
+        body: JSON.stringify({ kind, title, projectName, property, plainText, parties, html: formDocHtml(title), fields }),
       });
       const body = (await res.json().catch(() => ({}))) as Record<string, unknown>;
       if (!res.ok) {
@@ -379,7 +414,7 @@ function NdaForm({ brand, values, onChange, blocks, plainText, onPrint, onCopy, 
         <div className="pt-form-actions">
           <button type="button" className="pt-acc-save" onClick={onPrint}>Print / Save as PDF</button>
           <button type="button" className="pt-acc-save" onClick={onCopy}>{copied ? 'Copied' : 'Copy text'}</button>
-          <SaveToDriveButton kind="nda" title="NDA" projectName={values.project} property="" plainText={plainText} parties={partiesOf(values.parties)} />
+          <SaveToDriveButton kind="nda" title="NDA" projectName={values.project} property="" plainText={plainText} parties={partiesOf(values.parties)} fields={ndaDocFields(values)} />
         </div>
       </div>
       <div className="pt-form-right">
@@ -709,7 +744,7 @@ function LoiForm({ brand, kind, values, plainText, onChange, parties, onPartiesC
       <div className="pt-form-actions">
         <button type="button" className="pt-acc-save" onClick={onPrint}>Print / Save as PDF</button>
         <button type="button" className="pt-acc-save" onClick={onCopy}>{copied ? 'Copied' : 'Copy text'}</button>
-        <SaveToDriveButton kind={kind} title={spec.card} projectName={values.projectName || ''} property={values.property || ''} plainText={plainText} parties={partiesOf(parties)} />
+        <SaveToDriveButton kind={kind} title={spec.card} projectName={values.projectName || ''} property={values.property || ''} plainText={plainText} parties={partiesOf(parties)} fields={loiDocFields(kind, values, parties)} />
       </div>
       </div>
       <div className="pt-form-right">

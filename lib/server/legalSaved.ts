@@ -3,6 +3,7 @@ import { ADMIN_EMAIL } from '../types';
 import { googleAccessToken, googleReady } from './googleAuth';
 import { matrixAddTab, matrixValuesAppend, matrixValuesGet, matrixValuesUpdate, sheetsReady } from './googleSheets';
 import { loadProjects } from './zohoProjects';
+import { tagFields, updateFields, type DocField } from './legalFields';
 
 // Saved legal documents (Dec 6, 2026): an NDA or LOI filled in on the Legal
 // page is saved to Google Drive as BOTH a Google Doc and a PDF, and indexed in
@@ -45,8 +46,8 @@ const HD_PROJECT_DRIVES: { id: string; name: string }[] = [
 const PROJECT_LEGAL_SUBFOLDER = 'Legal';
 const FOLDER_MIME = 'application/vnd.google-apps.folder';
 const TAB = 'Legal';
-const HEADER = ['Date', 'Project', 'Property', 'Document', 'Parties', 'Doc URL', 'PDF URL', 'Doc ID', 'PDF ID', 'Saved by'];
-const RANGE = `${TAB}!A1:J500`;
+const HEADER = ['Date', 'Project', 'Property', 'Document', 'Parties', 'Doc URL', 'PDF URL', 'Doc ID', 'PDF ID', 'Saved by', 'Fields'];
+const RANGE = `${TAB}!A1:K500`;
 
 export type LegalDocKind = 'nda' | 'psa' | 'jv' | 'lease' | 'dev';
 export const LEGAL_DOC_KINDS: LegalDocKind[] = ['nda', 'psa', 'jv', 'lease', 'dev'];
@@ -75,6 +76,8 @@ export interface SaveLegalDocInput {
    * text is used.
    */
   html?: string;
+  /** The form's values, so each can be tagged in the Doc and edited later (lib/server/legalFields.ts). */
+  fields?: DocField[];
 }
 
 export interface SaveLegalDocResult {
@@ -313,6 +316,17 @@ async function matchProjectName(raw: string): Promise<string | null> {
   }
 }
 
+/** The Fields cell: JSON [{key,label,value}], '' or junk → []. */
+function parseFields(raw: string): DocField[] {
+  if (!raw) return [];
+  try {
+    const a = JSON.parse(raw);
+    return Array.isArray(a)
+      ? a.filter((f) => f && typeof f.key === 'string' && typeof f.value === 'string').map((f) => ({ key: f.key, label: String(f.label || f.key), value: f.value }))
+      : [];
+  } catch { return []; }
+}
+
 /** Make sure the "Legal" tab exists with its header; creates both on first use. */
 async function ensureSheet(): Promise<void> {
   let values: unknown[][];
@@ -321,12 +335,15 @@ async function ensureSheet(): Promise<void> {
   } catch (err) {
     if (err instanceof Error && /Unable to parse range/i.test(err.message)) {
       await matrixAddTab(TAB);
-      await matrixValuesUpdate(`${TAB}!A1:J1`, [HEADER]);
+      await matrixValuesUpdate(`${TAB}!A1:K1`, [HEADER]);
       return;
     }
     throw err;
   }
-  if (!values.length) await matrixValuesUpdate(`${TAB}!A1:J1`, [HEADER]);
+  // The Fields column (K) came later (Dec 8, 2026): add its header to an older tab.
+  if (!values.length || String(values[0]?.[10] ?? '').trim().toLowerCase() !== 'fields') {
+    await matrixValuesUpdate(`${TAB}!A1:K1`, [HEADER]);
+  }
 }
 
 export async function loadSavedLegalDocs(): Promise<ApiRows<SavedLegalDocRow>> {
@@ -364,6 +381,7 @@ export async function loadSavedLegalDocs(): Promise<ApiRows<SavedLegalDocRow>> {
       docId: pick(r, 'doc id'),
       pdfId: pick(r, 'pdf id'),
       savedBy: pick(r, 'saved by'),
+      fields: parseFields(pick(r, 'fields')),
     });
   }
   return { rows, source: 'live' as const };
@@ -376,14 +394,14 @@ export async function loadSavedLegalDocs(): Promise<ApiRows<SavedLegalDocRow>> {
  * project's Legal folder, using the shared-drive access they already have.
  * Returns null (caller falls back) when there is no folder they can reach.
  */
-async function saveAsUser(userToken: string, project: string, baseName: string, plainText: string, html?: string): Promise<{ docId: string; pdfId: string; folderId: string; savedIn: string } | null> {
+async function saveAsUser(userToken: string, project: string, baseName: string, plainText: string, html?: string): Promise<{ docId: string; pdfId: string; folderId: string; savedIn: string; token: string } | null> {
   const own = await projectLegalFolder(userToken, project);
   if (!own) return null;
   const docId = html
     ? await createGoogleDocByUpload(userToken, own.id, baseName, html, 'text/html')
     : await createGoogleDocByUpload(userToken, own.id, baseName, plainText);
   const pdfId = await uploadPdf(userToken, own.id, docId, baseName);
-  return { docId, pdfId, folderId: own.id, savedIn: own.label };
+  return { docId, pdfId, folderId: own.id, savedIn: own.label, token: userToken };
 }
 
 export async function saveLegalDoc(input: SaveLegalDocInput, savedBy: string, userToken?: string): Promise<SaveLegalDocResult> {
@@ -410,7 +428,7 @@ export async function saveLegalDoc(input: SaveLegalDocInput, savedBy: string, us
   const baseName = [filing, title, input.parties.trim(), date].filter(Boolean).join(' — ');
 
   // 1. HD/HDO projects, as the signed-in person (their own shared-drive access).
-  let saved: { docId: string; pdfId: string; folderId: string; savedIn: string } | null = null;
+  let saved: { docId: string; pdfId: string; folderId: string; savedIn: string; token: string } | null = null;
   if (project && userToken && hdCodeRoot(project)) {
     try {
       saved = await saveAsUser(userToken, project, baseName, input.plainText, input.html);
@@ -443,9 +461,18 @@ export async function saveLegalDoc(input: SaveLegalDocInput, savedBy: string, us
       await shareWithSamer(token, docId);
       await shareWithSamer(token, pdfId);
     }
-    saved = { docId, pdfId, folderId, savedIn };
+    saved = { docId, pdfId, folderId, savedIn, token };
   }
   const { docId, pdfId, folderId, savedIn } = saved;
+  // Connected fields: tag each value in the Doc. Best effort; the save stands without it.
+  let fields: DocField[] = [];
+  if (input.fields?.length) {
+    try {
+      fields = await tagFields(saved.token, docId, input.fields);
+    } catch (err) {
+      console.warn('legal-saved: could not tag fields in the Doc', err instanceof Error ? err.message : err);
+    }
+  }
   const row: SavedLegalDocRow = {
     id: '',
     date,
@@ -458,6 +485,7 @@ export async function saveLegalDoc(input: SaveLegalDocInput, savedBy: string, us
     docId,
     pdfId,
     savedBy,
+    fields,
   };
   let sheetWarning = false;
   try {
@@ -465,10 +493,78 @@ export async function saveLegalDoc(input: SaveLegalDocInput, savedBy: string, us
     await matrixValuesAppend(RANGE, [[
       row.date, row.project, row.property, row.document, row.parties,
       row.docUrl, row.pdfUrl, row.docId, row.pdfId, row.savedBy,
+      fields.length ? JSON.stringify(fields) : '',
     ]]);
   } catch (err) {
     console.error('legal-saved: sheet index failed, Drive files are saved', err);
     sheetWarning = true;
   }
   return { row, sheetWarning, savedIn, folderUrl: `https://drive.google.com/drive/folders/${folderId}` };
+}
+
+/** Replace the PDF's bytes with a fresh export of the Doc (same file id, so links keep working). */
+async function refreshPdf(token: string, docId: string, pdfId: string): Promise<void> {
+  const res = await fetch(`${DRIVE_API}/files/${encodeURIComponent(docId)}/export?mimeType=application/pdf&supportsAllDrives=true`, {
+    headers: { Authorization: `Bearer ${token}` },
+  });
+  if (!res.ok) throw new Error(`Google Drive couldn’t export the PDF (${res.status}).`);
+  const bytes = Buffer.from(await res.arrayBuffer());
+  const up = await fetch(`${UPLOAD_API}/${encodeURIComponent(pdfId)}?uploadType=media&supportsAllDrives=true`, {
+    method: 'PATCH',
+    headers: { Authorization: `Bearer ${token}`, 'Content-Type': 'application/pdf' },
+    body: bytes,
+  });
+  if (!up.ok) throw new Error(`Google Drive couldn’t update the PDF (${up.status}).`);
+}
+
+export interface EditFieldsResult {
+  fields: DocField[];
+  /** Keys whose tags were gone from the Doc (someone deleted that text), so nothing changed there. */
+  missing: string[];
+  /** False when the Doc changed but the PDF couldn't be re-exported. */
+  pdfUpdated: boolean;
+}
+
+/**
+ * Edit a saved document's fields: every tagged copy in the Doc changes, the
+ * PDF is re-exported in place, and the Fields cell is updated. Uses the
+ * signed-in person's token when given (their own access), else the service
+ * account.
+ */
+export async function editLegalDocFields(rowId: string, changes: { key: string; value: string }[], userToken?: string): Promise<EditFieldsResult> {
+  const n = Number(rowId);
+  if (!Number.isInteger(n) || n < 2 || n > 500) throw new Error('Unknown saved document.');
+  const values = await matrixValuesGet(`${TAB}!A${n}:K${n}`);
+  const r = (values[0] || []).map((c) => String(c ?? '').trim());
+  const docId = r[7] || '';
+  const pdfId = r[8] || '';
+  if (!docId) throw new Error('This saved document has no Google Doc id.');
+  const current = parseFields(r[10] || '');
+  const known = new Map(current.map((f) => [f.key, f]));
+  const real = changes
+    .map((c) => ({ key: c.key, value: c.value.trim() }))
+    .filter((c) => known.has(c.key) && c.value && c.value !== known.get(c.key)!.value);
+  if (!real.length) return { fields: current, missing: [], pdfUpdated: true };
+
+  let token = userToken;
+  let missing: string[];
+  try {
+    if (!token) throw new Error('no user token');
+    missing = await updateFields(token, docId, real);
+  } catch (err) {
+    if (token) console.warn('legal-saved: field edit as the user failed, using the service account', err instanceof Error ? err.message : err);
+    token = await googleAccessToken(SCOPES);
+    missing = await updateFields(token, docId, real);
+  }
+  const changed = new Map(real.filter((c) => !missing.includes(c.key)).map((c) => [c.key, c.value]));
+  const fields = current.map((f) => (changed.has(f.key) ? { ...f, value: changed.get(f.key)! } : f));
+  let pdfUpdated = true;
+  if (pdfId && changed.size) {
+    try { await refreshPdf(token, docId, pdfId); } catch (err) {
+      pdfUpdated = false;
+      console.warn('legal-saved: PDF refresh failed', err instanceof Error ? err.message : err);
+    }
+  }
+  await matrixValuesUpdate(`${TAB}!K${n}`, [[JSON.stringify(fields)]]);
+  return { fields, missing, pdfUpdated };
 }

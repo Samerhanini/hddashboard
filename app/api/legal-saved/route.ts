@@ -35,6 +35,13 @@ export async function GET(req: NextRequest) {
 
 const str = (v: unknown, max: number): v is string => typeof v === 'string' && v.length <= max;
 
+/** The form's values for connected fields: up to 80 {key,label,value}, bad entries dropped. */
+function cleanFields(v: unknown): { key: string; label: string; value: string }[] {
+  if (!Array.isArray(v)) return [];
+  return v.slice(0, 80).filter((f) => f && str(f.key, 100) && str(f.label, 200) && str(f.value, 2000))
+    .map((f) => ({ key: f.key, label: f.label, value: f.value }));
+}
+
 export async function POST(req: NextRequest) {
   const denied = await requireSession();
   if (denied) return denied;
@@ -64,6 +71,7 @@ export async function POST(req: NextRequest) {
         plainText: b.plainText as string,
         parties: (b.parties as string).trim(),
         html: typeof b.html === 'string' && b.html.trim() ? b.html : undefined,
+        fields: cleanFields(b.fields),
       },
       (session?.user?.email || '').trim(),
       userToken,
