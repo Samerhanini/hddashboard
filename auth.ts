@@ -3,8 +3,8 @@ import Google from 'next-auth/providers/google';
 
 // Google sign-in, limited to the group's Google Workspace domains: the main
 // domain (AUTH_ALLOWED_DOMAIN, hanini.com by default) plus the group companies
-// (AUTH_EXTRA_DOMAINS, comma-separated; default Brick Studios and UrbanCore
-// Builders). Dec 8, 2026: added the group companies.
+// (AUTH_EXTRA_DOMAINS, comma-separated; default Brick Studios, UrbanCore
+// Builders and Skye Property Management). Dec 8, 2026: added the group companies.
 // Settings come from the environment: AUTH_SECRET, AUTH_GOOGLE_ID, AUTH_GOOGLE_SECRET, AUTH_ALLOWED_DOMAIN, AUTH_EXTRA_DOMAINS.
 
 export const ALLOWED_DOMAIN = (process.env.AUTH_ALLOWED_DOMAIN || 'hanini.com').trim().toLowerCase();
@@ -12,7 +12,7 @@ export const ALLOWED_DOMAIN = (process.env.AUTH_ALLOWED_DOMAIN || 'hanini.com').
 /** Every domain whose Workspace accounts may sign in; the main domain first. */
 export const ALLOWED_DOMAINS: string[] = [...new Set([
   ALLOWED_DOMAIN,
-  ...(process.env.AUTH_EXTRA_DOMAINS ?? 'brick-studios.com,ubuilders.com')
+  ...(process.env.AUTH_EXTRA_DOMAINS ?? 'brick-studios.com,ubuilders.com,skyemanage.com')
     .split(',').map((d) => d.trim().toLowerCase()).filter(Boolean),
 ])];
 
