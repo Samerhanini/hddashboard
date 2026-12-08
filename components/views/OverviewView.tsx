@@ -7,6 +7,7 @@ import type { CrmContactRow, RosterRow } from '@/lib/types';
 import { ROLES_MATRIX_URL } from '@/lib/types';
 import { RULES } from '@/lib/validate';
 import { useDashboard } from '../DashboardContext';
+import Avatar from '../Avatar';
 
 // Default tiers (Tier 1 -> its Tier 2 groups). Extra tiers found in the sheet are appended.
 const PT_TIERS: [string, string[]][] = [
@@ -177,16 +178,17 @@ function RosterTable({ rows, canEdit, onEdit, onPick, onRemove }: {
                 const editable = canEdit && (f === 'role' || f === 'level' || f === 'contact');
                 // Clicking a Role / Level / Name value opens an editor (Name opens the Zoho CRM contact picker).
                 const editTitle = 'Change ' + f + ' for ' + (r.role || 'this row');
+                const text = <span className={v ? undefined : 'pt-muted'}>{v || '—'}</span>;
+                // The Name cell leads with the person's avatar (photo for staff, initials otherwise).
+                const shown = f === 'contact' && v ? <span className="pt-with-avatar"><Avatar email={r.contact_email} name={v} size={24} />{text}</span> : text;
                 return (
                   <td key={f} title={v}>
                     {editable ? (
                       <button type="button" className="pt-cell-btn" title={editTitle} aria-label={editTitle}
                         onClick={() => (f === 'contact' ? onPick(r) : onEdit(r, f as 'role' | 'level'))}>
-                        <span className={v ? undefined : 'pt-muted'}>{v || '—'}</span>
+                        {shown}
                       </button>
-                    ) : (
-                      <span className={v ? undefined : 'pt-muted'}>{v || '—'}</span>
-                    )}
+                    ) : shown}
                   </td>
                 );
               })}

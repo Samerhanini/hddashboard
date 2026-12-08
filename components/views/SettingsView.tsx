@@ -4,6 +4,7 @@ import { useEffect, useState } from 'react';
 import { ACCESS_LEVELS, DEPTS, FEATURE_ACCESS, FEATURES, featurePeople, type AccessLevel, type AccessRule, type Feature, type FeatureAccess, type FeatureRule } from '@/lib/types';
 import { useDataset } from '@/lib/useDataset';
 import { useDashboard } from '../DashboardContext';
+import Avatar from '../Avatar';
 
 type Draft = { email: string; name: string; depts: Set<string>; projects: string; role: AccessLevel };
 
@@ -128,7 +129,7 @@ export default function SettingsView({ onBack }: { onBack: () => void }) {
                 return (
                 <tr key={d.email}>
                   <td>
-                    <div className="pt-acc-name">{d.name || '—'}</div>
+                    <div className="pt-acc-name pt-with-avatar"><Avatar email={d.email} name={d.name} size={28} /><span>{d.name || '—'}</span></div>
                   </td>
                   <td>
                     <select className="pt-acc-input pt-acc-select" value={d.role} aria-label="Access level"
@@ -314,7 +315,7 @@ function FeaturesPanel({ people }: { people: AccessRule[] }) {
                       <div className="pt-acc-depts">
                         {pickable.map((p) => (
                           <label key={p.email} className="pt-acc-check">
-                            <input type="checkbox" checked={d.people.has(p.email)} onChange={() => togglePerson(f, p.email)} /> {p.name}
+                            <input type="checkbox" checked={d.people.has(p.email)} onChange={() => togglePerson(f, p.email)} /> <Avatar email={p.email} name={p.name} size={20} /> {p.name}
                           </label>
                         ))}
                         {extra.map((e) => (

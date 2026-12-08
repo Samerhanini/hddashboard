@@ -192,6 +192,14 @@ Proforma nightly pull does nothing without it).
   pull (`/api/cron/proforma-nightly`, vercel.json crons 04-09 UTC, works midnight
   to 6 AM US Eastern): each Website Live scenario in turn, then the model goes back
   to where it was. State in the roster sheet's "Nightly Pull" tab.
+- **Staff photos** (avatars, Dec 8, 2026): Google Workspace directory photos,
+  looked up with the signed-in viewer's own token (sign-in asks for
+  `directory.readonly`; People API `searchDirectoryPeople`) in
+  `lib/server/avatars.ts`, streamed by `/api/avatar?email=` (private cache,
+  staff domains only: `AUTH_ALLOWED_DOMAIN` + optional `AVATAR_DOMAINS`).
+  The browser never gets a Google photo URL. `components/Avatar.tsx` shows the
+  photo or initials; used on the People tab roster and Settings. Zoho
+  Projects/CRM user records have no photos.
 - Home task feed: open tasks across all projects assigned to the signed-in
   user (full name or first name match); a total Zoho load failure must error,
   never render as an empty list. The home schedule section was removed; the
