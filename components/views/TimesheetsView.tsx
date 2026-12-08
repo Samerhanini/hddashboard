@@ -52,7 +52,7 @@ type Line = { key: string; project_id: string; project: string; dept: string; ta
 type Person = { name: string; mine: boolean; hours: number; value: number; hasValue: boolean; cols: number[]; lines: Line[] };
 
 export default function TimesheetsView() {
-  const [kind, setKind] = useState<PeriodKind>('week');
+  const [kind, setKind] = useState<PeriodKind>('weeks');
   const [anchor, setAnchor] = useState(todayYmd);
   const [dept, setDept] = useState<string | null>(null);
   const [sel, setSel] = useState<string | null>(null);
@@ -163,7 +163,7 @@ export default function TimesheetsView() {
             );
           })}
         </div>
-        <PeriodPicker kind={kind} anchor={anchor} onChange={(k, a) => { setKind(k); setAnchor(a); }} />
+        <PeriodPicker kind={kind} anchor={anchor} kinds={['weeks', 'months']} onChange={(k, a) => { setKind(k); setAnchor(a); }} />
       </div>
       {dept && (
         <div key={dept} className={'pt-sn-row2' + (popping ? ' pt-sn-row2-in' : '') + (sel ? ' pt-sn-has-pick' : '')} style={cssVars({ '--hub': deptColor(dept) })} role="tablist" aria-label={`${dept} projects`}>
@@ -223,9 +223,9 @@ export default function TimesheetsView() {
               <div className="pt-ts-days" style={cssVars({ '--n': String(period.columns.length) })}>
                 {period.columns.map((c, i) => (
                   <span key={c.key} className={'pt-ts-day' + (pp.cols[i] ? ' pt-ts-day-on' : '') + (c.from <= today && today <= c.to ? ' pt-ts-day-today' : '')}
-                    title={`${c.label}: ${fmt1(pp.cols[i])} h`}>
-                    <span className="pt-ts-day-l">{kind === 'week' ? c.label.slice(0, 2) : c.label.replace(/^[A-Za-z]+ /, '')}</span>
-                    <span className="pt-ts-day-h">{pp.cols[i] ? fmtHours(pp.cols[i]) : '·'}</span>
+                    title={`${kind === 'weeks' ? 'Week of ' + c.label : c.label}: ${fmt1(pp.cols[i])} h`}>
+                    <span className="pt-ts-day-l">{kind === 'weeks' ? c.from.slice(5).replace(/^0/, '').replace('-0', '/').replace('-', '/') : c.label}</span>
+                    <span className="pt-ts-day-h">{pp.cols[i] ? (pp.cols[i] >= 10 ? String(Math.round(pp.cols[i])) : fmtHours(pp.cols[i])) : '·'}</span>
                   </span>
                 ))}
               </div>

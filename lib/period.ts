@@ -2,7 +2,8 @@
 // month (one column per Monday-start week, cut to the month). Dates are
 // YYYY-MM-DD strings, worked out in UTC so time zones never shift a day.
 
-export type PeriodKind = 'week' | 'month' | 'all';
+/** week / month: one period (Resources). weeks / months: a range of 12 weeks or a calendar year, one column each (Timesheets). */
+export type PeriodKind = 'week' | 'month' | 'all' | 'weeks' | 'months';
 export interface PeriodColumn { key: string; label: string; from: string; to: string }
 export interface Period { kind: PeriodKind; from: string; to: string; label: string; columns: PeriodColumn[] }
 
@@ -26,7 +27,28 @@ function mondayOf(s: string): string {
   return ymd(t - ((wd + 6) % 7) * DAY);
 }
 
+const MONTHS_LONG = ['January', 'February', 'March', 'April', 'May', 'June', 'July', 'August', 'September', 'October', 'November', 'December'];
+export const WEEKS_SPAN = 12;
+
 export function periodFor(kind: PeriodKind, anchor: string): Period {
+  if (kind === 'weeks') {
+    const last = mondayOf(anchor);
+    const first = ymd(parse(last) - (WEEKS_SPAN - 1) * 7 * DAY);
+    const columns = Array.from({ length: WEEKS_SPAN }, (_, i) => {
+      const f = ymd(parse(first) + i * 7 * DAY);
+      return { key: f, label: md(f), from: f, to: ymd(parse(f) + 6 * DAY) };
+    });
+    const to = columns[columns.length - 1].to;
+    return { kind, from: first, to, label: `${md(first)} – ${md(to)}, ${to.slice(0, 4)}`, columns };
+  }
+  if (kind === 'months') {
+    const y = Number(anchor.slice(0, 4));
+    const columns = Array.from({ length: 12 }, (_, m) => {
+      const f = ymd(Date.UTC(y, m, 1));
+      return { key: f, label: MON[m], from: f, to: ymd(Date.UTC(y, m + 1, 0)) };
+    });
+    return { kind, from: `${y}-01-01`, to: `${y}-12-31`, label: String(y), columns };
+  }
   if (kind === 'all') return { kind, from: '2000-01-01', to: '2100-12-31', label: 'All time', columns: [] };
   if (kind === 'week') {
     const start = mondayOf(anchor);
@@ -49,12 +71,14 @@ export function periodFor(kind: PeriodKind, anchor: string): Period {
     columns.push({ key: s, label: s === e ? md(s) : `${md(s)}–${Number(e.slice(8))}`, from: s, to: e });
     s = ymd(parse(e) + DAY);
   }
-  return { kind, from, to, label: `${['January', 'February', 'March', 'April', 'May', 'June', 'July', 'August', 'September', 'October', 'November', 'December'][m - 1]} ${y}`, columns };
+  return { kind, from, to, label: `${MONTHS_LONG[m - 1]} ${y}`, columns };
 }
 
 /** The anchor one period before (-1) or after (+1). */
 export function shiftAnchor(kind: PeriodKind, anchor: string, dir: -1 | 1): string {
   if (kind === 'week') return ymd(parse(anchor) + dir * 7 * DAY);
+  if (kind === 'weeks') return ymd(parse(anchor) + dir * WEEKS_SPAN * 7 * DAY);
+  if (kind === 'months') return `${Number(anchor.slice(0, 4)) + dir}-01-01`;
   if (kind === 'month') {
     const y = Number(anchor.slice(0, 4)), m = Number(anchor.slice(5, 7)) - 1 + dir;
     return ymd(Date.UTC(y, m, 1));
