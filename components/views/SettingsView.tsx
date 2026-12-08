@@ -1,6 +1,6 @@
 'use client';
 
-import { useEffect, useState } from 'react';
+import { useEffect, useRef, useState } from 'react';
 import { ACCESS_LEVELS, DEPTS, FEATURE_ACCESS, FEATURES, featurePeople, type AccessLevel, type AccessRule, type Feature, type FeatureAccess, type FeatureRule } from '@/lib/types';
 import { useDataset } from '@/lib/useDataset';
 import { useDashboard } from '../DashboardContext';
@@ -26,8 +26,14 @@ export default function SettingsView({ onBack }: { onBack: () => void }) {
   const [newEmail, setNewEmail] = useState('');
   const [newName, setNewName] = useState('');
   const [newRole, setNewRole] = useState<AccessLevel>('manager');
-  const [saving, setSaving] = useState<string | null>(null);
+  // Auto-save (Dec 8, 2026): every change saves on its own — the level and
+  // department ticks at once, the Projects box 800 ms after typing stops (or
+  // when it loses focus). Each row shows Saving… / Saved / the error.
+  const [status, setStatus] = useState<Record<string, { state: 'saving' | 'saved' | 'error'; message?: string }>>({});
   const [err, setErr] = useState('');
+  const draftsRef = useRef<Draft[]>([]);
+  const timers = useRef(new Map<string, ReturnType<typeof setTimeout>>());
+  const chains = useRef(new Map<string, Promise<void>>());
   // Only the Super Admin (Samer) can touch a Super Admin's row or hand out
   // Admin. An Admin viewer sees those rows locked and can't pick Admin (or
   // Super Admin) in the dropdowns; the server enforces the same rules.
@@ -42,47 +48,84 @@ export default function SettingsView({ onBack }: { onBack: () => void }) {
 
   const projectNames = [...new Set(projects.data.map((p) => p.name))].sort((a, b) => a.localeCompare(b, undefined, { numeric: true }));
 
-  const toggleDept = (i: number, d: string) => {
-    setDrafts((ds) => ds.map((x, j) => {
-      if (j !== i) return x;
-      const next = new Set(x.depts);
-      if (next.has(d)) next.delete(d); else next.add(d);
-      return { ...x, depts: next };
-    }));
+  useEffect(() => { draftsRef.current = drafts; }, [drafts]);
+  // Leaving Settings with a Projects edit still waiting: save it now rather than drop it.
+  useEffect(() => () => {
+    for (const [k, t] of timers.current) { clearTimeout(t); saveNow(k); }
+  // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, []);
+
+  const keyOf = (email: string) => email.toLowerCase();
+
+  /** Save the row's latest draft; saves for one person run one after another. */
+  const saveNow = (email: string) => {
+    const k = keyOf(email);
+    timers.current.delete(k);
+    const run = async () => {
+      const d = draftsRef.current.find((x) => keyOf(x.email) === k);
+      if (!d) return;
+      setStatus((st) => ({ ...st, [k]: { state: 'saving' } }));
+      try {
+        await save(d);
+        setStatus((st) => ({ ...st, [k]: { state: 'saved' } }));
+      } catch (e) {
+        setStatus((st) => ({ ...st, [k]: { state: 'error', message: e instanceof Error ? e.message : 'Couldn’t save.' } }));
+      }
+    };
+    const next = (chains.current.get(k) || Promise.resolve()).then(run);
+    chains.current.set(k, next);
   };
+
+  /** Change a row and schedule its save (0 = right away). */
+  const edit = (i: number, change: (d: Draft) => Draft, delay = 0) => {
+    const cur = draftsRef.current[i];
+    if (!cur) return;
+    const updated = change(cur);
+    const nextDrafts = draftsRef.current.map((x, j) => (j === i ? updated : x));
+    draftsRef.current = nextDrafts;
+    setDrafts(nextDrafts);
+    const k = keyOf(updated.email);
+    const t = timers.current.get(k);
+    if (t) clearTimeout(t);
+    if (delay > 0) timers.current.set(k, setTimeout(() => saveNow(updated.email), delay));
+    else saveNow(updated.email);
+  };
+  const flush = (email: string) => { if (timers.current.has(keyOf(email))) saveNow(email); };
+
+  const toggleDept = (i: number, d: string) => edit(i, (x) => {
+    const next = new Set(x.depts);
+    if (next.has(d)) next.delete(d); else next.add(d);
+    return { ...x, depts: next };
+  });
 
   const save = async (d: Draft) => {
     setErr('');
-    setSaving(d.email);
-    try {
-      const res = await fetch('/api/access', {
-        method: 'POST',
-        headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({
-          email: d.email,
-          name: d.name,
-          departments: [...d.depts].join(', '),
-          projects: d.projects.trim(),
-          role: d.role,
-        }),
-      });
-      if (!res.ok) {
-        const b = await res.json().catch(() => ({}));
-        throw new Error((b as { message?: string }).message || 'Couldn’t save.');
-      }
-      acc.refresh();
-    } catch (e) {
-      setErr(e instanceof Error ? e.message : 'Couldn’t save.');
-    } finally {
-      setSaving(null);
+    const res = await fetch('/api/access', {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({
+        email: d.email,
+        name: d.name,
+        departments: [...d.depts].join(', '),
+        projects: d.projects.trim(),
+        role: d.role,
+      }),
+    });
+    if (!res.ok) {
+      const b = await res.json().catch(() => ({}));
+      throw new Error((b as { message?: string }).message || 'Couldn’t save.');
     }
+    acc.refresh();
   };
 
   const addPerson = () => {
     const email = newEmail.trim();
     if (!email.includes('@')) { setErr('Enter an email address.'); return; }
     if (drafts.some((d) => d.email.toLowerCase() === email.toLowerCase())) { setErr('That person is already listed.'); return; }
-    setDrafts((ds) => [...ds, { email, name: newName.trim(), depts: new Set(), projects: '', role: newRole }]);
+    const added: Draft = { email, name: newName.trim(), depts: new Set(), projects: '', role: newRole };
+    draftsRef.current = [...draftsRef.current, added];
+    setDrafts(draftsRef.current);
+    saveNow(email);
     setNewEmail('');
     setNewName('');
     setNewRole('manager');
@@ -97,8 +140,8 @@ export default function SettingsView({ onBack }: { onBack: () => void }) {
         Choose what each person can see. A person with no row here sees everything. Once a row exists,
         they see only the departments ticked plus the projects listed — and nothing else. Leave a person’s
         Projects blank for none; “All” means every project. You always see
-        everything. Changes take effect when they reload the dashboard. Departments and projects are saved
-        to the Access tab of the Roles Matrix sheet, so you can edit them there too.
+        everything. Changes save on their own as you make them and take effect when people reload the dashboard.
+        They’re saved to the Access tab of the Roles Matrix sheet, so you can edit them there too.
       </p>
       <ul className="pt-acc-levels">
         {ACCESS_LEVELS.map((l) => (
@@ -134,7 +177,7 @@ export default function SettingsView({ onBack }: { onBack: () => void }) {
                   <td>
                     <select className="pt-acc-input pt-acc-select" value={d.role} aria-label="Access level"
                       disabled={rowLocked}
-                      onChange={(e) => setDrafts((ds) => ds.map((x, j) => (j === i ? { ...x, role: e.target.value as AccessLevel } : x)))}>
+                      onChange={(e) => { const role = e.target.value as AccessLevel; edit(i, (x) => ({ ...x, role })); }}>
                       {ACCESS_LEVELS.map((l) => (
                         <option key={l.value} value={l.value}
                           disabled={!viewerIsSuperAdmin && (l.value === 'super-admin' || (l.value === 'admin' && d.role !== 'admin'))}>
@@ -155,16 +198,26 @@ export default function SettingsView({ onBack }: { onBack: () => void }) {
                   <td>
                     <input className="pt-acc-input" value={d.projects} list="pt-project-names"
                       placeholder="Project names, comma-separated" aria-label="Projects" disabled={rowLocked}
-                      onChange={(e) => setDrafts((ds) => ds.map((x, j) => (j === i ? { ...x, projects: e.target.value } : x)))} />
+                      onChange={(e) => { const projects = e.target.value; edit(i, (x) => ({ ...x, projects }), 800); }}
+                      onBlur={() => flush(d.email)} />
                     <datalist id="pt-project-names">
                       {projectNames.map((n) => <option key={n} value={n} />)}
                     </datalist>
                   </td>
                   <td>
                     <div className="pt-acc-actions">
-                      <button type="button" className="pt-acc-save" disabled={rowLocked || saving === d.email} onClick={() => save(d)}>
-                        {saving === d.email ? 'Saving…' : 'Save'}
-                      </button>
+                      {(() => {
+                        const st = status[keyOf(d.email)];
+                        if (!st) return null;
+                        if (st.state === 'error') {
+                          return (
+                            <span className="pt-acc-status pt-acc-status-err" title={st.message}>
+                              Not saved · <button type="button" className="pt-acc-retry" onClick={() => saveNow(d.email)}>Retry</button>
+                            </span>
+                          );
+                        }
+                        return <span className="pt-acc-status">{st.state === 'saving' ? 'Saving…' : 'Saved ✓'}</span>;
+                      })()}
                       {acc.data.some((r) => r.email.toLowerCase() === d.email.toLowerCase()) && (
                         <button type="button" className="pt-acc-save" title="See the dashboard as this person sees it (saved settings)"
                           onClick={() => startPreview({ kind: 'person', email: d.email, name: d.name })}>
