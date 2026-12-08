@@ -1,7 +1,7 @@
 'use client';
 
 import type {
-  AgendaNoteRow, AppfolioIncomeStatementRow, AppfolioLeaseExpirationRow, AppfolioLoanRow, AppfolioRentRollRow, AppfolioSpendRow, AppfolioWorkOrderRow, CrmContactRow, HoursRow, LegalDocRow, ManualTaskNote, MeetingRow,
+  AgendaMarkRow, AgendaNoteRow, AppfolioIncomeStatementRow, AppfolioLeaseExpirationRow, AppfolioLoanRow, AppfolioRentRollRow, AppfolioSpendRow, AppfolioWorkOrderRow, CrmContactRow, HoursRow, LegalDocRow, ManualTaskNote, MeetingRow,
   MyTaskRow, PhaseRow, ProformaSection, ProjectRateRow, ProjectRow, PropertyPortfolioRow, QbArRow, QbSalesRow, RosterRow, SanadTaskRow, SavedLegalDocRow, TaskRow, TimeEntryRow, TodayEvent,
 } from './types';
 import { useDataset } from './useDataset';
@@ -90,3 +90,7 @@ export const usePeople = (on = true) => useDataset<CrmContactRow>(on ? '/api/peo
 export const useSanadTasks = (on = true) => useDataset<SanadTaskRow>(on ? '/api/sanad' : null);
 /** Sanad: the signed-in user's open tasks, read-only (Home). */
 export const useMySanadTasks = (on = true) => useDataset<SanadTaskRow>(on ? '/api/sanad/mine' : null);
+
+/** Agenda choices for one project (Sanad items placed on topics, starred tasks), from the Agenda Topics tab. */
+export const useAgendaMarks = (projectId: string | null) =>
+  useDataset<AgendaMarkRow>(projectId ? `/api/agenda-topics?project=${encodeURIComponent(projectId)}` : null);

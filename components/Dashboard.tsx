@@ -333,7 +333,7 @@ export default function Dashboard({ userbar, userEmail, userName }: { userbar?: 
   }, [projectId, hidden]);
 
   const state: DashboardState = {
-    dept, section, view, skView, projectId, project, projects: { ...projects, data: rows }, hidden, showHidden, portfolio, selectedProperty, isAdmin, role: myRole, canEdit, canManageAccess, canSeeProperties, hasFeature, preview: previewOn, startPreview, exitPreview, page,
+    dept, section, view, skView, projectId, project, projects: { ...projects, data: rows }, hidden, showHidden, portfolio, selectedProperty, isAdmin, role: myRole, myEmail, canEdit, canManageAccess, canSeeProperties, hasFeature, preview: previewOn, startPreview, exitPreview, page,
     bldg: project ? bldgOf(project.name) : null,
     selectSection, selectProject, selectProperty, selectView, selectSkView, setHidden, setPortfolio,
     toggleShowHidden: () => { setShowHidden((s) => !s); },
