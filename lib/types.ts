@@ -292,6 +292,8 @@ export interface SanadPending {
   meetings: SanadMeeting[];
   /** ok: filtered by your calendar; unavailable: no calendar access yet (sign in again); preview: an admin preview has no calendar. */
   calendar: 'ok' | 'unavailable' | 'preview' | 'sample';
+  /** Why the calendar is unavailable: 'no-token' or Google's short reason (e.g. SERVICE_DISABLED, ACCESS_TOKEN_SCOPE_INSUFFICIENT, HTTP_401). */
+  calendarReason?: string;
 }
 
 export interface SanadTaskRow {
