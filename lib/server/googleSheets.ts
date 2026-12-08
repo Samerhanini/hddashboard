@@ -137,6 +137,23 @@ export async function valuesBatchGet(spreadsheetId: string, ranges: string[]): P
   });
 }
 
+/** Append rows to a range of any spreadsheet the service account can edit. */
+export async function valuesAppendFor(spreadsheetId: string, range: string, values: unknown[][]): Promise<void> {
+  await sheetsFetchFor(spreadsheetId, `/values/${encodeURIComponent(range)}:append?valueInputOption=USER_ENTERED&insertDataOption=INSERT_ROWS`, {
+    method: 'POST',
+    body: JSON.stringify({ range, majorDimension: 'ROWS', values }),
+  });
+}
+
+/** Write several ranges of any spreadsheet the service account can edit, in one call. */
+export async function valuesBatchUpdateFor(spreadsheetId: string, data: { range: string; values: unknown[][] }[]): Promise<void> {
+  if (!data.length) return;
+  await sheetsFetchFor(spreadsheetId, `/values:batchUpdate`, {
+    method: 'POST',
+    body: JSON.stringify({ valueInputOption: 'USER_ENTERED', data: data.map((d) => ({ ...d, majorDimension: 'ROWS' })) }),
+  });
+}
+
 /** Values of a range in the HDFM master model (same service account). */
 export async function hdfmValuesGet(range: string): Promise<unknown[][]> {
   const body = await sheetsFetchFor(hdfmSpreadsheetId(), `/values/${encodeURIComponent(range)}`);

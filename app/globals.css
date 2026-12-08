@@ -360,6 +360,7 @@ body{margin:0;background:var(--color-bg);padding:24px}
 .pt-square-legal{--sq:#3d9970}
 .pt-square-settings{--sq:#d9822b}
 .pt-square-people{--sq:#0f766e}
+.pt-square-sanad{--sq:#7b4fd6}
 
 /* ---- welcome screen (home page, Dec 4, 2026) ---- */
 .pt-welcome-title{font-family:var(--font-anthropic-serif);font-weight:400;font-size:2rem;margin:0}
@@ -805,3 +806,30 @@ body{padding:12px 24px 24px}
 .pt-with-avatar{display:inline-flex;align-items:center;gap:8px;min-width:0;max-width:100%}
 .pt-with-avatar > span:last-child{overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
 @media print{.pt-avatar img{print-color-adjust:exact;-webkit-print-color-adjust:exact}}
+/* Sanad view (Dec 8, 2026): project squares on top, meeting squares below, drag to approve. */
+.pt-sn-h{font-size:15px;font-weight:600;margin:20px 0 8px;display:flex;align-items:center;gap:8px}
+.pt-sn-count{display:inline-block;min-width:22px;padding:0 7px;border-radius:999px;background:#7b4fd6;color:#fff;font-size:12px;line-height:20px;text-align:center}
+.pt-sn-hub{margin-bottom:10px}
+.pt-sn-hub-name{font-size:12px;color:var(--color-fg-muted);margin-bottom:4px}
+.pt-sn-row{display:flex;flex-wrap:wrap;gap:8px}
+.pt-sn-proj{width:112px;height:64px;display:flex;align-items:center;justify-content:center;text-align:center;padding:6px;font-size:13px;font-weight:600;line-height:1.2;border:1px solid var(--color-border-line);border-radius:var(--cds-radius);background:color-mix(in srgb, #2f6fbd 8%, var(--color-panel));transition:transform .12s, box-shadow .12s, background .12s;overflow:hidden}
+.pt-sn-proj.pt-sn-over{background:color-mix(in srgb, #7b4fd6 22%, var(--color-panel));border-color:#7b4fd6;box-shadow:0 0 0 2px #7b4fd6;transform:scale(1.04)}
+.pt-sn-meet{width:168px;min-height:84px;display:flex;flex-direction:column;justify-content:space-between;gap:6px;text-align:left;padding:10px;font:inherit;color:inherit;cursor:grab;border:1px solid color-mix(in srgb, #7b4fd6 45%, var(--color-border-line));border-radius:var(--cds-radius);background:color-mix(in srgb, #7b4fd6 8%, var(--color-panel))}
+.pt-sn-meet:active{cursor:grabbing}
+.pt-sn-meet-on{box-shadow:0 0 0 2px #7b4fd6}
+.pt-sn-meet-title{font-size:13px;font-weight:600;line-height:1.25;display:-webkit-box;-webkit-line-clamp:3;-webkit-box-orient:vertical;overflow:hidden}
+.pt-sn-meet-meta{font-size:12px;color:var(--color-fg-muted)}
+.pt-sn-open{margin-top:12px;border:1px solid color-mix(in srgb, #7b4fd6 45%, var(--color-border-line));border-radius:var(--cds-radius);padding:12px;background:var(--color-panel)}
+.pt-sn-open-head,.pt-sn-group-head{display:flex;flex-wrap:wrap;align-items:center;gap:8px}
+.pt-sn-open-head{margin-bottom:10px}
+.pt-sn-spacer{flex:1}
+.pt-sn-group{border:1px dashed var(--color-border-line);border-radius:var(--cds-radius);padding:8px 10px;margin-top:8px;cursor:grab;background:var(--color-panel-alt)}
+.pt-sn-grip{color:var(--color-fg-muted)}
+.pt-sn-task{display:flex;align-items:baseline;gap:8px;padding:6px 0;border-top:1px solid var(--color-border-line);cursor:grab}
+.pt-sn-group-head + .pt-sn-task{margin-top:6px}
+.pt-sn-task-text{flex:1;min-width:0}
+.pt-sn-task-meta{font-size:12px;color:var(--color-fg-muted);white-space:nowrap}
+.pt-sn-x{border:0;background:none;color:var(--color-fg-muted);font-size:18px;line-height:1;cursor:pointer;padding:0 4px}
+.pt-sn-x:hover{color:var(--color-bad)}
+.pt-sn-pick{height:32px}
+.pt-sn-msg{margin:0 0 8px;font-size:14px}

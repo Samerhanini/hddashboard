@@ -56,6 +56,8 @@ export interface DashboardState {
   goDocuments: () => void;
   goSettings: () => void;
   goPeople: () => void;
+  /** Tier 3 Sanad: approve meeting tasks (Sanad feature). */
+  goSanad: () => void;
   /** Legal document the master Legal page should open (set by the project Legal tab). */
   legalDocRequest: LegalDocId | null;
   requestLegalDoc: (d: LegalDocId | null) => void;

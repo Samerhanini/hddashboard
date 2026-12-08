@@ -1,0 +1,26 @@
+import { NextResponse } from 'next/server';
+import { auth } from '@/auth';
+import { requireFeature } from '@/lib/server/features';
+import { readIdentity } from '@/lib/server/preview';
+import { loadSanadPending } from '@/lib/server/sanadInbox';
+
+// GET: the Sanad view — project squares and the meeting notes waiting for
+// approval in Sanad's Inbox tabs, limited to meetings on the person's own
+// Google Calendar (an admin preview has no calendar, so it shows none).
+export async function GET() {
+  const off = await requireFeature('sanad');
+  if (off) return off;
+  const who = await readIdentity().catch(() => null);
+  if (who instanceof NextResponse) return who;
+  if (!who) return NextResponse.json({ error: 'Could not load the Sanad view.' }, { status: 502 });
+  try {
+    const session = await auth();
+    const token = (session as { accessToken?: string } | null)?.accessToken || null;
+    const { raw: _raw, ...data } = await loadSanadPending(who.previewing ? null : token, who.previewing);
+    void _raw;
+    return NextResponse.json(data, { headers: { 'Cache-Control': 'no-store' } });
+  } catch (err) {
+    console.error('sanad pending failed', err);
+    return NextResponse.json({ error: 'Could not load the meeting notes from Sanad.' }, { status: 502 });
+  }
+}

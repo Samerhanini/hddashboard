@@ -48,7 +48,7 @@ export const OP_HIDDEN_VIEWS: View[] = ['overview', 'agenda', 'schedule', 'profo
 /** Pages behind the sidebar navigation: Home (welcome), Properties (AppFolio),
  *  Projects (the project dashboard), Documents (form documents), Settings
  *  (access, admin only), People (CRM contacts). Home is the landing page. */
-export type Page = 'home' | 'properties' | 'main' | 'documents' | 'settings' | 'people';
+export type Page = 'home' | 'properties' | 'main' | 'documents' | 'settings' | 'people' | 'sanad';
 
 export interface ProjectRow {
   id: string;
@@ -250,6 +250,48 @@ export interface ManualTaskNote {
 }
 
 /** One open task from Sanad (the Google Chat task bot), read from the Hanini Group Master Sheet. Read-only. */
+/** A project square on the Sanad view: one row of a hub's Projects tab. */
+export interface SanadProject {
+  /** `${prefix}|${name}` — unique across hubs. */
+  key: string;
+  hub: string;
+  /** The hub's tab prefix ('' for Development, 'JT ', 'BS ' …). */
+  prefix: string;
+  name: string;
+}
+
+/** One meeting next step waiting in a hub's Inbox tab (Action still blank). */
+export interface SanadPendingItem {
+  /** `${prefix}|${sheet row}` */
+  id: string;
+  hub: string;
+  task: string;
+  owner: string;
+  /** YYYY-MM-DD or null. */
+  due: string | null;
+  source: string;
+  /** Best-guess project square key (`${prefix}|${name}`), '' when unsure. */
+  project: string;
+}
+
+/** A meeting's notes waiting for approval on the Sanad view. */
+export interface SanadMeeting {
+  key: string;
+  title: string;
+  /** YYYY-MM-DD or null (items that didn't come from a meeting). */
+  date: string | null;
+  /** The Gemini notes doc. */
+  link: string;
+  items: SanadPendingItem[];
+}
+
+export interface SanadPending {
+  projects: SanadProject[];
+  meetings: SanadMeeting[];
+  /** ok: filtered by your calendar; unavailable: no calendar access yet (sign in again); preview: an admin preview has no calendar. */
+  calendar: 'ok' | 'unavailable' | 'preview' | 'sample';
+}
+
 export interface SanadTaskRow {
   id: string;
   /** Sanad department hub: Development, HD + BS Joint, Brick Studios, Urban Core, AI, Marketing, Accounting, Property Management. */
@@ -345,10 +387,10 @@ export const ACCESS_LEVELS: { value: AccessLevel; label: string; description: st
  * Finance) all check the same switch. Super Admins and Admins always see
  * every feature; a feature with no setting is on for everyone.
  */
-export type Feature = View;
+export type Feature = View | 'sanad';
 export type FeatureAccess = 'everyone' | 'selected' | 'admins';
 
-export const FEATURES: { value: Feature; label: string; note?: string }[] = [
+export const FEATURES: { value: Feature; label: string; note?: string; /** Access when the Features tab has no row for it (Everyone if unset). */ defaultAccess?: FeatureAccess }[] = [
   { value: 'overview', label: 'People' },
   { value: 'agenda', label: 'Agenda' },
   { value: 'meetings', label: 'Meetings', note: 'button inside Agenda' },
@@ -358,6 +400,7 @@ export const FEATURES: { value: Feature; label: string; note?: string }[] = [
   { value: 'proforma', label: 'Proforma' },
   { value: 'legal', label: 'Documents' },
   { value: 'media', label: 'Media' },
+  { value: 'sanad', label: 'Sanad', note: 'Tier 3 page: approve meeting tasks', defaultAccess: 'admins' },
 ];
 
 export const FEATURE_ACCESS: { value: FeatureAccess; label: string }[] = [

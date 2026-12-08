@@ -26,7 +26,7 @@ const missingTab = (err: unknown) => err instanceof Error && /Unable to parse ra
 
 /** Every feature's setting, defaulting to Everyone. */
 export async function loadFeatureSettings(): Promise<Map<Feature, Setting>> {
-  const out = new Map<Feature, Setting>(FEATURES.map((f) => [f.value, { access: 'everyone', people: '' }]));
+  const out = new Map<Feature, Setting>(FEATURES.map((f) => [f.value, { access: f.defaultAccess || 'everyone', people: '' }]));
   if (!sheetsReady()) return out;
   let values: unknown[][];
   try {
@@ -106,7 +106,7 @@ export async function featureRulesFor(email: string | null | undefined): Promise
   const role = roleFor(email, rows);
   const manager = role === 'super-admin' || role === 'admin';
   return FEATURES.map(({ value }) => {
-    const s = settings.get(value) || { access: 'everyone' as const, people: '' };
+    const s = settings.get(value) || { access: FEATURES.find((f) => f.value === value)?.defaultAccess || ('everyone' as const), people: '' };
     return { feature: value, access: s.access, people: manager ? s.people : '', allowed: featureAllowed(s.access, s.people, email, role) };
   });
 }
