@@ -92,19 +92,22 @@ type Raw = SanadPendingItem & { prefix: string; row: number; link: string; title
  * example, confirmed earlier on Sanad's Chat card) is not pending: it was
  * approved before, so it never asks to be approved again.
  */
-async function loadRaw(): Promise<{ projects: SanadProject[]; people: { hub: string; name: string }[]; items: Raw[]; sent: SentRaw[] }> {
+async function loadRaw(): Promise<{ projects: SanadProject[]; people: { hub: string; name: string; email: string }[]; items: Raw[]; sent: SentRaw[] }> {
   const ranges: string[] = [];
-  for (const h of HUBS) ranges.push(`'${h.prefix}Inbox'!A1:H1000`, `'${h.prefix}Projects'!A1:A100`, `'${h.prefix}Team'!A1:A100`, `'${h.prefix}Tasks'!A1:I3000`);
+  for (const h of HUBS) ranges.push(`'${h.prefix}Inbox'!A1:H1000`, `'${h.prefix}Projects'!A1:A100`, `'${h.prefix}Team'!A1:E100`, `'${h.prefix}Tasks'!A1:I3000`);
   const got = await valuesBatchGet(sanadSpreadsheetId(), ranges);
   const projects: SanadProject[] = [];
-  const people: { hub: string; name: string }[] = [];
+  const people: { hub: string; name: string; email: string }[] = [];
   HUBS.forEach((h, i) => {
     const seenP = new Set<string>();
-    for (const r of (got[i * 4 + 2] || []).slice(1)) {
+    const team = got[i * 4 + 2] || [];
+    const th = (team[0] || []).map((x) => String(x ?? '').trim().toLowerCase());
+    const ec = th.findIndex((x) => x.includes('email'));
+    for (const r of team.slice(1)) {
       const name = cell(r, 0);
       if (!name || name.toLowerCase() === 'name' || seenP.has(name.toLowerCase())) continue;
       seenP.add(name.toLowerCase());
-      people.push({ hub: h.name, name });
+      people.push({ hub: h.name, name, email: cell(r, ec).toLowerCase() });
     }
     const seen = new Set<string>();
     for (const r of (got[i * 4 + 1] || []).slice(1)) {
@@ -137,13 +140,13 @@ async function loadRaw(): Promise<{ projects: SanadProject[]; people: { hub: str
       const task = cell(r, t);
       const pname = cell(r, pj);
       const status = cell(r, st);
-      if (!task || !pname || CLOSED_STATUS.has(status.toLowerCase())) return;
-      const p = own.find((x) => x.name.toLowerCase() === pname.toLowerCase());
-      if (!p) return;
+      if (!task || CLOSED_STATUS.has(status.toLowerCase())) return;
+      const p = pname ? own.find((x) => x.name.toLowerCase() === pname.toLowerCase()) : undefined;
       sent.push({
         id: `${h.prefix}|${n + 2}`,
         hub: h.name,
-        project: p.key,
+        project: p ? p.key : '',
+        projectName: pname,
         task,
         owner: cell(r, ow),
         due: isoDay(cell(r, du)),
@@ -256,11 +259,22 @@ function groupMeetings(items: Raw[]): SanadMeeting[] {
  * token: the person's own Google token; null in a preview or before the
  * calendar scope was granted, and then no meetings are shown.
  */
-export async function loadSanadPending(token: string | null, previewing: boolean): Promise<SanadPending & { raw: Raw[]; sentRaw: SentRaw[] }> {
-  if (!sheetsReady()) return { projects: [], people: [], meetings: [], sent: [], calendar: 'sample', raw: [], sentRaw: [] };
-  const { projects, people, items, sent: sentRaw } = await loadRaw();
-  const sent: SanadSentItem[] = sentRaw.map((x) => ({ id: x.id, hub: x.hub, project: x.project, task: x.task, owner: x.owner, due: x.due, status: x.status, source: x.source }));
-  const base = { projects, people, sent, sentRaw };
+export async function loadSanadPending(token: string | null, previewing: boolean, me?: { email: string; name: string }): Promise<SanadPending & { raw: Raw[]; sentRaw: SentRaw[] }> {
+  if (!sheetsReady()) return { projects: [], people: [], meetings: [], sent: [], myNames: [], calendar: 'sample', raw: [], sentRaw: [] };
+  const { projects, people: team, items, sent: sentRaw } = await loadRaw();
+  const sent: SanadSentItem[] = sentRaw.map((x) => ({ id: x.id, hub: x.hub, project: x.project, projectName: x.projectName, task: x.task, owner: x.owner, due: x.due, status: x.status, source: x.source }));
+  // The names this person goes by on Sanad's Team tabs (matched by email), for "My tasks only".
+  const myNames = (() => {
+    if (!me) return [];
+    const e = me.email.trim().toLowerCase();
+    const local = e.split('@')[0];
+    const names = new Set<string>();
+    for (const t of team) if (t.email && (t.email === e || t.email.split('@')[0] === local)) names.add(t.name);
+    if (me.name) names.add(me.name);
+    return [...names];
+  })();
+  const people = team.map((t) => ({ hub: t.hub, name: t.name }));
+  const base = { projects, people, sent, sentRaw, myNames };
   if (previewing) return { ...base, meetings: [], calendar: 'preview', raw: [] };
   if (!token) return { ...base, meetings: [], calendar: 'unavailable', calendarReason: 'no-token', raw: [] };
   const dates = [...new Set(items.map((i) => i.date).filter((d): d is string => !!d))];

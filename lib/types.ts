@@ -290,8 +290,10 @@ export interface SanadSentItem {
   /** `${prefix}|${sheet row}` on the hub's Tasks tab. */
   id: string;
   hub: string;
-  /** Project square key (`${prefix}|${name}`). */
+  /** Project square key (`${prefix}|${name}`); '' when the row has no project (or one not on the hub's Projects tab). */
   project: string;
+  /** The row's Project cell as written ('' when blank). */
+  projectName: string;
   task: string;
   owner: string;
   due: string | null;
@@ -301,8 +303,10 @@ export interface SanadSentItem {
 
 export interface SanadPending {
   projects: SanadProject[];
-  /** Open tasks already on the hubs' Tasks tabs, by project (not limited to your meetings). */
+  /** Open tasks already on the hubs' Tasks tabs (not limited to your meetings). */
   sent: SanadSentItem[];
+  /** The names you go by on Sanad's Team tabs (for "My tasks only"). */
+  myNames: string[];
   /** Team names per hub (from each hub's Team tab), for the owner picker. */
   people: { hub: string; name: string }[];
   meetings: SanadMeeting[];

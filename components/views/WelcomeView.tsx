@@ -1,13 +1,23 @@
 'use client';
 
-import { useMemo } from 'react';
+import { useMemo, useState } from 'react';
+import useSWR from 'swr';
 import { useMySanadTasks, useMyTasks, useProjects } from '@/lib/hooks';
+import type { MyTaskRow, SanadTaskRow } from '@/lib/types';
 import { SANAD_DOT, ZOHO_DOT, sanadHubCode, sanadInProject } from '@/lib/rules';
 import { useDashboard } from '../DashboardContext';
 
 /** One task line on a Home card: a Zoho task, or a Sanad (Chat / meeting) action item. */
 interface Item { id: string; sanad: boolean; task: string; status: string; due: string | null; source: string }
 interface Group { key: string; project_id: string | null; project_name: string; items: Item[] }
+type PersonTasks = { name: string; scope: 'all' | 'shared'; zoho: MyTaskRow[]; sanad: SanadTaskRow[] };
+
+const getJson = async <T,>(url: string): Promise<T> => {
+  const res = await fetch(url);
+  const body = await res.json().catch(() => ({}));
+  if (!res.ok) throw new Error((body as { error?: string }).error || 'Could not load.');
+  return body as T;
+};
 
 // Welcome screen (the home button): "Welcome" and the signed-in user's open
 // Zoho tasks across all their projects, one card per project. (The greeting
@@ -51,8 +61,21 @@ export default function WelcomeView({
   // Preview as a level has no single person, so there is no task list to show.
   const { preview } = useDashboard();
   const levelPreview = preview?.kind === 'role';
-  const tasks = useMyTasks(!levelPreview);
-  const sanad = useMySanadTasks(!levelPreview);
+  const myTasks = useMyTasks(!levelPreview);
+  const mySanad = useMySanadTasks(!levelPreview);
+
+  // "Show tasks for": another person's tasks, as far as your access level
+  // allows (the server decides: everything if you outrank them, otherwise
+  // shared projects and meetings only).
+  const [person, setPerson] = useState('');
+  const peopleList = useSWR<{ people: { email: string; name: string }[] }>(levelPreview ? null : '/api/people-tasks', getJson, { revalidateOnFocus: false });
+  const other = useSWR<PersonTasks>(person ? `/api/people-tasks?email=${encodeURIComponent(person)}` : null, getJson, { revalidateOnFocus: false });
+  const otherStatus: 'loading' | 'error' | 'ok' = other.error ? 'error' : other.data ? 'ok' : 'loading';
+  const tasks = person
+    ? { status: otherStatus, data: other.data?.zoho || [], source: 'live' as const }
+    : myTasks;
+  const sanad = person ? { status: otherStatus, data: other.data?.sanad || [] } : mySanad;
+  const whose = person ? other.data?.name || peopleList.data?.people.find((p) => p.email === person)?.name || 'Their' : '';
 
   const today = nyDate(new Date());
 
@@ -115,7 +138,7 @@ export default function WelcomeView({
       <div className="pt-welcome-stats">
         <div className="pt-card">
           <div className="pt-tile-value">{tasks.status === 'ok' ? groups.count : '—'}</div>
-          <div className="pt-tile-label">open tasks assigned to you</div>
+          <div className="pt-tile-label">{person ? `open tasks assigned to ${whose}` : 'open tasks assigned to you'}</div>
         </div>
         <div className="pt-card">
           <div className="pt-tile-value">{tasks.status === 'ok' ? inProgress : '—'}</div>
@@ -127,16 +150,29 @@ export default function WelcomeView({
         </div>
       </div>
       <section>
-        <h2 className="pt-h2">Your tasks</h2>
+        <div className="pt-welcome-tasks-head">
+          <h2 className="pt-h2">{person ? `${whose}’s tasks` : 'Your tasks'}</h2>
+          {!levelPreview && (
+            <select className="dash-input pt-welcome-person" value={person} onChange={(e) => setPerson(e.target.value)} aria-label="Show tasks for">
+              <option value="">Show tasks for: me</option>
+              {(peopleList.data?.people || []).map((p) => <option key={p.email} value={p.email}>{p.name}</option>)}
+            </select>
+          )}
+        </div>
+        {person && other.data?.scope === 'shared' && (
+          <p className="pt-sub" style={{ marginTop: 0 }}>Only tasks in projects and meetings you share with {whose}.</p>
+        )}
         {levelPreview && <p className="pt-empty">A level preview has no task list. Preview a person to see their tasks.</p>}
-        {tasks.status === 'loading' && <p className="pt-empty">Loading your tasks…</p>}
-        {tasks.status === 'error' && <p className="pt-empty">Couldn&rsquo;t load your tasks.</p>}
+        {tasks.status === 'loading' && <p className="pt-empty">{person ? 'Loading their tasks…' : 'Loading your tasks…'}</p>}
+        {tasks.status === 'error' && <p className="pt-empty">{person ? 'Couldn’t load their tasks.' : 'Couldn’t load your tasks.'}</p>}
         {sanad.status === 'error' && <p className="pt-empty">Couldn&rsquo;t load your Chat action items.</p>}
         {tasks.status === 'ok' && !anyTasks && (
           <p className="pt-empty">
             {tasks.source === 'sample'
               ? 'Zoho isn’t connected, so there are no live tasks to show.'
-              : 'No open tasks assigned to you.'}
+              : person
+                ? other.data?.scope === 'shared' ? `No open tasks of ${whose}’s in projects or meetings you share.` : `No open tasks assigned to ${whose}.`
+                : 'No open tasks assigned to you.'}
           </p>
         )}
         {anyTasks && (
