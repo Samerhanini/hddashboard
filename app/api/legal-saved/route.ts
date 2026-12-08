@@ -50,7 +50,7 @@ export async function POST(req: NextRequest) {
     return badInput('Invalid legal document — fill in Project Name or Property address first.');
   }
   try {
-    const { row, sheetWarning } = await saveLegalDoc(
+    const { row, sheetWarning, savedIn, folderUrl } = await saveLegalDoc(
       {
         kind: String(b.kind) as LegalDocKind,
         projectName: (b.projectName as string).trim(),
@@ -60,7 +60,7 @@ export async function POST(req: NextRequest) {
       },
       (session?.user?.email || '').trim(),
     );
-    return NextResponse.json({ ok: true, row, sheetWarning });
+    return NextResponse.json({ ok: true, row, sheetWarning, savedIn, folderUrl });
   } catch (err) {
     console.error('legal saved save failed', err);
     return NextResponse.json({ error: 'failed', message: err instanceof Error ? err.message : 'Google Drive didn’t answer. The document may or may not have been saved; check the “Hanini Hub — Legal Documents” folder before trying again.' }, { status: 502 });

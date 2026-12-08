@@ -161,7 +161,7 @@ type SaveState =
   | { status: 'idle' }
   | { status: 'needs-filing' }
   | { status: 'saving' }
-  | { status: 'saved'; docUrl: string; pdfUrl: string; sheetWarning: boolean }
+  | { status: 'saved'; docUrl: string; pdfUrl: string; sheetWarning: boolean; savedIn: string; folderUrl: string }
   | { status: 'error'; message: string };
 
 /** Save this filled-in document to Google Drive (Google Doc + PDF) via /api/legal-saved.
@@ -184,7 +184,10 @@ function SaveToDriveButton({ kind, title, projectName, property, plainText, part
         throw new Error(msg);
       }
       const row = body.row as { docUrl?: string; pdfUrl?: string } | undefined;
-      setState({ status: 'saved', docUrl: row?.docUrl || '', pdfUrl: row?.pdfUrl || '', sheetWarning: body.sheetWarning === true });
+      setState({
+        status: 'saved', docUrl: row?.docUrl || '', pdfUrl: row?.pdfUrl || '', sheetWarning: body.sheetWarning === true,
+        savedIn: typeof body.savedIn === 'string' ? body.savedIn : '', folderUrl: typeof body.folderUrl === 'string' ? body.folderUrl : '',
+      });
     } catch (err) {
       setState({ status: 'error', message: err instanceof Error ? err.message : 'Save failed.' });
     }
@@ -205,6 +208,7 @@ function SaveToDriveButton({ kind, title, projectName, property, plainText, part
           Saved to Drive: {state.docUrl ? <a href={state.docUrl} target="_blank" rel="noreferrer">Google Doc</a> : '—'}
           {state.docUrl && state.pdfUrl ? ' · ' : ''}
           {state.pdfUrl ? <a href={state.pdfUrl} target="_blank" rel="noreferrer">PDF</a> : '—'}
+          {state.savedIn ? <> in {state.folderUrl ? <a href={state.folderUrl} target="_blank" rel="noreferrer">{state.savedIn}</a> : state.savedIn}</> : ''}
           {state.sheetWarning ? ' (The Drive files are saved, but the sheet index didn’t update — the links above still work.)' : ''}
         </p>
       )}

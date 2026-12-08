@@ -27,6 +27,23 @@ const SCOPES = ['https://www.googleapis.com/auth/drive', 'https://www.googleapis
 /** Shared drive "Hanini Hub" (id 0AF6ecmHJBvIoUk9PVA) — the folder below lives there. Env override, same pattern as the sheet ids. */
 const LEGAL_DOCS_FOLDER_ID = '1ip49YKJ4FYamnvnucWDW0DYeI2nHf5EV';
 const legalDocsFolderId = () => (process.env.LEGAL_DOCS_FOLDER_ID || LEGAL_DOCS_FOLDER_ID).trim();
+/**
+ * HD project folders (Dec 8, 2026): a document filed under an HD/HDO Zoho
+ * project goes into a "Legal" subfolder of that project's own folder, so the
+ * shared drive's members can edit it at once. The project folders sit at the
+ * top of these shared drives, named by the Zoho code root ("HD744BRO-Main"
+ * → folder "HD744BRO"; HDO folders may carry a suffix, "HD611BRO-Camden").
+ * HD-Projects is searched first. UC/BS/SK projects, properties, and any
+ * project whose folder isn't found (or that the service account can't
+ * reach) keep using the central Legal Documents folder above.
+ * The service account must be a Contributor (or above) on these drives.
+ */
+const HD_PROJECT_DRIVES: { id: string; name: string }[] = [
+  { id: '0ANcWsulMkBR7Uk9PVA', name: 'HD-Projects' },
+  { id: '0ALDwmkbPsfMKUk9PVA', name: 'HD-Opportunities' },
+];
+const PROJECT_LEGAL_SUBFOLDER = 'Legal';
+const FOLDER_MIME = 'application/vnd.google-apps.folder';
 const TAB = 'Legal';
 const HEADER = ['Date', 'Project', 'Property', 'Document', 'Parties', 'Doc URL', 'PDF URL', 'Doc ID', 'PDF ID', 'Saved by'];
 const RANGE = `${TAB}!A1:J500`;
@@ -57,6 +74,10 @@ export interface SaveLegalDocResult {
   row: SavedLegalDocRow;
   /** True when the Drive files were created but the sheet row didn't land. */
   sheetWarning: boolean;
+  /** Where the files landed, e.g. "HD-Projects / HD744BRO / Legal" or "Hanini Hub — Legal Documents". */
+  savedIn: string;
+  /** Link to that folder. */
+  folderUrl: string;
 }
 
 async function driveFetch(path: string, token: string, init?: RequestInit): Promise<Record<string, unknown>> {
@@ -94,6 +115,77 @@ async function ensureFolder(token: string): Promise<string> {
   if (found.mimeType !== 'application/vnd.google-apps.folder') throw new Error('The Legal Documents folder id is not a folder in Drive.');
   folderIdCache = folderId;
   return folderIdCache;
+}
+
+/** The Zoho code root of an HD project name ("HD744BRO-Main" → "HD744BRO"), or null for non-HD names. */
+export function hdCodeRoot(projectName: string): string | null {
+  const root = projectName.trim().split(/[-\s]/)[0].toUpperCase();
+  return /^HD[A-Z0-9]{2,}$/.test(root) ? root : null;
+}
+
+/** Top-level folders of one shared drive, cached per warm function. */
+const driveFoldersCache = new Map<string, { id: string; name: string }[]>();
+async function topFolders(token: string, driveId: string): Promise<{ id: string; name: string }[]> {
+  const hit = driveFoldersCache.get(driveId);
+  if (hit) return hit;
+  const out: { id: string; name: string }[] = [];
+  let pageToken = '';
+  for (let i = 0; i < 20; i++) {
+    const q = `'${driveId}' in parents and mimeType = '${FOLDER_MIME}' and trashed = false`;
+    const params = new URLSearchParams({
+      q, corpora: 'drive', driveId, includeItemsFromAllDrives: 'true', supportsAllDrives: 'true',
+      fields: 'nextPageToken,files(id,name)', pageSize: '1000',
+    });
+    if (pageToken) params.set('pageToken', pageToken);
+    const body = await driveFetch(`/files?${params}`, token);
+    for (const f of (body.files as { id?: string; name?: string }[] | undefined) || []) {
+      if (f.id && f.name) out.push({ id: f.id, name: f.name });
+    }
+    pageToken = typeof body.nextPageToken === 'string' ? body.nextPageToken : '';
+    if (!pageToken) break;
+  }
+  driveFoldersCache.set(driveId, out);
+  return out;
+}
+
+/** Find (or create) the Legal subfolder inside a project folder. */
+async function ensureLegalSubfolder(token: string, driveId: string, parentId: string): Promise<string> {
+  const q = `'${parentId}' in parents and name = '${PROJECT_LEGAL_SUBFOLDER}' and mimeType = '${FOLDER_MIME}' and trashed = false`;
+  const params = new URLSearchParams({
+    q, corpora: 'drive', driveId, includeItemsFromAllDrives: 'true', supportsAllDrives: 'true', fields: 'files(id)',
+  });
+  const found = await driveFetch(`/files?${params}`, token);
+  const existing = ((found.files as { id?: string }[] | undefined) || [])[0]?.id;
+  if (existing) return existing;
+  const created = await driveFetch('/files?supportsAllDrives=true', token, {
+    method: 'POST',
+    body: JSON.stringify({ name: PROJECT_LEGAL_SUBFOLDER, mimeType: FOLDER_MIME, parents: [parentId] }),
+  });
+  if (typeof created.id !== 'string' || !created.id) throw new Error('Google Drive didn’t return a folder id.');
+  return created.id;
+}
+
+/**
+ * The project's own Legal folder for an HD/HDO project, or null when there is
+ * none to use (not HD, no matching folder, or the drive isn't reachable).
+ * Never throws: any failure falls back to the central folder.
+ */
+async function projectLegalFolder(token: string, projectName: string): Promise<{ id: string; label: string } | null> {
+  const code = hdCodeRoot(projectName);
+  if (!code) return null;
+  for (const drive of HD_PROJECT_DRIVES) {
+    try {
+      const folders = await topFolders(token, drive.id);
+      const match = folders.find((f) => f.name.trim().toUpperCase() === code)
+        || folders.find((f) => f.name.trim().toUpperCase().startsWith(`${code}-`));
+      if (!match) continue;
+      const legalId = await ensureLegalSubfolder(token, drive.id, match.id);
+      return { id: legalId, label: `${drive.name} / ${match.name.trim()} / ${PROJECT_LEGAL_SUBFOLDER}` };
+    } catch (err) {
+      console.warn(`legal-saved: ${drive.name} not usable for ${code}, trying the next`, err instanceof Error ? err.message : err);
+    }
+  }
+  return null;
 }
 
 /** Share one file with Samer as a writer. Best effort — a failure is logged, never fatal. */
@@ -269,13 +361,26 @@ export async function saveLegalDoc(input: SaveLegalDocInput, savedBy: string): P
   const baseName = [filing, title, input.parties.trim(), date].filter(Boolean).join(' — ');
 
   const token = await googleAccessToken(SCOPES);
-  const folderId = await ensureFolder(token);
-  await ensureFolderShared(token, folderId);
+  // HD/HDO projects: the project's own Legal folder (drive members get edit
+  // access through the shared drive). Everything else: the central folder.
+  const own = project ? await projectLegalFolder(token, project) : null;
+  let folderId: string;
+  let savedIn: string;
+  if (own) {
+    folderId = own.id;
+    savedIn = own.label;
+  } else {
+    folderId = await ensureFolder(token);
+    savedIn = 'Hanini Hub — Legal Documents';
+    await ensureFolderShared(token, folderId);
+  }
   const docId = await createGoogleDoc(token, folderId, baseName, input.plainText);
   const pdfId = await uploadPdf(token, folderId, docId, baseName);
-  // Belt and braces on top of the folder share, so the returned links open for Samer.
-  await shareWithSamer(token, docId);
-  await shareWithSamer(token, pdfId);
+  if (!own) {
+    // Belt and braces on top of the folder share, so the returned links open for Samer.
+    await shareWithSamer(token, docId);
+    await shareWithSamer(token, pdfId);
+  }
   const row: SavedLegalDocRow = {
     id: '',
     date,
@@ -300,5 +405,5 @@ export async function saveLegalDoc(input: SaveLegalDocInput, savedBy: string): P
     console.error('legal-saved: sheet index failed, Drive files are saved', err);
     sheetWarning = true;
   }
-  return { row, sheetWarning };
+  return { row, sheetWarning, savedIn, folderUrl: `https://drive.google.com/drive/folders/${folderId}` };
 }
