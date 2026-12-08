@@ -48,7 +48,7 @@ export const OP_HIDDEN_VIEWS: View[] = ['overview', 'agenda', 'schedule', 'profo
 /** Pages behind the sidebar navigation: Home (welcome), Properties (AppFolio),
  *  Projects (the project dashboard), Documents (form documents), Settings
  *  (access, admin only), People (CRM contacts). Home is the landing page. */
-export type Page = 'home' | 'properties' | 'main' | 'documents' | 'settings' | 'people' | 'sanad';
+export type Page = 'home' | 'properties' | 'main' | 'documents' | 'settings' | 'people' | 'sanad' | 'timesheets';
 
 export interface ProjectRow {
   id: string;
@@ -151,6 +151,44 @@ export interface HoursByPersonRow {
  * This is the BILLABLE rate — what the person's hour is billed at — not
  * `budget.cost_per_hour`, the internal staff cost, which is never used here.
  */
+/**
+ * One day of one person's logged time on one task (Zoho time logs), summed
+ * over that day's entries and split by billable / non-billable. Feeds the
+ * Timesheets page and the Resources period picker (Dec 8, 2026).
+ */
+export interface TimeEntryRow {
+  project_id: string;
+  task_id: string;
+  task: string;
+  person: string;
+  email?: string;
+  /** YYYY-MM-DD; '' when Zoho sent no readable date. */
+  date: string;
+  hours: number;
+  billable: boolean;
+}
+
+/** A time entry as the Timesheets page gets it: with its project, and (admins only) its billable value. */
+export interface TimesheetEntry extends TimeEntryRow {
+  project: string;
+  /** Hours × the person's billable rate on that project. Super Admins and Admins only. */
+  value?: number;
+}
+
+/** /api/timesheets answer. */
+export interface TimesheetAnswer {
+  entries: TimesheetEntry[];
+  /** all = every project; projects = the viewer's own departments and projects; own = only the viewer's own hours. */
+  scope: 'all' | 'projects' | 'own';
+  /** Whether billable values are included (Super Admins and Admins). */
+  showValue: boolean;
+  source: 'sample' | 'live';
+  /** Projects whose time logs couldn't be read. */
+  failed: string[];
+  from: string;
+  to: string;
+}
+
 export interface ProjectRateRow {
   person: string;
   email: string;
@@ -413,7 +451,7 @@ export const ACCESS_LEVELS: { value: AccessLevel; label: string; description: st
  * Finance) all check the same switch. Super Admins and Admins always see
  * every feature; a feature with no setting is on for everyone.
  */
-export type Feature = View | 'sanad';
+export type Feature = View | 'sanad' | 'timesheets';
 export type FeatureAccess = 'everyone' | 'selected' | 'admins';
 
 export const FEATURES: { value: Feature; label: string; note?: string; /** Access when the Features tab has no row for it (Everyone if unset). */ defaultAccess?: FeatureAccess }[] = [
@@ -427,6 +465,7 @@ export const FEATURES: { value: Feature; label: string; note?: string; /** Acces
   { value: 'legal', label: 'Documents' },
   { value: 'media', label: 'Media' },
   { value: 'sanad', label: 'Sanad', note: 'Tier 3 page: approve meeting tasks', defaultAccess: 'admins' },
+  { value: 'timesheets', label: 'Timesheets', note: 'Tier 3 page: hours by week or month', defaultAccess: 'admins' },
 ];
 
 export const FEATURE_ACCESS: { value: FeatureAccess; label: string }[] = [

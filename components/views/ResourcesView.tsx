@@ -1,11 +1,30 @@
 'use client';
 
-import { useMemo } from 'react';
+import { useMemo, useState } from 'react';
 import * as d3 from 'd3';
 import { COLORS } from '@/lib/rules';
-import { useProjectHours, useProjectRates } from '@/lib/hooks';
-import type { HoursByPersonRow, HoursRow, ProjectRateRow } from '@/lib/types';
+import { useProjectHours, useProjectRates, useProjectTimeEntries } from '@/lib/hooks';
+import { periodFor, todayYmd, type PeriodKind } from '@/lib/period';
+import type { HoursByPersonRow, HoursRow, ProjectRateRow, TimeEntryRow } from '@/lib/types';
 import { useDashboard } from '../DashboardContext';
+import PeriodPicker from '../PeriodPicker';
+
+/** Time entries inside a date range, summed back into one row per (task, person) like the all-time hours. */
+function entriesToHours(entries: TimeEntryRow[], from: string, to: string): HoursRow[] {
+  const inRange = entries.filter((e) => e.date && e.date >= from && e.date <= to);
+  const rows = new Map<string, HoursRow>();
+  const people = new Map<string, Set<string>>();
+  const taskHours = new Map<string, number>();
+  inRange.forEach((e) => {
+    const key = e.task_id + '|' + e.person;
+    const r = rows.get(key) || { project_id: e.project_id, task_id: e.task_id, task: e.task, person: e.person, email: e.email, owners: 0, task_hours: 0, hours: 0 };
+    r.hours += e.hours;
+    rows.set(key, r);
+    people.set(e.task_id, (people.get(e.task_id) || new Set()).add(e.person));
+    taskHours.set(e.task_id, (taskHours.get(e.task_id) || 0) + e.hours);
+  });
+  return [...rows.values()].map((r) => ({ ...r, owners: people.get(r.task_id)!.size, task_hours: taskHours.get(r.task_id)! }));
+}
 
 const fmtNum = d3.format(',');
 const fmt1 = d3.format(',.1f');
@@ -46,20 +65,33 @@ export function hoursByPerson(rows: HoursRow[], rates: ProjectRateRow[] = []): H
 /** Hours by person card (hoursTitle + hoursBody), with billable rates and costs from Zoho. */
 export default function ResourcesView() {
   const { project, projectId } = useDashboard();
-  const raw = useProjectHours(projectId);
+  // Period picker (Dec 8, 2026): All time reads the project's hours as before;
+  // a week or month cuts the same Zoho time logs by the day they were logged.
+  const [kind, setKind] = useState<PeriodKind>('all');
+  const [anchor, setAnchor] = useState(todayYmd);
+  const period = useMemo(() => periodFor(kind, anchor), [kind, anchor]);
+  const all = useProjectHours(projectId);
+  const entries = useProjectTimeEntries(kind === 'all' ? null : projectId);
+  const raw = kind === 'all' ? all : entries;
   const rates = useProjectRates(projectId);
-  const rows = useMemo(
-    () => (raw.status === 'ok' ? hoursByPerson(raw.data, rates.status === 'ok' ? rates.data : []) : null),
-    [raw.status, raw.data, rates.status, rates.data],
+  const periodRows = useMemo(
+    () => (kind !== 'all' && entries.status === 'ok' ? entriesToHours(entries.data, period.from, period.to) : null),
+    [kind, entries.status, entries.data, period.from, period.to],
   );
-  const exact = raw.exact === true;
+  const rows = useMemo(() => {
+    if (raw.status !== 'ok') return null;
+    return hoursByPerson(kind === 'all' ? all.data : periodRows || [], rates.status === 'ok' ? rates.data : []);
+  }, [raw.status, kind, all.data, periodRows, rates.status, rates.data]);
+  const exact = kind === 'all' ? all.exact === true : true;
+  const noDates = kind !== 'all' && entries.status === 'ok' && entries.source === 'live' && entries.exact === false;
   // Rates are unavailable when Zoho answered but the token lacks the users scope.
   const ratesAvailable = rates.status !== 'ok' || rates.available !== false;
   const noRate = rows ? rows.filter((r) => r.rate_per_hour == null).map((r) => r.person) : [];
 
   let body: React.ReactNode = null;
-  if (raw.status === 'error') body = <div className="pt-empty">Failed to load</div>;
-  else if (rows && !rows.length) body = <div className="pt-empty">No hours are logged on this project’s tasks in Zoho.</div>;
+  if (raw.status === 'error') body = <div className="pt-empty">{raw.message || 'Failed to load'}</div>;
+  else if (noDates) body = <div className="pt-empty">Weeks and months need exact Zoho time logs (the ZohoProjects.timesheets.READ scope), which this connection doesn’t have yet. All time still works.</div>;
+  else if (rows && !rows.length) body = <div className="pt-empty">{kind === 'all' ? 'No hours are logged on this project’s tasks in Zoho.' : `No hours were logged on this project in ${period.label}.`}</div>;
   else if (rows) {
     const total = d3.sum(rows, (r) => r.hours);
     const totalCost = d3.sum(rows, (r) => r.cost || 0);
@@ -69,7 +101,7 @@ export default function ResourcesView() {
       <>
         <div className="pt-table-wrap">
           <table className="pt-table pt-hours-table">
-            <thead><tr><th>Person</th><th className="pt-num">Hours</th><th className="pt-num">Share</th><th className="pt-num">Tasks with hours</th><th className="pt-num">Of which shared</th><th className="pt-num">Cost per hour</th><th className="pt-num">Total cost</th></tr></thead>
+            <thead><tr><th>Person</th><th className="pt-num">Hours</th><th className="pt-num">Share</th><th className="pt-num">Tasks with hours</th><th className="pt-num">Of which shared</th><th className="pt-num">Billable rate</th><th className="pt-num">Billable value</th></tr></thead>
             <tbody>
               {rows.map((r) => (
                 <tr key={r.person}>
@@ -98,12 +130,12 @@ export default function ResourcesView() {
         </div>
         <div className="pt-empty">
           {exact
-            ? `${fmt1(total)} hours logged in total${hasCost ? `, ${fmtMoney(totalCost)} at billable rates` : ''}. From Zoho time logs (billable and non-billable): every entry counts under the person who logged it, on the task they logged it against — nothing is split between owners. Cost per hour is each person's billable rate from Zoho Projects, and total cost is hours × that rate.`
+            ? `${fmt1(total)} hours logged ${kind === 'all' ? 'in total' : 'in ' + period.label}${hasCost ? `, ${fmtMoney(totalCost)} at billable rates` : ''}. From Zoho time logs (billable and non-billable): every entry counts under the person who logged it, on the task they logged it against — nothing is split between owners. Billable rate is each person's billable rate from Zoho Projects, and billable value is hours × that rate.`
             : `${fmt1(total)} hours logged in total${hasCost ? `, ${fmtMoney(totalCost)} at billable rates` : ''}. Hours on a task with several owners are divided equally between them, so per-person figures are estimates, not timesheet records.${raw.source === 'live' ? ' Exact time logs need the ZohoProjects.timesheets.READ scope on the dashboard’s Zoho Self Client.' : ''}`}
           {raw.truncated ? ' Only the first 2,000 tasks were read.' : ''}
-          {!ratesAvailable ? ' Billable rates need the ZohoProjects.users.READ scope on the dashboard’s Zoho Self Client, so costs show as — until then.' : ''}
-          {ratesAvailable && noRate.length ? ` No billable rate is set in Zoho for ${noRate.join(', ')} — their cost shows as —.` : ''}
-          {rates.status === 'error' ? ` Billable rates couldn’t be loaded (${rates.message || 'unknown error'}), so costs show as —.` : ''}
+          {!ratesAvailable ? ' Billable rates need the ZohoProjects.users.READ scope on the dashboard’s Zoho Self Client, so billable values show as — until then.' : ''}
+          {ratesAvailable && noRate.length ? ` No billable rate is set in Zoho for ${noRate.join(', ')} — their billable value shows as —.` : ''}
+          {rates.status === 'error' ? ` Billable rates couldn’t be loaded (${rates.message || 'unknown error'}), so billable values show as —.` : ''}
         </div>
       </>
     );
@@ -111,8 +143,13 @@ export default function ResourcesView() {
 
   return (
     <section className="pt-card" id="project-hours">
-      <h2 className="pt-h2">{project ? project.name + ' — hours by person' : 'Hours by person'}</h2>
-      <p className="pt-sub">{exact ? 'Exact timesheet records from Zoho Projects: each person’s own logged hours' : 'Estimate from Zoho Projects: hours logged on each task, split evenly between the task’s owners'}</p>
+      <div className="pt-res-head">
+        <div>
+          <h2 className="pt-h2">{project ? project.name + ' — hours by person' : 'Hours by person'}</h2>
+          <p className="pt-sub">{exact ? 'Exact timesheet records from Zoho Projects: each person’s own logged hours' : 'Estimate from Zoho Projects: hours logged on each task, split evenly between the task’s owners'}</p>
+        </div>
+        <PeriodPicker kind={kind} anchor={anchor} allowAll onChange={(k, a) => { setKind(k); setAnchor(a); }} />
+      </div>
       <div className={raw.status === 'loading' ? 'dash-skeleton' : undefined} style={raw.status === 'loading' ? { minHeight: 100 } : undefined}>{body}</div>
     </section>
   );

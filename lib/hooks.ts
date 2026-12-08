@@ -2,7 +2,7 @@
 
 import type {
   AgendaNoteRow, AppfolioIncomeStatementRow, AppfolioLeaseExpirationRow, AppfolioLoanRow, AppfolioRentRollRow, AppfolioSpendRow, AppfolioWorkOrderRow, CrmContactRow, HoursRow, LegalDocRow, ManualTaskNote, MeetingRow,
-  MyTaskRow, PhaseRow, ProformaSection, ProjectRateRow, ProjectRow, PropertyPortfolioRow, QbArRow, QbSalesRow, RosterRow, SanadTaskRow, SavedLegalDocRow, TaskRow, TodayEvent,
+  MyTaskRow, PhaseRow, ProformaSection, ProjectRateRow, ProjectRow, PropertyPortfolioRow, QbArRow, QbSalesRow, RosterRow, SanadTaskRow, SavedLegalDocRow, TaskRow, TimeEntryRow, TodayEvent,
 } from './types';
 import { useDataset } from './useDataset';
 import { RULES } from './validate';
@@ -23,6 +23,10 @@ export const useProjectHours = (projectId: string | null) =>
   useDataset<HoursRow>(projectId ? `/api/projects/${projectId}/hours` : null);
 
 /** projectRates: billable rate per hour for each user on the selected project (Zoho Projects users). */
+/** projectTimeEntries: the project's logged hours by day, for the Resources period picker. */
+export const useProjectTimeEntries = (projectId: string | null) =>
+  useDataset<TimeEntryRow>(projectId ? `/api/projects/${projectId}/time-entries` : null);
+
 export const useProjectRates = (projectId: string | null) =>
   useDataset<ProjectRateRow>(projectId ? `/api/projects/${projectId}/rates` : null);
 

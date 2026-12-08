@@ -17,6 +17,7 @@ import SettingsView from './views/SettingsView';
 import FormsView from './views/FormsView';
 import WelcomeView from './views/WelcomeView';
 import SanadView from './views/SanadView';
+import TimesheetsView from './views/TimesheetsView';
 import PropertiesView from './views/PropertiesView';
 import SkPnLView from './views/SkPnLView';
 import SkLeasingView from './views/SkLeasingView';
@@ -63,7 +64,7 @@ export default function Dashboard({ userbar, userEmail, userName }: { userbar?: 
   const [navOpen, setNavOpen] = useState(true);
   const [page, setPage] = useState<Page>('home');
   // Where Documents/Settings return to (home, properties, main or people).
-  const [prevPage, setPrevPage] = useState<'home' | 'properties' | 'main' | 'people' | 'sanad'>('main');
+  const [prevPage, setPrevPage] = useState<'home' | 'properties' | 'main' | 'people' | 'sanad' | 'timesheets'>('main');
   const openAux = useCallback((p: 'documents' | 'settings') => {
     setPrevPage((cur) => (page === 'documents' || page === 'settings' ? cur : page));
     setPage(p);
@@ -141,7 +142,7 @@ export default function Dashboard({ userbar, userEmail, userName }: { userbar?: 
   const featureRules = useDataset<FeatureRule>('/api/features');
   const hasFeature = useCallback((f: Feature) => {
     // Sanad is off until the rules say otherwise (admins-only by default).
-    if (featureRules.status !== 'ok') return f !== 'sanad';
+    if (featureRules.status !== 'ok') return f !== 'sanad' && f !== 'timesheets';
     const r = featureRules.data.find((x) => x.feature === f);
     if (!r) return true;
     return previewOn ? featureAllowed(r.access, r.people, myEmail, myRole) : r.allowed;
@@ -236,6 +237,7 @@ export default function Dashboard({ userbar, userEmail, userName }: { userbar?: 
   const goHome = useCallback(() => setPage('home'), []);
   const goPeople = useCallback(() => setPage('people'), []);
   const goSanad = useCallback(() => setPage('sanad'), []);
+  const goTimesheets = useCallback(() => setPage('timesheets'), []);
   const goDocuments = useCallback(() => toggleAux('documents'), [toggleAux]);
   const goSettings = useCallback(() => toggleAux('settings'), [toggleAux]);
 
@@ -335,7 +337,7 @@ export default function Dashboard({ userbar, userEmail, userName }: { userbar?: 
     bldg: project ? bldgOf(project.name) : null,
     selectSection, selectProject, selectProperty, selectView, selectSkView, setHidden, setPortfolio,
     toggleShowHidden: () => { setShowHidden((s) => !s); },
-    goHome, goProjects, goDocuments, goSettings, goPeople, goSanad,
+    goHome, goProjects, goDocuments, goSettings, goPeople, goSanad, goTimesheets,
     legalDocRequest, requestLegalDoc: setLegalDocRequest, openLegalDoc,
     taskFocus, openTask, clearTaskFocus,
   };
@@ -432,6 +434,8 @@ export default function Dashboard({ userbar, userEmail, userName }: { userbar?: 
             <PeopleView />
           ) : page === 'sanad' ? (
             hasFeature('sanad') ? <SanadView /> : <p className="pt-empty">The Sanad view isn&rsquo;t switched on for you yet.</p>
+          ) : page === 'timesheets' ? (
+            hasFeature('timesheets') ? <TimesheetsView /> : <p className="pt-empty">Timesheets aren&rsquo;t switched on for you yet.</p>
           ) : page === 'settings' ? (
             <SettingsView onBack={closeAux} />
           ) : (

@@ -23,7 +23,7 @@ const SETTINGS_ICON = (
  *  separate the tiers; there are no tier labels. Project tiles still render
  *  below this, on the Projects page only. */
 export default function TierNav() {
-  const { section, selectSection, portfolio, setPortfolio, projects, page, canManageAccess, canSeeProperties, goProjects, goDocuments, goSettings, goPeople, goSanad, hasFeature } = useDashboard();
+  const { section, selectSection, portfolio, setPortfolio, projects, page, canManageAccess, canSeeProperties, goProjects, goDocuments, goSettings, goPeople, goSanad, goTimesheets, hasFeature } = useDashboard();
   const pp = usePropertyPortfolios();
 
   // Projects in a portfolio button's group, excluding Completed/Cancelled (same as the tiles).
@@ -113,6 +113,13 @@ export default function TierNav() {
           </button>
         ) : (
           <span className="pt-square pt-square-blank" aria-hidden="true" />
+        )}
+        {hasFeature('timesheets') && (
+          <button type="button" role="tab" aria-selected={page === 'timesheets'}
+            className={'pt-square pt-square-timesheets' + (page === 'timesheets' ? ' pt-square-on' : '')}
+            aria-label="Timesheets" title="Timesheets: hours by week or month" onClick={goTimesheets}>
+            <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true"><circle cx="12" cy="12" r="9" /><path d="M12 7v5l3 2" /></svg>
+          </button>
         )}
       </div>
     </div>

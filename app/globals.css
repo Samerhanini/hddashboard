@@ -373,6 +373,7 @@ body{margin:0;background:var(--color-bg);padding:24px}
 .pt-square-settings{--sq:#d9822b}
 .pt-square-people{--sq:#0f766e}
 .pt-square-sanad{--sq:#7b4fd6}
+.pt-square-timesheets{--sq:#b45309}
 
 /* ---- welcome screen (home page, Dec 4, 2026) ---- */
 .pt-welcome-title{font-family:var(--font-anthropic-serif);font-weight:400;font-size:2rem;margin:0}
@@ -954,3 +955,36 @@ body{padding:12px 24px 24px}
 .pt-fields-edit{padding:8px 0 4px;display:flex;flex-direction:column;gap:8px}
 .pt-link-btn.pt-link-danger{color:#c0392b}
 .pt-link-btn:disabled{opacity:.5;cursor:default}
+
+/* Timesheets page + period picker (Dec 8, 2026). */
+.pt-ts-head{display:flex;align-items:center;flex-wrap:wrap;gap:12px;margin-bottom:var(--cds-gap-xs)}
+.pt-ts-head .pt-h2{margin:0 auto 0 0}
+.pt-period{display:flex;align-items:center;flex-wrap:wrap;gap:10px}
+.pt-period-kinds{display:inline-flex;border:1px solid var(--color-border-line);border-radius:6px;overflow:hidden}
+.pt-period-kind{font:inherit;font-size:var(--cds-font-size-caption);font-weight:var(--cds-font-weight-medium);height:32px;padding:0 12px;border:0;background:var(--color-panel);color:var(--color-fg-muted);cursor:pointer}
+.pt-period-kind+.pt-period-kind{border-left:1px solid var(--color-border-line)}
+.pt-period-kind:hover{color:var(--color-fg)}
+.pt-period-kind-on{background:#2f6fbd;color:#fff}
+.pt-period-kind-on:hover{color:#fff}
+.pt-period-nav{display:inline-flex;align-items:center;gap:6px}
+.pt-period-arrow{font:inherit;font-size:18px;line-height:1;width:32px;height:32px;border:1px solid var(--color-border-line);border-radius:6px;background:var(--color-panel);color:var(--color-fg);cursor:pointer}
+.pt-period-arrow:hover{border-color:var(--color-fg-muted)}
+.pt-period-label{font-size:var(--cds-font-size-caption);font-weight:var(--cds-font-weight-medium);min-width:150px;text-align:center;font-variant-numeric:tabular-nums}
+.pt-period-now{font:inherit;font-size:var(--cds-font-size-caption);background:none;border:0;color:#2f6fbd;cursor:pointer;padding:0 4px}
+.pt-period-now:hover{text-decoration:underline}
+.pt-ts-stats{margin-top:var(--cds-gap-md)}
+.pt-ts-table td{vertical-align:middle}
+.pt-ts-openable{cursor:pointer}
+.pt-ts-openable:hover td{background:color-mix(in srgb,#2f6fbd 6%,transparent)}
+.pt-ts-depth-0 .pt-ts-name{font-weight:var(--cds-font-weight-medium)}
+.pt-ts-depth-1 td{background:color-mix(in srgb,var(--color-fg) 2.5%,transparent)}
+.pt-ts-depth-2 td{background:color-mix(in srgb,var(--color-fg) 5%,transparent);color:var(--color-fg-muted)}
+.pt-ts-name{white-space:nowrap;max-width:340px;overflow:hidden;text-overflow:ellipsis}
+.pt-ts-chev{display:inline-block;width:14px;height:14px;margin-right:4px;vertical-align:-2px;color:var(--color-fg-muted);transition:transform .15s}
+.pt-ts-chev-open{transform:rotate(90deg)}
+.pt-ts-zero{color:var(--color-border-line)}
+.pt-ts-today{background:color-mix(in srgb,#2f6fbd 8%,transparent)}
+.pt-ts-total{white-space:nowrap;font-weight:var(--cds-font-weight-medium)}
+.pt-ts-muted{color:var(--color-fg-muted)}
+.pt-res-head{display:flex;align-items:flex-start;flex-wrap:wrap;gap:12px}
+.pt-res-head>div:first-child{margin-right:auto}

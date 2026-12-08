@@ -2,7 +2,7 @@
 // They accept the raw Zoho REST answer (or the connector's { data: ... } wrapper) and return the same row
 // shapes the original produced, so the UI code works unchanged.
 
-import type { CrmContactRow, HoursRow, PhaseRow, ProjectRateRow, ProjectRow, TaskRow } from '../../types';
+import type { CrmContactRow, HoursRow, PhaseRow, ProjectRateRow, ProjectRow, TaskRow, TimeEntryRow } from '../../types';
 
 /* eslint-disable @typescript-eslint/no-explicit-any */
 type Any = any;
@@ -113,6 +113,64 @@ export function parseTimelogs(answer: Any | Any[]): HoursRow[] {
       hours: Math.round(e.hours * 100) / 100, entries: e.entries,
     };
   });
+}
+
+/** A Zoho date ("12-08-2026", "2026-12-08", "Dec 08, 2026" or epoch ms) as YYYY-MM-DD; '' if unreadable. */
+export function zohoYmd(v: unknown): string {
+  if (v == null || v === '') return '';
+  if (typeof v === 'number' || /^\d{11,13}$/.test(String(v))) {
+    const d = new Date(Number(v));
+    return isNaN(+d) ? '' : d.toISOString().slice(0, 10);
+  }
+  const s = String(v).trim();
+  let m = s.match(/^(\d{4})-(\d{2})-(\d{2})/);
+  if (m) return `${m[1]}-${m[2]}-${m[3]}`;
+  m = s.match(/^(\d{1,2})[-/](\d{1,2})[-/](\d{4})/); // portal format MM-DD-YYYY
+  if (m) return `${m[3]}-${m[1].padStart(2, '0')}-${m[2].padStart(2, '0')}`;
+  const t = Date.parse(s);
+  if (isNaN(t)) return '';
+  const d = new Date(t);
+  return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`;
+}
+
+/** Billable unless Zoho says non-billable. */
+function isBillable(d: Any): boolean {
+  const v = String((d && (d.billing_status ?? d.bill_status ?? d.billing_type)) ?? '').toLowerCase().replace(/[\s_-]+/g, '');
+  if (d && d.is_billable === false) return false;
+  return !v.startsWith('non') && v !== 'false';
+}
+
+/**
+ * Same Bulk Time Logs answer as parseTimelogs, but kept by day: one row per
+ * (date, task, person, billable), so the Timesheets page and the Resources
+ * period picker can cut it into weeks and months.
+ */
+export function parseTimeEntries(answer: Any | Any[]): TimeEntryRow[] {
+  const answers: Any[] = Array.isArray(answer) ? answer : [answer];
+  const groups: Any[] = answers.flatMap((a) => { const r = rootOf(a); return (r && r.time_logs) || []; });
+  const out = new Map<string, TimeEntryRow>();
+  groups.forEach((g: Any) => {
+    ((g && g.log_details) || []).forEach((d: Any) => {
+      const h = hrs(d && d.log_hour);
+      if (!h) return;
+      const owner = (d && d.owner) || {};
+      const person = [owner.first_name, owner.last_name].filter(Boolean).join(' ') || owner.name || owner.email || 'Unassigned';
+      const mod = (d && d.module_detail) || {};
+      const type = mod.type || d.type || 'task';
+      const taskId = String(mod.id || 'general');
+      const task = decode(mod.name || (type === 'general' ? 'General log' : type === 'issue' || type === 'bug' ? 'Issue log' : ''));
+      const date = zohoYmd((d && (d.date ?? d.log_date)) ?? (g && g.date));
+      const billable = isBillable(d);
+      const key = [date, taskId, person, billable ? 1 : 0].join('|');
+      const e = out.get(key) || {
+        project_id: String((d && d.project && d.project.id) || ''), task_id: taskId, task, person,
+        email: owner.email ? String(owner.email) : undefined, date, hours: 0, billable,
+      };
+      e.hours += h;
+      out.set(key, e);
+    });
+  });
+  return [...out.values()].map((e) => ({ ...e, hours: Math.round(e.hours * 100) / 100 }));
 }
 
 /**
