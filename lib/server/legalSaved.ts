@@ -68,6 +68,13 @@ export interface SaveLegalDocInput {
   plainText: string;
   /** Every party's company (or contact name), joined with '; '. */
   parties: string;
+  /**
+   * The letter preview as HTML with its letterhead, logo and formatting
+   * (components/views/docHtml.ts). When present, Drive converts it into the
+   * Google Doc so the saved file looks like the preview; otherwise the plain
+   * text is used.
+   */
+  html?: string;
 }
 
 export interface SaveLegalDocResult {
@@ -244,12 +251,12 @@ async function createGoogleDoc(token: string, folderId: string, title: string, p
  * it. Used with the signed-in person's own token, which carries the Drive
  * scope only (no Docs API scope), so the Docs batchUpdate path isn't open.
  */
-async function createGoogleDocByUpload(token: string, folderId: string, title: string, plainText: string): Promise<string> {
+async function createGoogleDocByUpload(token: string, folderId: string, title: string, content: string, contentType: 'text/plain' | 'text/html' = 'text/plain'): Promise<string> {
   const boundary = 'hanini-legal-doc';
   const meta = JSON.stringify({ name: title, mimeType: 'application/vnd.google-apps.document', parents: [folderId] });
   const body = Buffer.concat([
-    Buffer.from(`--${boundary}\r\nContent-Type: application/json; charset=UTF-8\r\n\r\n${meta}\r\n--${boundary}\r\nContent-Type: text/plain; charset=UTF-8\r\n\r\n`),
-    Buffer.from(plainText || ' ', 'utf8'),
+    Buffer.from(`--${boundary}\r\nContent-Type: application/json; charset=UTF-8\r\n\r\n${meta}\r\n--${boundary}\r\nContent-Type: ${contentType}; charset=UTF-8\r\n\r\n`),
+    Buffer.from(content || ' ', 'utf8'),
     Buffer.from(`\r\n--${boundary}--`),
   ]);
   const up = await fetch(`${UPLOAD_API}?uploadType=multipart&supportsAllDrives=true`, {
@@ -369,10 +376,12 @@ export async function loadSavedLegalDocs(): Promise<ApiRows<SavedLegalDocRow>> {
  * project's Legal folder, using the shared-drive access they already have.
  * Returns null (caller falls back) when there is no folder they can reach.
  */
-async function saveAsUser(userToken: string, project: string, baseName: string, plainText: string): Promise<{ docId: string; pdfId: string; folderId: string; savedIn: string } | null> {
+async function saveAsUser(userToken: string, project: string, baseName: string, plainText: string, html?: string): Promise<{ docId: string; pdfId: string; folderId: string; savedIn: string } | null> {
   const own = await projectLegalFolder(userToken, project);
   if (!own) return null;
-  const docId = await createGoogleDocByUpload(userToken, own.id, baseName, plainText);
+  const docId = html
+    ? await createGoogleDocByUpload(userToken, own.id, baseName, html, 'text/html')
+    : await createGoogleDocByUpload(userToken, own.id, baseName, plainText);
   const pdfId = await uploadPdf(userToken, own.id, docId, baseName);
   return { docId, pdfId, folderId: own.id, savedIn: own.label };
 }
@@ -404,7 +413,7 @@ export async function saveLegalDoc(input: SaveLegalDocInput, savedBy: string, us
   let saved: { docId: string; pdfId: string; folderId: string; savedIn: string } | null = null;
   if (project && userToken && hdCodeRoot(project)) {
     try {
-      saved = await saveAsUser(userToken, project, baseName, input.plainText);
+      saved = await saveAsUser(userToken, project, baseName, input.plainText, input.html);
     } catch (err) {
       console.warn('legal-saved: save as the signed-in user failed, using the service account', err instanceof Error ? err.message : err);
       saved = null;
@@ -425,7 +434,9 @@ export async function saveLegalDoc(input: SaveLegalDocInput, savedBy: string, us
       savedIn = 'Hanini Hub — Legal Documents';
       await ensureFolderShared(token, folderId);
     }
-    const docId = await createGoogleDoc(token, folderId, baseName, input.plainText);
+    const docId = input.html
+      ? await createGoogleDocByUpload(token, folderId, baseName, input.html, 'text/html')
+      : await createGoogleDoc(token, folderId, baseName, input.plainText);
     const pdfId = await uploadPdf(token, folderId, docId, baseName);
     if (!own) {
       // Belt and braces on top of the folder share, so the returned links open for Samer.

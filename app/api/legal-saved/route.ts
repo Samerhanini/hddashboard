@@ -48,6 +48,7 @@ export async function POST(req: NextRequest) {
   if (!b || !str(b.kind, 20) || !LEGAL_DOC_KINDS.includes(String(b.kind) as LegalDocKind)
     || !str(b.projectName, 200) || !str(b.property, 300) || !str(b.parties, 500)
     || !str(b.plainText, 50000) || !(b.plainText as string).trim()
+    || (b.html !== undefined && !str(b.html, 1_000_000))
     || (!((b.projectName as string) || '').trim() && !((b.property as string) || '').trim())) {
     return badInput('Invalid legal document — fill in Project Name or Property address first.');
   }
@@ -62,6 +63,7 @@ export async function POST(req: NextRequest) {
         property: (b.property as string).trim(),
         plainText: b.plainText as string,
         parties: (b.parties as string).trim(),
+        html: typeof b.html === 'string' && b.html.trim() ? b.html : undefined,
       },
       (session?.user?.email || '').trim(),
       userToken,

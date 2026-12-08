@@ -1,5 +1,6 @@
 'use client';
 
+import { formDocHtml } from './docHtml';
 import { useEffect, useMemo, useState, type ReactNode } from 'react';
 import { useAfSpend, useCrmContacts, useProjects } from '@/lib/hooks';
 import type { AppfolioSpendRow, CrmContactRow, ProjectRow } from '@/lib/types';
@@ -176,7 +177,7 @@ function SaveToDriveButton({ kind, title, projectName, property, plainText, part
     try {
       const res = await fetch('/api/legal-saved', {
         method: 'POST', credentials: 'same-origin', headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({ kind, title, projectName, property, plainText, parties }),
+        body: JSON.stringify({ kind, title, projectName, property, plainText, parties, html: formDocHtml(title) }),
       });
       const body = (await res.json().catch(() => ({}))) as Record<string, unknown>;
       if (!res.ok) {
