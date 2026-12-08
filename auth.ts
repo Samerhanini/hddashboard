@@ -13,30 +13,32 @@ export const authConfigured = !!(process.env.AUTH_SECRET && process.env.AUTH_GOO
  * The welcome screen reads the signed-in user's own Google Calendar, so sign-in
  * also requests read-only calendar access (offline, so a refresh token is issued
  * on the first consent and the calendar keeps working between sign-ins). The
- * access token lives in the encrypted JWT session and is only read server-side
- * (lib/server/googleCalendar.ts); the app never calls useSession, so it never
- * reaches browser JavaScript.
+ * access token lives in the encrypted JWT cookie and is only read server-side
+ * (lib/server/userGoogle.ts); it is not on the session object.
  */
-declare module 'next-auth' {
-  interface Session {
-    accessToken?: string;
-  }
-}
-
 declare module '@auth/core/jwt' {
   interface JWT {
     accessToken?: string;
     refreshToken?: string;
     /** Access-token expiry, epoch ms. */
     accessTokenExpires?: number;
+    /** Scopes Google granted at sign-in (space-separated). */
+    scope?: string;
   }
 }
 
 const CALENDAR_SCOPE = 'https://www.googleapis.com/auth/calendar.readonly';
 /** Read-only company directory, for staff photos on the avatar icons (lib/server/avatars.ts). */
 const DIRECTORY_SCOPE = 'https://www.googleapis.com/auth/directory.readonly';
+/**
+ * Drive, so a saved NDA/LOI is created as the signed-in person inside the
+ * project's own Drive folder, using the access they already have there
+ * (lib/server/legalSaved.ts). The full drive scope is needed: drive.file
+ * can't write into folders the app didn't create. Only used server-side.
+ */
+export const DRIVE_SCOPE = 'https://www.googleapis.com/auth/drive';
 
-async function refreshAccessToken(token: { refreshToken?: string }): Promise<{
+export async function refreshAccessToken(token: { refreshToken?: string }): Promise<{
   accessToken?: string;
   accessTokenExpires?: number;
   refreshToken?: string;
@@ -79,7 +81,7 @@ export const { handlers, auth, signIn, signOut } = NextAuth({
           // 'select_account' keeps the account chooser. Without 'consent',
           // Google reused the old grant and the dashboard never got a token.
           prompt: 'consent select_account',
-          scope: `openid email profile ${CALENDAR_SCOPE} ${DIRECTORY_SCOPE}`,
+          scope: `openid email profile ${CALENDAR_SCOPE} ${DIRECTORY_SCOPE} ${DRIVE_SCOPE}`,
           access_type: 'offline',
         },
       },
@@ -100,6 +102,7 @@ export const { handlers, auth, signIn, signOut } = NextAuth({
         token.accessToken = account.access_token;
         if (account.refresh_token) token.refreshToken = account.refresh_token;
         token.accessTokenExpires = account.expires_at ? account.expires_at * 1000 : 0;
+        token.scope = typeof account.scope === 'string' ? account.scope : '';
         return token;
       }
       // Still valid: nothing to do.
@@ -115,8 +118,10 @@ export const { handlers, auth, signIn, signOut } = NextAuth({
       if (next.refreshToken) token.refreshToken = next.refreshToken;
       return token;
     },
-    async session({ session, token }) {
-      session.accessToken = token.accessToken;
+    // The Google token stays in the encrypted cookie and is read server-side
+    // by lib/server/userGoogle.ts. It is not copied onto the session, which
+    // /api/auth/session hands to the browser.
+    async session({ session }) {
       return session;
     },
   },

@@ -1,4 +1,4 @@
-import { auth } from '@/auth';
+import { userGoogleAccess } from './userGoogle';
 import type { ApiRows, TodayEvent } from '../types';
 import { mapLimit } from './zoho';
 
@@ -55,8 +55,7 @@ interface CalEvent {
 export async function loadTodaySchedule(): Promise<ApiRows<TodayEvent>> {
   const unavailable: ApiRows<TodayEvent> = { rows: [], source: 'unavailable' as const };
   try {
-    const session = await auth();
-    const token = (session as { accessToken?: string } | null)?.accessToken;
+    const token = (await userGoogleAccess())?.token;
     if (!token) return unavailable;
     const headers = { Authorization: `Bearer ${token}` };
     const { min, max } = todayRange();
