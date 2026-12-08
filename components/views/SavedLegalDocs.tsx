@@ -78,6 +78,28 @@ export default function SavedLegalDocsList({
   const saved = useSavedLegalDocs(project ?? null);
   const { canEdit } = useDashboard();
   const [open, setOpen] = useState<string | null>(null);
+  const [deleting, setDeleting] = useState<string | null>(null);
+  const [note, setNote] = useState('');
+  const remove = async (r: SavedLegalDocRow) => {
+    const what = `${r.document}${r.parties ? ` with ${r.parties}` : ''}${r.date ? ` (${r.date})` : ''}`;
+    if (!window.confirm(`Delete ${what}?\n\nThe Google Doc and PDF go to Drive's trash (recoverable for 30 days) and the document leaves this list.`)) return;
+    setDeleting(r.id); setNote('');
+    try {
+      const res = await fetch('/api/legal-saved/delete', {
+        method: 'POST', credentials: 'same-origin', headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ id: r.id, docId: r.docId }),
+      });
+      const body = (await res.json().catch(() => ({}))) as { message?: string; trashed?: boolean };
+      if (!res.ok) throw new Error(body.message || `Delete failed (${res.status}).`);
+      setNote(body.trashed === false
+        ? `${r.document} removed from the list, but its files couldn’t be moved to the trash. Delete them in Drive if you need to.`
+        : `${r.document} deleted. Its Doc and PDF are in Drive’s trash.`);
+      if (open === r.id) setOpen(null);
+      saved.refresh?.();
+    } catch (err) {
+      setNote(err instanceof Error ? err.message : 'Delete failed.');
+    } finally { setDeleting(null); }
+  };
   const rows = useMemo(() => {
     if (saved.status !== 'ok') return [];
     const list = [...saved.data].reverse();
@@ -104,6 +126,7 @@ export default function SavedLegalDocsList({
       <h3 className="pt-h2">Saved documents</h3>
       {saved.status === 'loading' && <p className="pt-empty">Loading saved documents…</p>}
       {saved.status === 'error' && <p className="pt-empty">Couldn’t load saved documents.</p>}
+      {note && <p className="pt-paste-note">{note}</p>}
       {saved.status === 'ok' && rows.length === 0 && <p className="pt-empty">{emptyText}</p>}
       {saved.status === 'ok' && rows.length > 0 && (
         <div className="pt-table-wrap">
@@ -138,6 +161,14 @@ export default function SavedLegalDocsList({
                         {' · '}
                         <button type="button" className="pt-link-btn" onClick={() => setOpen(open === r.id ? null : r.id)}>
                           {open === r.id ? 'Close fields' : 'Edit fields'}
+                        </button>
+                      </>
+                    )}
+                    {canEdit && r.id && r.docId && (
+                      <>
+                        {' · '}
+                        <button type="button" className="pt-link-btn pt-link-danger" disabled={deleting === r.id} onClick={() => void remove(r)}>
+                          {deleting === r.id ? 'Deleting…' : 'Delete'}
                         </button>
                       </>
                     )}

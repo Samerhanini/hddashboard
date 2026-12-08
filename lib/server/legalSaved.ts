@@ -568,3 +568,52 @@ export async function editLegalDocFields(rowId: string, changes: { key: string; 
   await matrixValuesUpdate(`${TAB}!K${n}`, [[JSON.stringify(fields)]]);
   return { fields, missing, pdfUpdated };
 }
+
+export interface DeleteResult {
+  /** True when both the Doc and the PDF went to Drive's trash (or had no id). */
+  trashed: boolean;
+}
+
+/** Move one Drive file to the trash. */
+async function trashFile(token: string, fileId: string): Promise<void> {
+  await driveFetch(`/files/${encodeURIComponent(fileId)}?supportsAllDrives=true`, token, {
+    method: 'PATCH',
+    body: JSON.stringify({ trashed: true }),
+  });
+}
+
+/**
+ * Delete a saved legal document (Dec 8, 2026): the Doc and PDF go to Drive's
+ * trash (recoverable there for 30 days) and the Legal tab row is blanked, so
+ * it leaves every Saved documents list. The row is cleared, not removed, so
+ * other rows keep their ids. `docId` must match the row, so a stale list
+ * can't delete the wrong document. Trashing tries the signed-in person's
+ * token first, then the service account; if neither may trash the files
+ * (e.g. Contributor access on a shared drive), the row is still cleared and
+ * `trashed` is false.
+ */
+export async function deleteLegalDoc(rowId: string, docId: string, userToken?: string): Promise<DeleteResult> {
+  const n = Number(rowId);
+  if (!Number.isInteger(n) || n < 2 || n > 500) throw new Error('Unknown saved document.');
+  const values = await matrixValuesGet(`${TAB}!A${n}:K${n}`);
+  const r = (values[0] || []).map((c) => String(c ?? '').trim());
+  if (!r[7] || r[7] !== docId.trim()) throw new Error('This saved document has changed. Reload the page and try again.');
+  const ids = [r[7], r[8]].filter(Boolean);
+  let trashed = true;
+  for (const id of ids) {
+    let done = false;
+    if (userToken) {
+      try { await trashFile(userToken, id); done = true; } catch (err) {
+        console.warn('legal-saved: trash as the user failed, trying the service account', err instanceof Error ? err.message : err);
+      }
+    }
+    if (!done) {
+      try { await trashFile(await googleAccessToken(SCOPES), id); done = true; } catch (err) {
+        console.warn(`legal-saved: could not trash Drive file ${id}`, err instanceof Error ? err.message : err);
+      }
+    }
+    if (!done) trashed = false;
+  }
+  await matrixValuesUpdate(`${TAB}!A${n}:K${n}`, [Array(11).fill('')]);
+  return { trashed };
+}
