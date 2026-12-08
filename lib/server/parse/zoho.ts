@@ -45,7 +45,9 @@ export function parseTasks(answer: Any): TaskRow[] {
   const root = rootOf(answer);
   const list: Any[] = tasksOf(root);
   return list.map((t) => {
-    const owners = ((t.owners_and_work && t.owners_and_work.owners) || []).map((o: Any) => o.name).filter((n: string) => n && n !== 'Unassigned User');
+    const people: Any[] = ((t.owners_and_work && t.owners_and_work.owners) || []).filter((o: Any) => o && o.name && o.name !== 'Unassigned User');
+    const owners = people.map((o: Any) => o.name);
+    const ownerEmails = people.map((o: Any) => String(o.email || '').trim().toLowerCase()).filter((e: string) => e.includes('@'));
     return {
       id: String(t.id),
       project_id: String((t.project && t.project.id) || ''),
@@ -53,6 +55,7 @@ export function parseTasks(answer: Any): TaskRow[] {
       tasklist: decode(t.tasklist && t.tasklist.name),
       depth: Number(t.depth || 0),
       owners: owners.length ? owners.join(', ') : 'Unassigned',
+      owner_emails: ownerEmails,
       status: (t.status && t.status.name) || '',
       completion: Number(t.completion_percentage || 0),
       start: t.start_date || null,
