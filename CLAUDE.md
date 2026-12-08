@@ -183,6 +183,15 @@ Proforma nightly pull does nothing without it).
 - **Meetings tab**: Gemini "Notes by Gemini" docs from the Google Meet Drive
   folder, parsed into summary + next steps. 8 notes are still unreadable (403,
   not shared with the service account); ~1/3 of notes are owned by others.
+- **Agenda topic board** (Dec 8, 2026, `components/views/AgendaBoard.tsx`, topics in
+  `lib/agendaTopics.ts`): the T5 Agenda opens on fixed topic cards per department
+  (HD: FU SA AP DS CP IN CC OP DC; BS: FU DL CL CN PM CO DC; UC: FU LA SS SB RF CO IC DC;
+  VN: FU DE CP LG DC), shown even when empty. Zoho tasks land by task list name (Decide/
+  Confirm/Select/Approve → Decisions); Sanad items wait in a purple card until dragged
+  onto a topic. Key tasks (overdue, Zoho priority High, starred) lead each card in bold;
+  others grey, 3 shown + "more"; due after 14 days folds under Later. Placements and
+  stars save to the **Agenda Topics** tab of the Roles Matrix sheet (`/api/agenda-topics`,
+  Manager+ only) — never to Zoho or Sanad's sheet. "By phase" switches to the old view.
 - **Agenda notes**: auto-matched from the latest 5 meeting notes (closest line
   per task, threshold 2 matched tokens, first names only, each line used once).
   Manual notes (the `+` button) save to the Task Notes tab **and** post as a

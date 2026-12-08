@@ -1,0 +1,395 @@
+'use client';
+
+import { useEffect, useMemo, useState, type CSSProperties, type DragEvent } from 'react';
+import { AGENDA_TOPICS, AGENDA_WINDOW_DAYS, isTemplateTask, sameStaff, sanadKey, topicFamily, topicForTask } from '@/lib/agendaTopics';
+import { SANAD_DOT, ZOHO_DOT, deptFamilyProjects, isoWeek, primaryDept, rowInDept, sanadInProject } from '@/lib/rules';
+import { useAgendaMarks, useProjectTasks, useSanadTasks, useTaskNotes } from '@/lib/hooks';
+import type { AgendaMarkRow, Dept, ProjectRow, SanadTaskRow, TaskRow } from '@/lib/types';
+import { useDashboard } from '../DashboardContext';
+
+// The Agenda (Dec 8, 2026, Aldeeri's design): the Sanad page's interface with a
+// fixed board of topic cards. Department squares, then the department's project
+// squares; below, the project's standing topics (lib/agendaTopics.ts) as cards in
+// the same order on every project, shown even when empty. Zoho tasks land on a
+// topic by task list; Sanad items wait in their own purple card until someone
+// drags them onto a topic (saved in the Agenda Topics tab). In each card the key
+// tasks (overdue, Zoho priority High, or starred) lead in bold; the rest are grey,
+// three shown, then "+ n more"; tasks due after the two-week window fold under Later.
+
+const DRAG_TYPE = 'application/x-agenda-sanad';
+const DEPT_ROW: { dept: Dept; code: string; color: string; title: string }[] = [
+  { dept: 'HD', code: 'HD', color: 'var(--dept-hd)', title: 'Development' },
+  { dept: 'BS', code: 'BS', color: 'var(--dept-bs)', title: 'Brick Studios (design)' },
+  { dept: 'UC', code: 'UC', color: 'var(--dept-uc)', title: 'UrbanCore (construction)' },
+  { dept: 'HC', code: 'VN', color: '#5b7083', title: 'Ventures' },
+];
+const cssVars = (v: Record<string, string>) => v as CSSProperties;
+
+/** The project's effective department (sheet override, DEPT_OVERRIDES, else name prefix): rowDept alone is null for ordinary projects. */
+function deptOfProject(p: ProjectRow | null): Dept | null {
+  if (!p) return null;
+  for (const d of ['HDO', 'BSO', 'HD', 'BS', 'UC', 'HC'] as Dept[]) if (rowInDept(p, d)) return d;
+  return null;
+}
+
+/** Short label for a 48px project square from a Zoho name: "HD744BRO-Main" -> 744 / BRO; "HDRUSTMALL-Main" -> RUS / MALL. */
+function squareLabel(name: string): { code: string; sub: string } {
+  const seg = String(name || '').replace(/^[A-Z]{2}/i, '').replace(/^[-\s]+/, '').split('-')[0];
+  const m = seg.match(/^(\d+)(.*)$/);
+  if (m) return { code: m[1].slice(0, 4), sub: m[2].slice(0, 8) };
+  return { code: seg.slice(0, 3).toUpperCase(), sub: seg.slice(3, 11) };
+}
+
+const MO = ['JAN', 'FEB', 'MAR', 'APR', 'MAY', 'JUN', 'JUL', 'AUG', 'SEP', 'OCT', 'NOV', 'DEC'];
+/** Local calendar day "YYYY-MM-DD" of a Zoho date ("2026-12-04T00:00:00-05:00" or "2026-12-04"). */
+const dayOf = (v: string | null) => (v ? String(v).slice(0, 10) : '');
+const localDay = (d: Date) => `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`;
+const fmtDue = (day: string, thisYear: string) => (day ? `${MO[+day.slice(5, 7) - 1]} ${+day.slice(8, 10)}${day.slice(0, 4) !== thisYear ? ` '${day.slice(2, 4)}` : ''}` : '—');
+const firstName = (owners: string) => {
+  const list = owners.split(',').map((s) => s.trim()).filter((s) => s && s !== 'Unassigned');
+  if (!list.length) return '';
+  return list[0].split(/\s+/)[0] + (list.length > 1 ? ` +${list.length - 1}` : '');
+};
+
+/** One row on the board: a Zoho task or a Sanad item, normalised. */
+interface Item {
+  kind: 'zoho' | 'sanad';
+  /** Zoho task id, or sanadKey(hub, task). */
+  key: string;
+  text: string;
+  owner: string;
+  due: string;
+  late: boolean;
+  high: boolean;
+  starred: boolean;
+  mine: boolean;
+  inProgress: boolean;
+  topic: string;
+  tip: string;
+  zoho?: TaskRow;
+}
+const isKey = (x: Item) => x.late || x.high || x.starred;
+
+export default function AgendaBoard({ onByPhase, hasPhaseView }: { onByPhase: () => void; hasPhaseView: boolean }) {
+  const { project, projectId, projects, hidden, selectProject, canEdit, myEmail, hasFeature, selectView } = useDashboard();
+  const projDept = deptOfProject(project);
+  const [deptPick, setDeptPick] = useState<Dept>(projDept ? primaryDept(projDept) : 'HD');
+  useEffect(() => { if (projDept) setDeptPick(primaryDept(projDept)); }, [projDept]);
+
+  const ts = useProjectTasks(projectId);
+  const sn = useSanadTasks(!!projectId);
+  const marks = useAgendaMarks(projectId);
+  const tn = useTaskNotes(!!projectId);
+
+  const [mineOnly, setMineOnly] = useState(false);
+  const [keyOnly, setKeyOnly] = useState(false);
+  const [more, setMore] = useState<Set<string>>(new Set());
+  const [later, setLater] = useState<Set<string>>(new Set());
+  const [running, setRunning] = useState(false);
+  const [cur, setCur] = useState(0);
+  const [ticked, setTicked] = useState<Set<string>>(new Set());
+  const [picked, setPicked] = useState<string | null>(null);
+  const [dragging, setDragging] = useState(false);
+  const [over, setOver] = useState<string | null>(null);
+  const [landed, setLanded] = useState<string | null>(null);
+  const [err, setErr] = useState('');
+  const [copyLabel, setCopyLabel] = useState('Copy agenda');
+  /** Changes saved (or being saved) since the last load: kind|key -> value ('' = taken off). */
+  const [local, setLocal] = useState<Map<string, string>>(new Map());
+  const [editNote, setEditNote] = useState<{ id: string; text: string } | null>(null);
+  const [noteSaving, setNoteSaving] = useState(false);
+  const [noteErr, setNoteErr] = useState('');
+
+  useEffect(() => {
+    setRunning(false); setCur(0); setTicked(new Set()); setMore(new Set()); setLater(new Set()); setLocal(new Map()); setPicked(null); setEditNote(null); setErr('');
+  }, [projectId]);
+
+  const family = topicFamily(projDept);
+  const topics = AGENDA_TOPICS[family];
+  const now = new Date();
+  const today = localDay(now);
+  const horizon = localDay(new Date(now.getTime() + AGENDA_WINDOW_DAYS * 864e5));
+  const thisYear = today.slice(0, 4);
+
+  const markOf = useMemo(() => {
+    const m = new Map<string, string>();
+    if (marks.status === 'ok') for (const r of marks.data as AgendaMarkRow[]) m.set(`${r.kind}|${r.key}`, r.value);
+    for (const [k, v] of local) m.set(k, v);
+    return m;
+  }, [marks.status, marks.data, local]);
+
+  const notes = useMemo(() => {
+    const m = new Map<string, string>();
+    if (tn.status === 'ok') for (const r of tn.data) if (r.project_id === projectId && r.note) m.set(r.task_id, r.note);
+    return m;
+  }, [tn.status, tn.data, projectId]);
+
+  const { zoho, sanad } = useMemo(() => {
+    const zoho: Item[] = [];
+    const sanad: Item[] = [];
+    if (ts.status === 'ok') {
+      for (const t of ts.data) {
+        if (t.project_id && t.project_id !== projectId) continue;
+        if (isTemplateTask(t.task)) continue;
+        const due = dayOf(t.due);
+        zoho.push({
+          kind: 'zoho', key: t.id, text: t.task, owner: firstName(t.owners), due,
+          late: !!due && due < today, high: (t.priority || '') === 'high', starred: markOf.get(`star|${t.id}`) === '1',
+          mine: !!myEmail && (t.owner_emails || []).some((e) => sameStaff(e, myEmail)),
+          inProgress: /progress/i.test(t.status), topic: topicForTask(family, t.tasklist, t.task),
+          tip: `${t.tasklist || 'No task list'} · ${t.status}${t.owners && t.owners !== 'Unassigned' ? ' · ' + t.owners : ' · No owner'}`, zoho: t,
+        });
+      }
+    }
+    if (sn.status === 'ok' && project) {
+      for (const t of sn.data as SanadTaskRow[]) {
+        if (!sanadInProject(t, project as ProjectRow)) continue;
+        const key = sanadKey(t.hub, t.task);
+        const due = t.due || '';
+        sanad.push({
+          kind: 'sanad', key, text: t.task, owner: firstName(t.owner), due,
+          late: !!due && due < today, high: false, starred: markOf.get(`star|${key}`) === '1',
+          mine: !!myEmail && sameStaff(t.owner_email || '', myEmail),
+          inProgress: true, topic: markOf.get(`sanad|${key}`) || '',
+          tip: `Sanad · ${t.status} · ${t.source}`,
+        });
+      }
+    }
+    return { zoho, sanad };
+  }, [ts.status, ts.data, sn.status, sn.data, project, projectId, markOf, family, today, myEmail]);
+
+  const visible = (x: Item) => !mineOnly || x.mine;
+  const codes = new Set(topics.map((t) => t.code));
+  const waiting = sanad.filter((x) => !codes.has(x.topic) && visible(x));
+
+  type Card = { code: string; title: string; key: Item[]; rest: Item[]; later: Item[] };
+  const cards: Card[] = topics.map((tp) => {
+    const sanadHere = sanad.filter((x) => x.topic === tp.code && visible(x));
+    const z = zoho.filter((x) => x.topic === tp.code && visible(x));
+    const thisWeek = z.filter((x) => !x.due || x.due <= horizon || x.inProgress);
+    const all = [...sanadHere, ...thisWeek];
+    const byDue = (a: Item, b: Item) => (a.due || '9').localeCompare(b.due || '9');
+    return {
+      code: tp.code, title: tp.title,
+      key: all.filter(isKey).sort((a, b) => Number(b.late) - Number(a.late) || byDue(a, b)),
+      rest: all.filter((x) => !isKey(x)).sort((a, b) => (a.kind === b.kind ? byDue(a, b) : a.kind === 'sanad' ? -1 : 1)),
+      later: z.filter((x) => !all.includes(x)).sort(byDue),
+    };
+  });
+  const thisWeekN = cards.reduce((s, c) => s + c.key.length + c.rest.length, 0);
+  const keyN = cards.reduce((s, c) => s + c.key.length, 0);
+
+  /** Save one choice, optimistically; on failure put it back and say so. */
+  const save = async (kind: 'sanad' | 'star', key: string, value: string, task: string) => {
+    const k = `${kind}|${key}`;
+    const before = markOf.get(k) || '';
+    setLocal((m) => new Map(m).set(k, value));
+    setErr('');
+    try {
+      const res = await fetch('/api/agenda-topics', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ project_id: projectId, kind, key, value, task: task.slice(0, 300) }) });
+      if (!res.ok) { const b = await res.json().catch(() => ({})); throw new Error((b as { message?: string; error?: string }).message || (b as { error?: string }).error || 'Couldn’t save.'); }
+    } catch (e) {
+      setLocal((m) => new Map(m).set(k, before));
+      setErr(e instanceof Error ? e.message : 'Couldn’t save.');
+    }
+  };
+  const place = (key: string, topic: string) => {
+    const it = sanad.find((x) => x.key === key);
+    if (!it || it.topic === topic) { setPicked(null); return; }
+    setPicked(null);
+    setLanded(topic || 'sanad');
+    setTimeout(() => setLanded(null), 600);
+    void save('sanad', key, topic, it.text);
+  };
+  const toggleStar = (x: Item) => { if (canEdit) void save('star', x.key, x.starred ? '' : '1', x.text); };
+
+  const saveNote = async (t: TaskRow) => {
+    if (!editNote) return;
+    setNoteSaving(true); setNoteErr('');
+    try {
+      const res = await fetch('/api/task-notes', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ project_id: projectId, task_id: t.id, task: t.task, note: editNote.text.trim() }) });
+      if (!res.ok) { const b = await res.json().catch(() => ({})); throw new Error((b as { message?: string }).message || 'Couldn’t save the note.'); }
+      const b = await res.json().catch(() => ({})) as { zoho?: string; zohoMessage?: string };
+      tn.refresh();
+      if (b.zoho === 'failed') { setNoteErr(b.zohoMessage || 'Note saved to the sheet, but the comment didn’t reach Zoho Projects. Try saving again.'); return; }
+      setEditNote(null);
+    } catch (e) { setNoteErr(e instanceof Error ? e.message : 'Couldn’t save the note.'); }
+    finally { setNoteSaving(false); }
+  };
+
+  // Drag a Sanad item onto a topic card (or back onto the purple card). On touch: tap the item, then tap a card.
+  const dragStart = (e: DragEvent, key: string) => {
+    if (!canEdit) { e.preventDefault(); return; }
+    e.dataTransfer.setData(DRAG_TYPE, key);
+    e.dataTransfer.effectAllowed = 'move';
+    setTimeout(() => setDragging(true), 0);
+  };
+  const dragEnd = () => { setDragging(false); setOver(null); };
+  const dropOn = (target: string) => ({
+    onDragOver: (e: DragEvent) => { if (e.dataTransfer.types.includes(DRAG_TYPE)) { e.preventDefault(); setOver(target); } },
+    onDragLeave: () => setOver((o) => (o === target ? null : o)),
+    onDrop: (e: DragEvent) => { const k = e.dataTransfer.getData(DRAG_TYPE); dragEnd(); if (k) { e.preventDefault(); place(k, target === 'sanad' ? '' : target); } },
+  });
+
+  const copy = () => {
+    const lines = [`${project ? project.name + ' — ' : ''}Weekly agenda (Week ${isoWeek(new Date())})`, ''];
+    cards.forEach((c, i) => {
+      lines.push(`${i + 1}. ${c.title}${c.key.length + c.rest.length ? '' : ' — nothing this week'}`);
+      for (const x of [...c.key, ...c.rest]) lines.push(`   ${isKey(x) ? '* ' : '- '}${x.text}${x.due ? ` (due ${fmtDue(x.due, thisYear)})` : ''}${x.owner ? ' — ' + x.owner : ' — no owner'}${x.zoho && notes.get(x.key) ? ' — Note: ' + notes.get(x.key) : ''}`);
+      lines.push('');
+    });
+    if (waiting.length) { lines.push('Sanad items not yet on a topic:'); for (const x of waiting) lines.push(`   - ${x.text}${x.owner ? ' — ' + x.owner : ''}`); }
+    const done = () => { setCopyLabel('Copied'); setTimeout(() => setCopyLabel('Copy agenda'), 1500); };
+    try { navigator.clipboard.writeText(lines.join('\n')).then(done, () => setCopyLabel('Copy failed')); } catch { setCopyLabel('Copy failed'); }
+  };
+
+  const row = (x: Item) => {
+    const n = x.zoho ? notes.get(x.key) : undefined;
+    const editing = editNote && x.zoho && editNote.id === x.key;
+    return (
+      <div key={x.kind + x.key}>
+        <div
+          className={'pt-ag2-it' + (isKey(x) ? ' pt-ag2-key' : ' pt-ag2-minor') + (x.kind === 'sanad' && canEdit ? ' pt-ag2-drag' : '') + (picked === x.key ? ' pt-ag2-picked' : '')}
+          title={x.tip}
+          draggable={x.kind === 'sanad' && canEdit}
+          onDragStart={x.kind === 'sanad' ? (e) => dragStart(e, x.key) : undefined}
+          onDragEnd={dragEnd}
+          onClick={x.kind === 'sanad' && canEdit ? (e) => { e.stopPropagation(); setPicked(picked === x.key ? null : x.key); } : undefined}
+        >
+          <button type="button" className={'pt-ag2-star' + (x.starred ? ' pt-ag2-on' : '')} disabled={!canEdit} aria-label={x.starred ? 'Remove star' : 'Star for the meeting'} title={canEdit ? (x.starred ? 'Starred: remove star' : 'Star: talk about this first') : 'Starred'} onClick={(e) => { e.stopPropagation(); toggleStar(x); }}>★</button>
+          <span className="pt-task-dot" style={{ background: x.kind === 'sanad' ? SANAD_DOT : ZOHO_DOT }} />
+          {x.late && <span className="pt-ag2-flag">LATE</span>}
+          {x.high && <span className="pt-ag2-flag pt-ag2-hi">HIGH</span>}
+          <span className="pt-ag2-tx">{x.text}</span>
+          {n && <span className="pt-ag2-note" title={n}>✎</span>}
+          <span className={'pt-ag2-who' + (x.owner ? '' : ' pt-ag2-none')}>{x.owner || 'No owner'}</span>
+          <span className={'pt-ag2-due' + (x.late ? ' pt-ag2-late' : '')}>{fmtDue(x.due, thisYear)}</span>
+          {x.zoho && canEdit && <button type="button" className="pt-ag2-plus" title="Add or edit a note (also posts a comment on the Zoho task)" aria-label="Note" onClick={(e) => { e.stopPropagation(); setEditNote({ id: x.key, text: n || '' }); setNoteErr(''); }}>+</button>}
+        </div>
+        {editing && x.zoho && (
+          <span className="pt-note-edit pt-ag2-edit">
+            <textarea value={editNote!.text} onChange={(e) => setEditNote({ id: x.key, text: e.target.value })} rows={2} placeholder="Add a note for this task…" />
+            <span className="pt-note-edit-btns">
+              <button type="button" disabled={noteSaving} onClick={() => saveNote(x.zoho!)}>{noteSaving ? 'Saving…' : 'Save'}</button>
+              <button type="button" onClick={() => { setEditNote(null); setNoteErr(''); }}>Cancel</button>
+            </span>
+            {noteErr ? <span className="pt-note-err">{noteErr}</span> : null}
+          </span>
+        )}
+      </div>
+    );
+  };
+
+  const deptProjects = projects.status === 'ok' ? deptFamilyProjects(projects.data, deptPick, hidden, 'visible') : [];
+  const deptColor = (DEPT_ROW.find((d) => d.dept === deptPick) || DEPT_ROW[0]).color;
+  const loading = ts.status === 'loading' || ts.status === 'idle';
+
+  return (
+    <section className={'pt-card pt-ag2' + (running ? ' pt-ag2-running' : '') + (dragging ? ' pt-ag2-dragging' : '')} id="project-agenda">
+      <div className="pt-sn-row1 pt-sn-has-pick" role="tablist" aria-label="Departments">
+        {DEPT_ROW.map((d) => (
+          <button key={d.dept} type="button" role="tab" aria-selected={deptPick === d.dept} title={d.title}
+            className={'pt-sn-hub-tag' + (deptPick === d.dept ? ' pt-sn-hub-tag-on' : '')} style={cssVars({ '--hub': d.color })}
+            onClick={() => setDeptPick(d.dept)}>{d.code}</button>
+        ))}
+      </div>
+      <div className="pt-sn-row2 pt-sn-has-pick" style={cssVars({ '--hub': deptColor })} role="tablist" aria-label="Projects">
+        {deptProjects.length === 0 && <span className="pt-sn-meta">No projects for you in this department.</span>}
+        {deptProjects.map((p) => {
+          const sc = squareLabel(p.name);
+          return (
+            <button key={p.id} type="button" role="tab" aria-selected={p.id === projectId} title={p.name}
+              className={'pt-sn-proj' + (p.id === projectId ? ' pt-sn-sel' : '')} onClick={() => selectProject(p.id)}>
+              <span className="pt-sn-proj-code">{sc.code}</span>
+              {sc.sub && <span className="pt-sn-proj-sub">{sc.sub}</span>}
+            </button>
+          );
+        })}
+      </div>
+
+      <div className="pt-ag2-bar">
+        <span className="pt-ag2-h">Week {isoWeek(now)} agenda</span>
+        <span className="pt-ag2-cnt">{thisWeekN}</span>
+        <span className="pt-sn-meta">{project ? project.name : ''}{keyN ? ` · ${keyN} key` : ''}</span>
+        <span className="pt-sn-spacer" style={{ flex: 1 }} />
+        <button type="button" className="pt-print-btn" aria-pressed={mineOnly} onClick={() => setMineOnly(true)}>My items only</button>
+        <button type="button" className="pt-print-btn" aria-pressed={!mineOnly} onClick={() => setMineOnly(false)}>Everyone</button>
+        <button type="button" className="pt-print-btn" aria-pressed={keyOnly} onClick={() => setKeyOnly((v) => !v)}>Key only</button>
+        {hasPhaseView && <button type="button" className="pt-print-btn" onClick={onByPhase}>By phase</button>}
+        <button type="button" className="pt-print-btn" onClick={copy}>{copyLabel}</button>
+        {hasFeature('meetings') && <button type="button" className="pt-print-btn" onClick={() => selectView('meetings')}>Meetings</button>}
+        {!running && <button type="button" className="pt-print-btn pt-ag2-go" onClick={() => { setRunning(true); setCur(0); setTicked(new Set()); setMineOnly(false); }}>Run meeting</button>}
+      </div>
+      <p className="pt-ag2-legend">
+        <span className="pt-ag2-flag">LATE</span> overdue <span className="pt-ag2-flag pt-ag2-hi">HIGH</span> Zoho priority High <span className="pt-ag2-star pt-ag2-on" aria-hidden="true">★</span> starred · key tasks lead each card; the rest is grey, three shown · <span className="pt-task-dot" style={{ background: SANAD_DOT }} />Sanad <span className="pt-task-dot" style={{ background: ZOHO_DOT }} />Zoho
+      </p>
+      {running && (
+        <div className="pt-ag2-runbar">
+          <span><b>Topic {cur + 1} of {topics.length}</b>: {topics[cur].title}</span>
+          <button type="button" className="pt-print-btn" onClick={() => setCur((c) => Math.max(0, c - 1))} disabled={cur === 0}>Previous</button>
+          <button type="button" className="pt-print-btn pt-ag2-go" onClick={() => { setTicked((s) => new Set(s).add(topics[cur].code)); setCur((c) => Math.min(topics.length - 1, c + 1)); }}>Next topic</button>
+          <button type="button" className="pt-print-btn" onClick={() => setRunning(false)}>End meeting</button>
+        </div>
+      )}
+      {err && <p className="pt-note-err" role="alert">{err}</p>}
+      {ts.status === 'error' && <div className="pt-empty">Couldn’t load this project’s Zoho tasks.</div>}
+
+      <div className={'pt-ag2-sanad' + (over === 'sanad' ? ' pt-ag2-over' : '') + (landed === 'sanad' ? ' pt-ag2-land' : '')}
+        {...dropOn('sanad')} onClick={() => { if (picked) place(picked, ''); }}>
+        <div className="pt-ag2-sanad-h">
+          <span>Sanad items</span><span className="pt-ag2-cnt pt-ag2-cnt-s">{waiting.length}</span>
+          <span className="pt-sn-meta">
+            {sn.status === 'error' ? 'Couldn’t load Sanad.' : sn.status !== 'ok' ? 'Loading…' : waiting.length ? (canEdit ? 'from meetings and Chat · drag each onto its topic (or tap it, then tap a card)' : 'from meetings and Chat, not yet on a topic') : sanad.length ? 'all on a topic · drag one back here to take it off' : 'no open Sanad items for this project'}
+          </span>
+        </div>
+        {waiting.length > 0 && <div className="pt-ag2-sitems">{waiting.map(row)}</div>}
+      </div>
+
+      <div className="pt-ag2-board">
+        {cards.map((c, i) => {
+          const shown = keyOnly ? [] : more.has(c.code) ? c.rest : c.rest.slice(0, 3);
+          const n = c.key.length + c.rest.length;
+          return (
+            <div key={c.code}
+              className={'pt-ag2-card' + (n ? '' : ' pt-ag2-empty') + (running && i === cur ? ' pt-ag2-cur' : '') + (ticked.has(c.code) ? ' pt-ag2-ticked' : '') + (over === c.code ? ' pt-ag2-over' : '') + (landed === c.code ? ' pt-ag2-land' : '') + (picked ? ' pt-ag2-target' : '')}
+              style={cssVars({ '--hub': deptColor })}
+              {...dropOn(c.code)}
+              onClick={() => { if (picked) place(picked, c.code); }}>
+              <div className="pt-ag2-card-h">
+                <span className="pt-ag2-code">{c.code}</span>
+                <span className="pt-ag2-title">{c.title}</span>
+                <span className="pt-sn-meta">{c.key.length ? <b>{c.key.length} key · </b> : null}{n ? `${n} this week` : ''}</span>
+              </div>
+              <div className="pt-ag2-rows">
+                {loading ? <div className="pt-sn-none dash-skeleton">Loading…</div>
+                  : n === 0 ? <div className="pt-sn-none">Nothing this week</div>
+                  : <>
+                    {c.key.map(row)}
+                    {shown.map(row)}
+                    {keyOnly && !c.key.length && <div className="pt-sn-none">Nothing key · {c.rest.length} other</div>}
+                    {!keyOnly && c.rest.length > 3 && (
+                      <button type="button" className="pt-ag2-more" onClick={(e) => { e.stopPropagation(); setMore((s) => { const t = new Set(s); if (t.has(c.code)) t.delete(c.code); else t.add(c.code); return t; }); }}>
+                        {more.has(c.code) ? 'Show less' : `+ ${c.rest.length - 3} more this week`}
+                      </button>
+                    )}
+                  </>}
+              </div>
+              {c.later.length > 0 && (
+                <>
+                  <button type="button" className="pt-ag2-later" aria-expanded={later.has(c.code)} onClick={(e) => { e.stopPropagation(); setLater((s) => { const t = new Set(s); if (t.has(c.code)) t.delete(c.code); else t.add(c.code); return t; }); }}>
+                    {later.has(c.code) ? 'Hide later' : `Later · ${c.later.length} · next ${fmtDue(c.later[0].due, thisYear)}`}
+                  </button>
+                  {later.has(c.code) && <div className="pt-ag2-rows pt-ag2-laterrows">{c.later.map(row)}</div>}
+                </>
+              )}
+            </div>
+          );
+        })}
+      </div>
+      <p className="pt-sn-meta" style={{ marginTop: 10 }}>
+        This week = overdue, due by {fmtDue(horizon, thisYear)}, in progress, or undated. Team template tasks (HD-01, HD-02) and closed tasks are hidden.
+        {ts.truncated ? ' Showing the first 200 open tasks; this project has more.' : ''}
+      </p>
+    </section>
+  );
+}

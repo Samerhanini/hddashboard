@@ -85,6 +85,22 @@ export interface TaskRow {
   start: string | null;
   due: string | null;
   milestone_id: string;
+  /** Zoho priority: 'high', 'medium', 'low' or 'none' (High marks a key task on the Agenda). */
+  priority?: string;
+}
+
+/** One saved choice on the Agenda (the "Agenda Topics" tab): a Sanad item placed on a topic, or a starred task. */
+export interface AgendaMarkRow {
+  project_id: string;
+  /** 'sanad' = a Sanad item placed on a topic; 'star' = a task (Zoho id or Sanad key) starred for the meeting. */
+  kind: 'sanad' | 'star';
+  /** Zoho task id, or sanadKey(hub, task) for a Sanad item. */
+  key: string;
+  /** Topic code for 'sanad' rows; '1' for 'star' rows. */
+  value: string;
+  task: string;
+  by: string;
+  updated: string;
 }
 
 /** One open Zoho task assigned to the signed-in user, for the welcome screen (all projects). */

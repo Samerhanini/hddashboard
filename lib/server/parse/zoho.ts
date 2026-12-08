@@ -61,6 +61,7 @@ export function parseTasks(answer: Any): TaskRow[] {
       start: t.start_date || null,
       due: t.end_date || null,
       milestone_id: String((t.milestone && t.milestone.id) || ''),
+      priority: String(t.priority || 'none').toLowerCase(),
     };
   });
 }
