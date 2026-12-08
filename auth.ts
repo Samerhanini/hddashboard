@@ -33,6 +33,8 @@ declare module '@auth/core/jwt' {
 }
 
 const CALENDAR_SCOPE = 'https://www.googleapis.com/auth/calendar.readonly';
+/** Read-only company directory, for staff photos on the avatar icons (lib/server/avatars.ts). */
+const DIRECTORY_SCOPE = 'https://www.googleapis.com/auth/directory.readonly';
 
 async function refreshAccessToken(token: { refreshToken?: string }): Promise<{
   accessToken?: string;
@@ -77,7 +79,7 @@ export const { handlers, auth, signIn, signOut } = NextAuth({
           // 'select_account' keeps the account chooser. Without 'consent',
           // Google reused the old grant and the dashboard never got a token.
           prompt: 'consent select_account',
-          scope: `openid email profile ${CALENDAR_SCOPE}`,
+          scope: `openid email profile ${CALENDAR_SCOPE} ${DIRECTORY_SCOPE}`,
           access_type: 'offline',
         },
       },
