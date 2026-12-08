@@ -20,6 +20,8 @@ const DAY = 24 * 60 * 60 * 1000;
 const MAX_BYTES = 512 * 1024;
 
 export interface Photo { bytes: ArrayBuffer; type: string }
+/** No photo (cacheable), or a lookup that failed right now (not cacheable, with a short reason). */
+export type PhotoResult = { photo: Photo | null; error?: string };
 
 const store = new Map<string, { at: number; photo: Photo | null }>();
 const inflight = new Map<string, Promise<Photo | null>>();
@@ -64,7 +66,13 @@ async function directoryPhotoUrl(email: string, accessToken: string): Promise<st
   const res = await fetch(u, { headers: { Authorization: `Bearer ${accessToken}` }, cache: 'no-store' });
   // 403 = the viewer signed in before the directory permission was added (or the
   // People API is off for the project): not cacheable, the caller falls back to initials.
-  if (!res.ok) throw new Error(`directory lookup failed (${res.status})`);
+  if (!res.ok) {
+    // Google's error body names the cause (e.g. SERVICE_DISABLED, ACCESS_TOKEN_SCOPE_INSUFFICIENT);
+    // keep only its short status/reason words, never anything token-like.
+    const body = (await res.json().catch(() => ({}))) as { error?: { status?: string; details?: { reason?: string }[] } };
+    const why = [body.error?.status, ...(body.error?.details || []).map((d) => d.reason)].filter((x) => x && /^[A-Z_]{3,60}$/.test(x)).join(' ');
+    throw new Error(`directory lookup failed (${res.status}${why ? ' ' + why : ''})`);
+  }
   const json = (await res.json()) as DirectoryAnswer;
   const person = (json.people || []).find((p) => (p.emailAddresses || []).some((e) => (e.value || '').toLowerCase() === email));
   const photo = person?.photos?.find((p) => p.url && !p.default);
@@ -81,12 +89,12 @@ async function load(email: string, accessToken: string | undefined, ownImage: st
   return url ? download(url) : null;
 }
 
-/** The photo for a staff email, or null (no photo, not staff, or not reachable right now). */
-export async function staffPhoto(rawEmail: string): Promise<Photo | null> {
+/** The photo for a staff email, or none (no photo or not staff), or an error that is not cached. */
+export async function staffPhoto(rawEmail: string): Promise<PhotoResult> {
   const email = rawEmail.trim().toLowerCase();
-  if (!isStaffEmail(email)) return null;
+  if (!isStaffEmail(email)) return { photo: null };
   const hit = store.get(email);
-  if (hit && Date.now() - hit.at < DAY) return hit.photo;
+  if (hit && Date.now() - hit.at < DAY) return { photo: hit.photo };
 
   const session = await auth();
   const viewer = (session?.user?.email || '').toLowerCase();
@@ -100,8 +108,8 @@ export async function staffPhoto(rawEmail: string): Promise<Photo | null> {
   try {
     const photo = await p;
     store.set(email, { at: Date.now(), photo });
-    return photo;
-  } catch {
-    return null;
+    return { photo };
+  } catch (e) {
+    return { photo: null, error: e instanceof Error ? e.message : 'lookup failed' };
   }
 }
