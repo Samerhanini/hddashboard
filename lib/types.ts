@@ -394,6 +394,8 @@ export interface SavedLegalDocRow {
   pdfId: string;
   /** Email of whoever pressed Save to Drive. */
   savedBy: string;
+  /** Connected fields tagged in the Doc (key, label, current value); [] for older saves. */
+  fields?: { key: string; label: string; value: string }[];
 }
 
 export const ACCESS_LEVELS: { value: AccessLevel; label: string; description: string }[] = [

@@ -1,7 +1,58 @@
 'use client';
 
-import { useMemo } from 'react';
+import { Fragment, useMemo, useState } from 'react';
+import { useDashboard } from '@/components/DashboardContext';
 import { useSavedLegalDocs } from '@/lib/hooks';
+import type { SavedLegalDocRow } from '@/lib/types';
+
+/**
+ * Edit fields (Dec 8, 2026): the values tagged in the saved Google Doc. Saving
+ * changes every copy of each edited value in the Doc and re-exports the PDF
+ * (/api/legal-saved/fields, lib/server/legalFields.ts).
+ */
+function EditFields({ row, onDone }: { row: SavedLegalDocRow; onDone: () => void }) {
+  const fields = row.fields || [];
+  const [vals, setVals] = useState<Record<string, string>>(() => Object.fromEntries(fields.map((f) => [f.key, f.value])));
+  const [busy, setBusy] = useState(false);
+  const [note, setNote] = useState('');
+  const changes = fields.filter((f) => (vals[f.key] || '').trim() && (vals[f.key] || '').trim() !== f.value).map((f) => ({ key: f.key, value: vals[f.key].trim() }));
+  const save = async () => {
+    setBusy(true); setNote('');
+    try {
+      const res = await fetch('/api/legal-saved/fields', {
+        method: 'POST', credentials: 'same-origin', headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ id: row.id, changes }),
+      });
+      const body = (await res.json().catch(() => ({}))) as { message?: string; missing?: string[]; pdfUpdated?: boolean };
+      if (!res.ok) throw new Error(body.message || `Save failed (${res.status}).`);
+      const parts = ['Updated in the Google Doc.'];
+      if (body.pdfUpdated === false) parts.push('The PDF couldn’t be refreshed.');
+      if (body.missing?.length) parts.push(`Not found in the Doc any more: ${body.missing.map((k) => fields.find((f) => f.key === k)?.label || k).join(', ')}.`);
+      setNote(parts.join(' '));
+      onDone();
+    } catch (err) {
+      setNote(err instanceof Error ? err.message : 'Save failed.');
+    } finally { setBusy(false); }
+  };
+  return (
+    <div className="pt-fields-edit">
+      <div className="pt-form-fields">
+        {fields.map((f) => (
+          <label key={f.key} className="pt-form-field">
+            <span>{f.label}</span>
+            <input type="text" value={vals[f.key] ?? ''} onChange={(e) => setVals({ ...vals, [f.key]: e.target.value })} />
+          </label>
+        ))}
+      </div>
+      <div className="pt-paste-actions">
+        <button type="button" className="pt-acc-save" disabled={busy || !changes.length} onClick={() => void save()}>
+          {busy ? 'Updating the Doc…' : `Update ${changes.length || ''} field${changes.length === 1 ? '' : 's'}`.replace('  ', ' ')}
+        </button>
+      </div>
+      {note && <p className="pt-paste-note">{note}</p>}
+    </div>
+  );
+}
 
 /**
  * Saved legal documents (Dec 6, 2026): the Google Doc + PDF pairs filed from
@@ -25,6 +76,8 @@ export default function SavedLegalDocsList({
   propertyStreet?: string | null;
 }) {
   const saved = useSavedLegalDocs(project ?? null);
+  const { canEdit } = useDashboard();
+  const [open, setOpen] = useState<string | null>(null);
   const rows = useMemo(() => {
     if (saved.status !== 'ok') return [];
     const list = [...saved.data].reverse();
@@ -66,7 +119,8 @@ export default function SavedLegalDocsList({
             </thead>
             <tbody>
               {rows.map((r) => (
-                <tr key={r.id || r.docId}>
+                <Fragment key={r.id || r.docId}>
+                <tr>
                   <td>{r.document}</td>
                   <td>{r.project || r.property || '—'}</td>
                   <td>{r.date || '—'}</td>
@@ -79,8 +133,22 @@ export default function SavedLegalDocsList({
                     {r.pdfUrl ? (
                       <a href={r.pdfUrl} target="_blank" rel="noreferrer">PDF</a>
                     ) : null}
+                    {canEdit && r.id && (r.fields?.length || 0) > 0 && (
+                      <>
+                        {' · '}
+                        <button type="button" className="pt-link-btn" onClick={() => setOpen(open === r.id ? null : r.id)}>
+                          {open === r.id ? 'Close fields' : 'Edit fields'}
+                        </button>
+                      </>
+                    )}
                   </td>
                 </tr>
+                {open === r.id && (
+                  <tr>
+                    <td colSpan={5}><EditFields row={r} onDone={() => saved.refresh?.()} /></td>
+                  </tr>
+                )}
+                </Fragment>
               ))}
             </tbody>
           </table>

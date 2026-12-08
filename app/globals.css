@@ -948,3 +948,7 @@ body{padding:12px 24px 24px}
 .pt-welcome-tasks-head{display:flex;align-items:center;gap:12px;flex-wrap:wrap}
 .pt-welcome-tasks-head .pt-h2{margin-right:auto}
 .pt-welcome-person{height:32px;max-width:260px}
+
+/* Saved documents: Edit fields (Dec 8, 2026) */
+.pt-link-btn{background:none;border:none;padding:0;font:inherit;color:var(--color-link,#2f6fbd);cursor:pointer;text-decoration:underline}
+.pt-fields-edit{padding:8px 0 4px;display:flex;flex-direction:column;gap:8px}
