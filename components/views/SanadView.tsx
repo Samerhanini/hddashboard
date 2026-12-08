@@ -2,7 +2,7 @@
 
 import { useEffect, useLayoutEffect, useMemo, useRef, useState, type DragEvent } from 'react';
 import useSWR from 'swr';
-import { SANAD_DOT } from '@/lib/rules';
+import { SANAD_DOT, sanadHubCode } from '@/lib/rules';
 import type { SanadMeeting, SanadPending, SanadPendingItem, SanadProject } from '@/lib/types';
 import { useDashboard } from '../DashboardContext';
 
@@ -37,11 +37,11 @@ const fmtShort = (iso: string | null) => {
   return new Intl.DateTimeFormat('en-US', { month: 'short', day: 'numeric', timeZone: 'UTC' }).format(new Date(Date.UTC(y, m - 1, d))).toUpperCase();
 };
 
-/** Hub code from its tab prefix ('' is the Development hub). */
-const hubCode = (prefix: string) => prefix.trim() || 'HD';
+/** Hub code in the dashboard's Settings naming (Sanad's PM hub shows as SK, JT as HD+BS). */
+const hubCode = (hub: string) => sanadHubCode(hub);
 const HUB_COLORS: Record<string, string> = {
-  HD: 'var(--dept-hd)', JT: '#5b5fb0', BS: 'var(--dept-bs)', UC: 'var(--dept-uc)',
-  AI: '#7b4fd6', MK: '#a44a8f', AC: '#0f766e', PM: 'var(--dept-op)',
+  HD: 'var(--dept-hd)', 'HD+BS': '#5b5fb0', BS: 'var(--dept-bs)', UC: 'var(--dept-uc)',
+  AI: '#7b4fd6', MK: '#a44a8f', AC: '#0f766e', SK: 'var(--dept-bs)',
 };
 const hubColor = (code: string) => HUB_COLORS[code] || 'var(--dept-none)';
 
@@ -132,7 +132,7 @@ export default function SanadView() {
       const x2 = r.left + r.width / 2 - b.left;
       const y2 = r.bottom - b.top;
       const dy = Math.max(30, (y1 - y2) / 2);
-      out.push({ d: `M${x1},${y1} C${x1},${y1 - dy} ${x2},${y2 + dy} ${x2},${y2}`, color: hubColor(hubCode(p.prefix)), width: Math.min(6, 1.5 + n * 0.75) });
+      out.push({ d: `M${x1},${y1} C${x1},${y1 - dy} ${x2},${y2 + dy} ${x2},${y2}`, color: hubColor(hubCode(p.hub)), width: Math.min(6, 1.5 + n * 0.75) });
     }
     setWires(out);
   }, [activeMeeting, targets, projects, tick, open]);
@@ -158,7 +158,7 @@ export default function SanadView() {
       const body = await post({ ids, action, project: project?.key });
       setGone((g) => new Set([...g, ...ids]));
       const n = body.done ?? ids.length;
-      setMsg({ text: action === 'approve' ? `${n} task${n === 1 ? '' : 's'} sent to ${project!.name} (${project!.hub}).` : `${n} task${n === 1 ? '' : 's'} moved to the bin.` });
+      setMsg({ text: action === 'approve' ? `${n} task${n === 1 ? '' : 's'} sent to ${project!.name} (${hubCode(project!.hub)}).` : `${n} task${n === 1 ? '' : 's'} moved to the bin.` });
       if (action === 'drop') setUndo(ids);
       void mutate();
     } catch (e) {
@@ -249,7 +249,7 @@ export default function SanadView() {
     >
       <option value="">Send to…</option>
       {hubs.map(([hub, list]) => (
-        <optgroup key={hub} label={hub}>
+        <optgroup key={hub} label={`${hubCode(hub)} · ${hub}`}>
           {list.map((p) => <option key={p.key} value={p.key}>{p.name}</option>)}
         </optgroup>
       ))}
@@ -305,10 +305,10 @@ export default function SanadView() {
             {hubs.length === 0 && <p className="pt-empty">No projects found on Sanad’s Projects tabs.</p>}
             <div className="pt-sn-hubs">
               {hubs.map(([hub, list]) => {
-                const code = hubCode(list[0].prefix);
+                const code = hubCode(hub);
                 return (
                   <div key={hub} className="pt-sn-hub" style={{ ['--hub' as string]: hubColor(code) }}>
-                    <div className="pt-sn-hub-tag" title={hub}>{code}</div>
+                    <div className={'pt-sn-hub-tag' + (code.length > 3 ? ' pt-sn-hub-tag-long' : '')} title={hub}>{code}</div>
                     {list.map((p) => {
                       const sc = shortCode(p.name);
                       const n = targets.get(p.key) || 0;
@@ -317,8 +317,8 @@ export default function SanadView() {
                           key={p.key}
                           ref={(el) => { if (el) projRefs.current.set(p.key, el); else projRefs.current.delete(p.key); }}
                           className={'pt-sn-proj' + (over === p.key ? ' pt-sn-over' : '') + (activeMeeting ? (n ? ' pt-sn-hit' : ' pt-sn-dim') : '')}
-                          title={`${p.name} · ${p.hub}`}
-                          onMouseEnter={() => setStatus(`${p.name} · ${p.hub}`)}
+                          title={`${p.name} · ${hubCode(p.hub)} ${p.hub}`}
+                          onMouseEnter={() => setStatus(`${p.name} · ${hubCode(p.hub)}`)}
                           onMouseLeave={() => setStatus(null)}
                           {...dropOn(p)}
                         >

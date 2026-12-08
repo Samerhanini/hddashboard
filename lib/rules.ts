@@ -347,6 +347,24 @@ export function weekKey(d: Date, back = 0): string {
 
 /** Task dots (Aldeeri, Dec 7 2026): one colour per source, status on hover. Sanad = Chat and meeting action items. */
 export const SANAD_DOT = '#7b4fd6';
+
+/**
+ * Sanad's hubs shown with the dashboard's Settings department codes (the
+ * standard, Dec 8, 2026): Sanad's PM hub is SK, its JT hub is HD+BS. AI, MK
+ * and AC are support teams with no Settings department and keep their codes.
+ * Keyed by hub name; Sanad's own sheet is unchanged.
+ */
+export const SANAD_HUB_CODE: Record<string, string> = {
+  Development: 'HD',
+  'HD + BS Joint': 'HD+BS',
+  'Brick Studios': 'BS',
+  'Urban Core': 'UC',
+  'Property Management': 'SK',
+  AI: 'AI',
+  Marketing: 'MK',
+  Accounting: 'AC',
+};
+export const sanadHubCode = (hub: string): string => SANAD_HUB_CODE[hub] || hub;
 export const ZOHO_DOT = '#1e9e50';
 
 /** A Sanad task belongs to a Zoho project when the building matches (bldgOf) and
