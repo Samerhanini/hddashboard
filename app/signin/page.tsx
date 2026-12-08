@@ -1,6 +1,6 @@
 import type { Metadata, Viewport } from 'next';
 import { redirect } from 'next/navigation';
-import { ALLOWED_DOMAIN, auth, authConfigured, signIn } from '@/auth';
+import { ALLOWED_DOMAINS, auth, authConfigured, signIn } from '@/auth';
 
 export const metadata: Metadata = { title: 'Sign in · Hanini Hub' };
 
@@ -18,7 +18,7 @@ function safeReturn(v: string | string[] | undefined): string {
 }
 
 const ERRORS: Record<string, string> = {
-  AccessDenied: `Only @${ALLOWED_DOMAIN} Google accounts can sign in. Choose your work account and try again.`,
+  AccessDenied: `Only ${ALLOWED_DOMAINS.map((d) => '@' + d).join(', ')} Google accounts can sign in. Choose your work account and try again.`,
   Configuration: 'Sign-in isn’t set up correctly. Ask the site administrator to check the Google sign-in settings.',
 };
 
@@ -44,7 +44,7 @@ export default async function SignInPage({ searchParams }: { searchParams: Promi
                 Sign in with Google
               </button>
             </form>
-            <p className="pt-sub pt-signin-note">Use your @{ALLOWED_DOMAIN} account.</p>
+            <p className="pt-sub pt-signin-note">Use your work account ({ALLOWED_DOMAINS.map((d) => '@' + d).join(', ')}).</p>
           </>
         )}
       </div>
