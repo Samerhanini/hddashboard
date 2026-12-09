@@ -1,7 +1,7 @@
 import type { ApiRows, SavedLegalDocRow } from '../types';
 import { ADMIN_EMAIL } from '../types';
 import { googleAccessToken, googleReady } from './googleAuth';
-import { matrixAddTab, matrixValuesAppend, matrixValuesGet, matrixValuesUpdate, sheetsReady } from './googleSheets';
+import { matrixAddTab, matrixValuesGet, matrixValuesUpdate, sheetsReady } from './googleSheets';
 import { loadProjects } from './zohoProjects';
 import { tagFields, updateFields, type DocField } from './legalFields';
 import { fitDocToPage } from './legalLayout';
@@ -356,6 +356,69 @@ async function ensureSheet(): Promise<void> {
   }
 }
 
+/**
+ * A Legal row whose cells start a few columns to the right (Dec 9, 2026):
+ * Sheets' append found its "table" at column C after rows above had been
+ * cleared by Delete, so five saves landed in C:M instead of A:K and the
+ * lists could not read them. Returns the row moved back to start at column
+ * A, or null when the row is fine. A shifted row has empty A and B and its
+ * date (yyyy-mm-dd) a few cells in, followed by the project or property.
+ */
+function unshiftRow(r: unknown[]): unknown[] | null {
+  const cell = (i: number) => String(r[i] ?? '').trim();
+  if (cell(0) || cell(1)) return null;
+  for (let k = 2; k <= 6 && k < r.length; k++) {
+    if (/^\d{4}-\d{2}-\d{2}$/.test(cell(k))) return r.slice(k);
+    if (cell(k)) return null;
+  }
+  return null;
+}
+
+/** Is this Drive file in the trash (or gone)? Errors count as "no" so a row is never cleared by mistake. */
+async function isTrashed(token: string, fileId: string): Promise<boolean> {
+  if (!fileId) return false;
+  try {
+    const f = await driveFetch(`/files/${encodeURIComponent(fileId)}?fields=trashed&supportsAllDrives=true`, token);
+    return f.trashed === true;
+  } catch {
+    return false;
+  }
+}
+
+/**
+ * Move shifted rows back to columns A:K (see unshiftRow). A shifted row whose
+ * Google Doc is already in Drive's trash was deleted while it was shifted, so
+ * it is cleared instead. Cheap when nothing is shifted: one sheet read.
+ */
+export async function repairShiftedRows(): Promise<number> {
+  let values: unknown[][];
+  try {
+    // Wider than A:K so a shifted row is read whole.
+    values = await matrixValuesGet(`${TAB}!A1:Q500`);
+  } catch (err) {
+    if (err instanceof Error && /Unable to parse range/i.test(err.message)) return 0;
+    throw err;
+  }
+  const fixes: { n: number; row: unknown[]; shift: number }[] = [];
+  for (const [i, row] of values.entries()) {
+    if (i === 0) continue;
+    const raw = Array.isArray(row) ? row : [];
+    const fixed = unshiftRow(raw);
+    if (fixed) fixes.push({ n: i + 1, row: fixed, shift: raw.length - fixed.length });
+  }
+  if (!fixes.length) return 0;
+  const token = await googleAccessToken(SCOPES);
+  for (const { n, row, shift } of fixes) {
+    // A to K plus the cells the shift pushed past column K, which are blanked.
+    const width = 11 + shift;
+    const cells = Array.from({ length: width }, (_, j) => (j < 11 ? String(row[j] ?? '') : ''));
+    if (await isTrashed(token, String(row[7] ?? '').trim())) cells.fill('');
+    const last = String.fromCharCode(64 + width);
+    await matrixValuesUpdate(`${TAB}!A${n}:${last}${n}`, [cells]);
+  }
+  return fixes.length;
+}
+
 export async function loadSavedLegalDocs(): Promise<ApiRows<SavedLegalDocRow>> {
   if (!sheetsReady()) throw new Error('GOOGLE_SERVICE_ACCOUNT_JSON is not set.');
   let values: unknown[][];
@@ -375,7 +438,8 @@ export async function loadSavedLegalDocs(): Promise<ApiRows<SavedLegalDocRow>> {
   };
   const rows: SavedLegalDocRow[] = [];
   for (const [n, row] of values.slice(1).entries()) {
-    const r = Array.isArray(row) ? row : [];
+    const raw = Array.isArray(row) ? row : [];
+    const r = unshiftRow(raw) ?? raw;
     const docUrl = pick(r, 'doc url');
     const pdfUrl = pick(r, 'pdf url');
     if (!docUrl && !pdfUrl) continue;
@@ -502,11 +566,19 @@ export async function saveLegalDoc(input: SaveLegalDocInput, savedBy: string, us
   let sheetWarning = false;
   try {
     await ensureSheet();
-    await matrixValuesAppend(RANGE, [[
+    await repairShiftedRows().catch((err) => console.warn('legal-saved: shifted-row repair failed', err instanceof Error ? err.message : err));
+    // Write to the row after the last used one, always starting at column A.
+    // (Sheets' append guessed the table's columns and, after Delete had cleared
+    // rows, wrote five saves into C:M — Dec 9, 2026.)
+    const used = await matrixValuesGet(RANGE);
+    const n = Math.max(used.length, 1) + 1;
+    if (n > 500) throw new Error('The Legal tab is full (500 rows).');
+    await matrixValuesUpdate(`${TAB}!A${n}:K${n}`, [[
       row.date, row.project, row.property, row.document, row.parties,
       row.docUrl, row.pdfUrl, row.docId, row.pdfId, row.savedBy,
       fields.length ? JSON.stringify(fields) : '',
     ]]);
+    row.id = String(n);
   } catch (err) {
     console.error('legal-saved: sheet index failed, Drive files are saved', err);
     sheetWarning = true;
@@ -546,6 +618,7 @@ export interface EditFieldsResult {
 export async function editLegalDocFields(rowId: string, changes: { key: string; value: string }[], userToken?: string): Promise<EditFieldsResult> {
   const n = Number(rowId);
   if (!Number.isInteger(n) || n < 2 || n > 500) throw new Error('Unknown saved document.');
+  await repairShiftedRows();
   const values = await matrixValuesGet(`${TAB}!A${n}:K${n}`);
   const r = (values[0] || []).map((c) => String(c ?? '').trim());
   const docId = r[7] || '';
@@ -607,6 +680,7 @@ async function trashFile(token: string, fileId: string): Promise<void> {
 export async function deleteLegalDoc(rowId: string, docId: string, userToken?: string): Promise<DeleteResult> {
   const n = Number(rowId);
   if (!Number.isInteger(n) || n < 2 || n > 500) throw new Error('Unknown saved document.');
+  await repairShiftedRows();
   const values = await matrixValuesGet(`${TAB}!A${n}:K${n}`);
   const r = (values[0] || []).map((c) => String(c ?? '').trim());
   if (!r[7] || r[7] !== docId.trim()) throw new Error('This saved document has changed. Reload the page and try again.');
