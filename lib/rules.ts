@@ -27,6 +27,17 @@ export function bldgOf(name: string): string {
   return v.length >= 2 ? v : 'none';
 }
 
+/** Building key of a Sanad project name, in the form bldgOf() gives a Zoho name
+ *  ("744 Broad" -> "744", "24 Commerce" -> "24 Comm", "Rust Mall" -> "RUSTMALL"). Client-safe copy of lib/server/sanad.ts sanadBldg. */
+export function sanadBldgOf(project: string): string {
+  const s = String(project || '').trim();
+  if (!s) return '';
+  const m = s.match(/^(\d+)\s*([A-Za-z]*)/);
+  if (m && m[1].length >= 3) return m[1];
+  if (m) return m[1] + ' ' + (m[2].charAt(0).toUpperCase() + m[2].slice(1, 4).toLowerCase());
+  return s.replace(/\([^)]*\)/g, '').replace(/[^A-Za-z0-9]/g, '').toUpperCase().slice(0, 30);
+}
+
 /** Tile display: project names longer than ~14 characters are shortened with an ellipsis (the full name stays in the tile's hover text). */
 export function shortName(name: string, max = 14): string {
   const s = String(name || '');

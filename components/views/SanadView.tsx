@@ -2,9 +2,9 @@
 
 import { useEffect, useLayoutEffect, useMemo, useRef, useState, type CSSProperties, type DragEvent } from 'react';
 import useSWR from 'swr';
-import { SANAD_DOT, primaryDept, sanadHubCode } from '@/lib/rules';
-import { TIER1_DEPTS, sanadHubDepts, tier1Info } from '@/lib/departments';
-import type { SanadMeeting, SanadPending, SanadPendingItem, SanadProject, SanadSentItem } from '@/lib/types';
+import { SANAD_DOT, bldgOf, primaryDept, rowInDept, sanadBldgOf, sanadHubCode } from '@/lib/rules';
+import { TIER1_DEPTS, sanadHubDepts, tier1Info, tier1Of, type Tier1Code } from '@/lib/departments';
+import type { Dept, ProjectRow, SanadMeeting, SanadPending, SanadPendingItem, SanadProject, SanadSentItem } from '@/lib/types';
 import { useDashboard } from '../DashboardContext';
 import { MeetingsWeek } from './DeptMeetingsView';
 
@@ -55,6 +55,14 @@ type Square = { key: string; code: string; name: string; color: string; hubs: st
 
 /** Short label for a 48px project square: the building number (744 / Broad) or initials (RM / Rust). */
 function shortCode(name: string): { code: string; sub: string } {
+  // A Zoho project name: "HD744BRO-Main" -> 744 / BRO, "HDRUSTMALL-Main" -> RUS / MALL.
+  const z = name.match(/^(?:HD|BS|UC|HC|SK)O?-?([A-Za-z0-9]+)(?:-|$)/);
+  if (z && /^[A-Z]{2}/.test(name)) {
+    const seg = z[1];
+    const d = seg.match(/^(\d+)([A-Za-z]*)/);
+    if (d) return { code: d[1].slice(0, 4), sub: d[2].slice(0, 6).toUpperCase() };
+    return { code: seg.slice(0, 3).toUpperCase(), sub: seg.slice(3, 9).toUpperCase() };
+  }
   const words = name.replace(/\(.*?\)/g, ' ').trim().split(/\s+/).filter(Boolean);
   if (!words.length) return { code: '?', sub: '' };
   if (/^\d/.test(words[0])) return { code: words[0].slice(0, 4), sub: words[1] || '' };
@@ -103,6 +111,64 @@ function setGhost(e: DragEvent, n: number, label: string) {
 type MeetingsTab = 'notes' | 'calendar';
 const MEETINGS_TAB_KEY = 'pt-meetings-tab';
 
+
+// Project squares from Zoho (Dec 9, 2026, Aldeeri: "under dept.. show project boxes from
+// zoho projects not from sanad google sheet"). Each Tier 1 department's row lists its
+// active Zoho projects. A Zoho project travels as a SanadProject keyed `${hub prefix}|${Zoho
+// name}` so approve / move still write to the right hub's Tasks tab (the server accepts such
+// a key even though Sanad's Projects tab doesn't list it). Sanad's own project guesses are
+// moved onto the Zoho project with the same building (744 Broad -> HD744BRO-Main).
+type ZohoSquare = SanadProject & { t1: Tier1Code };
+/** Sanad hub that a Zoho project's tasks are written to: by name prefix, else by department. */
+const HUB_BY_CODE: Record<string, { name: string; prefix: string }> = {
+  HD: { name: 'Development', prefix: '' }, BS: { name: 'Brick Studios', prefix: 'BS ' },
+  UC: { name: 'Urban Core', prefix: 'UC ' }, SK: { name: 'Property Management', prefix: 'PM ' },
+};
+function projectDept(p: ProjectRow): Dept | null {
+  for (const d of ['OP', 'HDO', 'BSO', 'HD', 'BS', 'UC', 'HC', 'SK'] as Dept[]) if (rowInDept(p, d)) return d;
+  return null;
+}
+function zohoSquares(rows: ProjectRow[]): ZohoSquare[] {
+  const out: ZohoSquare[] = [];
+  for (const p of rows) {
+    if (p.status !== 'Active') continue;
+    const t1 = tier1Of(projectDept(p));
+    if (!t1) continue;
+    const hub = HUB_BY_CODE[p.name.slice(0, 2).toUpperCase()] || HUB_BY_CODE[t1] || HUB_BY_CODE.HD;
+    out.push({ key: `${hub.prefix}|${p.name}`, hub: hub.name, prefix: hub.prefix, name: p.name, t1 });
+  }
+  return out.sort((a, b) => a.name.localeCompare(b.name, undefined, { numeric: true }));
+}
+/** Point Sanad's project guesses (its Projects-tab keys) at the matching Zoho project. */
+function remapToZoho(d: SanadPending, zoho: ZohoSquare[]): SanadPending {
+  if (!zoho.length) return d;
+  const sanad = new Map(d.projects.map((p) => [p.key, p]));
+  const memo = new Map<string, string>();
+  const byName = new Map(zoho.map((z) => [z.name.toLowerCase(), z.key]));
+  const to = (key: string, hub: string, pname?: string) => {
+    // A row already approved to a Zoho project carries its Zoho name.
+    const named = pname ? byName.get(pname.trim().toLowerCase()) : undefined;
+    if (named) return named;
+    const sp = key ? sanad.get(key) : undefined;
+    const sname = sp ? sp.name : pname || '';
+    if (!sname) return key;
+    const k = `${sname}#${hub}`;
+    if (memo.has(k)) return memo.get(k)!;
+    const b = sanadBldgOf(sname);
+    const want = sanadHubDepts(hub || sp?.hub || '');
+    const hits = b ? zoho.filter((z) => bldgOf(z.name).toLowerCase() === b.toLowerCase()) : [];
+    const hit = hits.find((z) => want.includes(z.t1) && z.hub === (sp?.hub || hub)) || hits.find((z) => want.includes(z.t1)) || hits[0];
+    const v = hit ? hit.key : key;
+    memo.set(k, v);
+    return v;
+  };
+  return {
+    ...d,
+    meetings: d.meetings.map((m) => ({ ...m, items: m.items.map((i) => ({ ...i, project: to(i.project, i.hub) })) })),
+    sent: (d.sent || []).map((x) => ({ ...x, project: to(x.project, x.hub, x.projectName) })),
+  };
+}
+
 export default function SanadView() {
   const { dept, projects, preview } = useDashboard();
   const [tab, setTab] = useState<MeetingsTab>('notes');
@@ -133,8 +199,10 @@ export default function SanadView() {
 }
 
 function SanadBoard() {
-  const { canEdit } = useDashboard();
-  const { data, error, isLoading, mutate } = useSWR<SanadPending>('/api/sanad/pending', fetchPending, { revalidateOnFocus: false });
+  const { canEdit, projects: zohoRows } = useDashboard();
+  const { data: raw, error, isLoading, mutate } = useSWR<SanadPending>('/api/sanad/pending', fetchPending, { revalidateOnFocus: false });
+  const zoho = useMemo(() => zohoSquares(zohoRows.status === 'ok' ? zohoRows.data : []), [zohoRows.status, zohoRows.data]);
+  const data = useMemo(() => (raw ? remapToZoho(raw, zoho) : raw), [raw, zoho]);
   const [open, setOpen] = useState<string | null>(null);
   const [over, setOver] = useState<string | null>(null);
   const [busy, setBusy] = useState(false);
@@ -184,23 +252,28 @@ function SanadBoard() {
     window.setTimeout(() => setBursts((b) => b.filter((x) => x.id !== id)), 800);
   };
 
-  const projects = useMemo(() => data?.projects || [], [data]);
+  /** Every project a task can point at: the Zoho projects, then Sanad's own (AI, MK, AC hubs and unmatched names). */
+  const projects = useMemo<SanadProject[]>(() => {
+    const zk = new Set(zoho.map((z) => z.key));
+    return [...zoho, ...(data?.projects || []).filter((p) => !zk.has(p.key))];
+  }, [data, zoho]);
   const hubs = useMemo(() => {
     const m = new Map<string, SanadProject[]>();
-    for (const p of projects) {
+    for (const p of data?.projects || []) {
       if (!m.has(p.hub)) m.set(p.hub, []);
       m.get(p.hub)!.push(p);
     }
     // Departments with tasks but no Projects-tab rows still get a square.
     for (const x of [...(data?.sent || []), ...(data?.meetings || []).flatMap((mt) => mt.items)]) if (x.hub && !m.has(x.hub)) m.set(x.hub, []);
     return [...m.entries()];
-  }, [projects, data]);
+  }, [data]);
   /** Department row (Dec 9, 2026): the six Tier 1 departments in sidebar order, then AI, MK and AC
    *  (kept for now). The HD + BS Joint hub shows under both HD and BS. dept holds a square key. */
   const squares = useMemo<Square[]>(() => {
     const out: Square[] = TIER1_DEPTS.map((d) => {
       const hs = hubs.filter(([h]) => sanadHubDepts(h).includes(d.code));
-      return { key: d.code, code: d.code, name: d.name, color: d.color, hubs: hs.map(([h]) => h), projects: hs.flatMap(([, list]) => list) };
+      // Project squares: the department's active Zoho projects (not Sanad's Projects tabs).
+      return { key: d.code, code: d.code, name: d.name, color: d.color, hubs: hs.map(([h]) => h), projects: zoho.filter((z) => z.t1 === d.code) };
     });
     for (const [h, list] of hubs) {
       if (!h || sanadHubDepts(h).length) continue;
@@ -210,7 +283,7 @@ function SanadBoard() {
     // Last: tasks with no Tier 1 department (no hub department, no meeting ticks).
     out.push({ key: NO_DEPT, code: '—', name: 'No department', color: 'var(--dept-none)', hubs: [], projects: [] });
     return out;
-  }, [hubs]);
+  }, [hubs, zoho]);
   const square = squares.find((q) => q.key === dept) || null;
   /** In the picked square: its hub is under it, or its meeting has that department ticked on the Meetings page (so a BS Weekly ticked HD + BS shows under both). */
   const inQ = (q: Square, x: { hub: string; depts?: string[] }): boolean => q.key === NO_DEPT
@@ -254,7 +327,7 @@ function SanadBoard() {
     for (const [key, n] of targets) {
       const p = projects.find((x) => x.key === key);
       if (!p || deptProjects.some((x) => x.key === p.key)) continue;
-      for (const q of squares) if (q.hubs.includes(p.hub)) t.set(q.key, (t.get(q.key) || 0) + n);
+      for (const q of squares) if (q.projects.some((x) => x.key === p.key) || (!('t1' in p) && q.hubs.includes(p.hub))) t.set(q.key, (t.get(q.key) || 0) + n);
     }
     return t;
   }, [targets, projects, squares, deptProjects]);
@@ -282,7 +355,7 @@ function SanadBoard() {
     for (const [key, n] of targets) {
       const p = projects.find((x) => x.key === key);
       if (!p) continue;
-      const el = projRefs.current.get(key) || hubRefs.current.get(squares.find((q) => q.hubs.includes(p.hub))?.key || '');
+      const el = projRefs.current.get(key) || hubRefs.current.get(squares.find((q) => q.projects.some((x) => x.key === p.key))?.key || squares.find((q) => q.hubs.includes(p.hub))?.key || '');
       if (!el) continue;
       const cur = ends.get(el);
       ends.set(el, { n: (cur?.n || 0) + n, color: hubColor(hubCode(p.hub)) });
@@ -540,9 +613,9 @@ function SanadBoard() {
       onChange={(e) => { const p = projects.find((x) => x.key === e.target.value); if (p) void (sent ? moveSent(ids, p) : decide(ids, 'approve', p)); }}
     >
       <option value="">{label}</option>
-      {hubs.filter(([, list]) => list.length).map(([hub, list]) => (
-        <optgroup key={hub} label={`${hubCode(hub)} · ${hub}`}>
-          {list.map((p) => <option key={p.key} value={p.key}>{p.name}</option>)}
+      {squares.filter((q) => q.projects.length).map((q) => (
+        <optgroup key={q.key} label={`${q.code} · ${q.name}`}>
+          {q.projects.map((p) => <option key={p.key} value={p.key}>{p.name}</option>)}
         </optgroup>
       ))}
     </select>
@@ -576,7 +649,8 @@ function SanadBoard() {
   const selProject = projects.find((p) => p.key === sel) || null;
   const myNames = useMemo(() => new Set((data?.myNames || []).map((n) => n.trim().toLowerCase())), [data]);
   const isMine = (owner: string) => myNames.has(owner.trim().toLowerCase());
-  const known = (key: string) => !!key && projects.some((p) => p.key === key);
+  /** The task points at one of the picked department's project squares. */
+  const known = (key: string) => !!key && deptProjects.some((p) => p.key === key);
   /** Where a task sits against the picked department / project (ignoring "mine"). */
   const inPlace = (x: { hub: string; project: string; depts?: string[] }) =>
     !!dept && inSquare(x) && (sel === NONE ? !known(x.project) : sel ? x.project === sel : true);
@@ -692,7 +766,7 @@ function SanadBoard() {
             <div className={'pt-sn-row1' + (dept ? ' pt-sn-has-pick' : '')} role="tablist" aria-label="Departments">
               {squares.map((q, i) => {
                 const n = hubTargets.get(q.key) || 0;
-                const empty = q.hubs.length === 0 && q.key !== NO_DEPT;
+                const empty = q.hubs.length === 0 && q.projects.length === 0 && q.key !== NO_DEPT;
                 return (
                   <button
                     key={q.key}
