@@ -1198,3 +1198,10 @@ body{padding:12px 24px 24px}
 
 /* Meetings page (was Sanad): Notes / Calendar tabs above the board (Dec 9, 2026). */
 .pt-mt-head{margin:0 0 12px}
+/* Sanad repeat notes (Dec 9, 2026): a waiting note that matches a current task */
+.pt-sn-repeat{border-top:1px solid color-mix(in srgb, var(--color-border-line) 60%, transparent)}
+.pt-sn-repeat > .pt-sn-task{border-top:0}
+.pt-sn-repeat-hint{display:flex;align-items:center;gap:6px;margin:0 0 4px 12px;padding:3px 6px;border-radius:4px;background:color-mix(in srgb, #7c4dbd 10%, transparent);font-size:11.5px;line-height:1.3}
+.pt-sn-repeat-text{flex:1;min-width:0;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;color:var(--color-fg-muted)}
+.pt-sn-repeat-text b{font-weight:600;color:var(--color-fg)}
+.pt-sn-repeat-go{font-weight:600}

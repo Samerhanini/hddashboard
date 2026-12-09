@@ -3,10 +3,11 @@ import { auth } from '@/auth';
 import { canEditForEmail } from '@/lib/server/access';
 import { requireFeature } from '@/lib/server/features';
 import { badInput } from '@/lib/server/respond';
-import { decideSanadItems, editSanadItem, moveSentTasks, restoreSanadItems, restoreSentTasks } from '@/lib/server/sanadInbox';
+import { decideSanadItems, editSanadItem, mergeSanadItem, moveSentTasks, restoreSanadItems, restoreSentTasks } from '@/lib/server/sanadInbox';
 
 // POST { ids: string[], action: 'approve', project: string }, { ids, action: 'drop' },
 // { ids: [id], action: 'edit', task, owner, due } (fix a pending task in its Inbox row),
+// { ids: [id], action: 'merge', target } (fold a repeat note into the current task `target`),
 // or { ids, action: 'restore' } (undo your own drop).
 // Tasks already sent: { ids, action: 'move', project } (another project; another
 // hub copies the row there and removes it here), { ids, action: 'unsend' } (bin:
@@ -21,7 +22,7 @@ export async function POST(req: Request) {
   const email = session?.user?.email || '';
   if (!email) return NextResponse.json({ error: 'Your session has ended. Reload the page to sign in again.' }, { status: 401 });
   if (!(await canEditForEmail(email))) return NextResponse.json({ error: 'Your access level is read-only.' }, { status: 403 });
-  const body = (await req.json().catch(() => null)) as { ids?: unknown; action?: unknown; project?: unknown; task?: unknown; owner?: unknown; due?: unknown; rows?: unknown } | null;
+  const body = (await req.json().catch(() => null)) as { ids?: unknown; action?: unknown; project?: unknown; task?: unknown; owner?: unknown; due?: unknown; rows?: unknown; target?: unknown } | null;
   if (body?.action === 'resend') {
     const rows = Array.isArray(body.rows) ? (body.rows as { prefix?: unknown; values?: unknown }[]).filter((r) => typeof r?.prefix === 'string' && Array.isArray(r.values)).map((r) => ({ prefix: r.prefix as string, values: r.values as unknown[] })) : [];
     if (!rows.length) return badInput('Nothing to bring back.');
@@ -43,6 +44,20 @@ export async function POST(req: Request) {
       const msg = err instanceof Error ? err.message : 'Could not change Sanad’s sheet.';
       console.error('sanad move failed', msg);
       return NextResponse.json({ error: status === 502 ? 'Could not change Sanad’s sheet.' : msg }, { status });
+    }
+  }
+  if (body?.action === 'merge') {
+    const id = Array.isArray(body.ids) && typeof body.ids[0] === 'string' ? body.ids[0] : '';
+    const target = typeof body.target === 'string' ? body.target.slice(0, 80) : '';
+    if (!id || !target) return badInput('Send the note id and the task to update.');
+    const token = (session as { accessToken?: string } | null)?.accessToken || null;
+    try {
+      return NextResponse.json(await mergeSanadItem({ token, name: session?.user?.name || email, id, target }));
+    } catch (err) {
+      const status = (err as { status?: number }).status || 502;
+      const msg = err instanceof Error ? err.message : 'Could not save to Sanad’s sheet.';
+      console.error('sanad merge failed', msg);
+      return NextResponse.json({ error: status === 502 ? 'Could not save to Sanad’s sheet.' : msg }, { status });
     }
   }
   const ids = Array.isArray(body?.ids) ? body!.ids.filter((x): x is string => typeof x === 'string').slice(0, 200) : [];
