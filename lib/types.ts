@@ -374,6 +374,8 @@ export interface SanadPendingItem {
   source: string;
   /** Best-guess project square key (`${prefix}|${name}`), '' when unsure. */
   project: string;
+  /** Tier 1 departments ticked on its meeting (Meetings page), [] when none. */
+  depts?: string[];
 }
 
 /** A meeting's notes waiting for approval on the Sanad view. */
@@ -401,6 +403,8 @@ export interface SanadSentItem {
   due: string | null;
   status: string;
   source: string;
+  /** Tier 1 departments ticked on the meeting it came from (Meetings page), [] when none. */
+  depts?: string[];
 }
 
 export interface SanadPending {

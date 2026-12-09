@@ -173,7 +173,8 @@ export default function SanadView() {
     return out;
   }, [hubs]);
   const square = squares.find((q) => q.key === dept) || null;
-  const inSquare = (hub: string) => !!square && square.hubs.includes(hub);
+  /** In the picked square: its hub is under it, or its meeting has that department ticked on the Meetings page (so a BS Weekly ticked HD + BS shows under both). */
+  const inSquare = (x: { hub: string; depts?: string[] }) => !!square && (square.hubs.includes(x.hub) || (x.depts || []).includes(square.code));
   const deptProjects = square ? square.projects : [];
   const meetings = useMemo(
     () => (data?.meetings || []).map((m) => ({ ...m, items: m.items.filter((i) => !gone.has(i.id)) })).filter((m) => m.items.length > 0),
@@ -469,10 +470,10 @@ export default function SanadView() {
   const isMine = (owner: string) => myNames.has(owner.trim().toLowerCase());
   const known = (key: string) => !!key && projects.some((p) => p.key === key);
   /** Where a task sits against the picked department / project (ignoring "mine"). */
-  const inPlace = (x: { hub: string; project: string }) =>
-    !!dept && inSquare(x.hub) && (sel === NONE ? !known(x.project) : sel ? x.project === sel : true);
+  const inPlace = (x: { hub: string; project: string; depts?: string[] }) =>
+    !!dept && inSquare(x) && (sel === NONE ? !known(x.project) : sel ? x.project === sel : true);
   /** Current tasks: with nothing picked, only your own; inside a department, everyone's (or yours with "My tasks only"). */
-  const taskInScope = (x: { hub: string; project: string; owner: string }) =>
+  const taskInScope = (x: { hub: string; project: string; owner: string; depts?: string[] }) =>
     dept ? inPlace(x) && (!mineOnly || isMine(x.owner)) : isMine(x.owner);
   const deptCode = square ? square.code : '';
   const scopeLabel = !dept
@@ -506,7 +507,7 @@ export default function SanadView() {
   // Waiting: every meeting of yours until a department is picked.
   const shownMeetings = dept ? meetings.filter((m) => m.items.some((i) => inPlace(i) && (!mineOnly || isMine(i.owner)))) : meetings;
   const noProjectCount = dept
-    ? (data?.sent || []).filter((x) => inSquare(x.hub) && !known(x.project)).length + meetings.flatMap((m) => m.items).filter((i) => inSquare(i.hub) && !known(i.project)).length
+    ? (data?.sent || []).filter((x) => inSquare(x) && !known(x.project)).length + meetings.flatMap((m) => m.items).filter((i) => inSquare(i) && !known(i.project)).length
     : 0;
   const projName = (key: string, fallback: string) => {
     const p = projects.find((x) => x.key === key);

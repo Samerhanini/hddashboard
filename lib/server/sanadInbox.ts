@@ -1,4 +1,5 @@
-import type { SanadMeeting, SanadPending, SanadPendingItem, SanadProject, SanadSentItem } from '../types';
+import { loadMeetingDepts } from './meetingDepts';
+import type { MeetingDeptRow, SanadMeeting, SanadPending, SanadPendingItem, SanadProject, SanadSentItem } from '../types';
 import { bust } from './cache';
 import { deleteRowsFor, sheetIdsFor, sheetsReady, valuesAppendFor, valuesBatchGet, valuesBatchUpdateFor } from './googleSheets';
 import { HUBS, sanadSpreadsheetId } from './sanad';
@@ -236,6 +237,32 @@ async function calendarFor(token: string, dates: string[]): Promise<{ titles: Se
   return { titles, docs };
 }
 
+/**
+ * Departments ticked on the calendar meeting a Sanad item came from (Meetings page,
+ * "Meeting Departments" tab): same date (the event's start) and the same title, or
+ * one title holding the other once both are 8+ characters, as the calendar check does.
+ */
+function meetingDeptsFinder(rows: MeetingDeptRow[]) {
+  const byDate = new Map<string, MeetingDeptRow[]>();
+  for (const r of rows) {
+    if (!r.depts.length) continue;
+    const d = r.start.slice(0, 10);
+    if (!byDate.has(d)) byDate.set(d, []);
+    byDate.get(d)!.push(r);
+  }
+  return (source: string): string[] => {
+    const { title, date } = parseSource(source);
+    const t = norm(title);
+    if (!date || !t) return [];
+    const out = new Set<string>();
+    for (const r of byDate.get(date) || []) {
+      const x = norm(r.title);
+      if (x === t || (x.length >= 8 && t.length >= 8 && (x.includes(t) || t.includes(x)))) r.depts.forEach((d) => out.add(d));
+    }
+    return [...out];
+  };
+}
+
 const docId = (link: string) => (link.match(/\/d\/([\w-]{20,})/) || [])[1] || '';
 
 function groupMeetings(items: Raw[]): SanadMeeting[] {
@@ -248,7 +275,7 @@ function groupMeetings(items: Raw[]): SanadMeeting[] {
       out.set(key, m);
     }
     if (!m.link && it.link) m.link = it.link;
-    m.items.push({ id: it.id, hub: it.hub, task: it.task, owner: it.owner, due: it.due, source: it.source, project: it.project });
+    m.items.push({ id: it.id, hub: it.hub, task: it.task, owner: it.owner, due: it.due, source: it.source, project: it.project, depts: it.depts || [] });
   }
   return [...out.values()].sort((a, b) => (b.date || '').localeCompare(a.date || '') || a.title.localeCompare(b.title));
 }
@@ -261,8 +288,14 @@ function groupMeetings(items: Raw[]): SanadMeeting[] {
  */
 export async function loadSanadPending(token: string | null, previewing: boolean, me?: { email: string; name: string }): Promise<SanadPending & { raw: Raw[]; sentRaw: SentRaw[] }> {
   if (!sheetsReady()) return { projects: [], people: [], meetings: [], sent: [], myNames: [], calendar: 'sample', raw: [], sentRaw: [] };
-  const { projects, people: team, items, sent: sentRaw } = await loadRaw();
-  const sent: SanadSentItem[] = sentRaw.map((x) => ({ id: x.id, hub: x.hub, project: x.project, projectName: x.projectName, task: x.task, owner: x.owner, due: x.due, status: x.status, source: x.source }));
+  const [{ projects, people: team, items: rawItems, sent: sentRaw }, tags] = await Promise.all([
+    loadRaw(),
+    // Meeting department ticks are extra: if the tab can't be read, Sanad still loads.
+    loadMeetingDepts().then((r) => r.rows).catch(() => [] as MeetingDeptRow[]),
+  ]);
+  const deptsOf = meetingDeptsFinder(tags);
+  const items = rawItems.map((it) => ({ ...it, depts: deptsOf(it.source) }));
+  const sent: SanadSentItem[] = sentRaw.map((x) => ({ id: x.id, hub: x.hub, project: x.project, projectName: x.projectName, task: x.task, owner: x.owner, due: x.due, status: x.status, source: x.source, depts: deptsOf(x.source) }));
   // The names this person goes by on Sanad's Team tabs (matched by email), for "My tasks only".
   const myNames = (() => {
     if (!me) return [];
