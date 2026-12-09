@@ -38,6 +38,12 @@ declare module '@auth/core/jwt' {
 }
 
 const CALENDAR_SCOPE = 'https://www.googleapis.com/auth/calendar.readonly';
+/**
+ * Two-way calendar on the Tier 3 Meetings page (Dec 9, 2026, Aldeeri's go-ahead):
+ * create, edit, delete and RSVP to events on the signed-in person's own calendar.
+ * Sessions from before this need one sign-out/sign-in to grant it.
+ */
+export const CALENDAR_EVENTS_SCOPE = 'https://www.googleapis.com/auth/calendar.events';
 /** Read-only company directory, for staff photos on the avatar icons (lib/server/avatars.ts). */
 const DIRECTORY_SCOPE = 'https://www.googleapis.com/auth/directory.readonly';
 /**
@@ -92,7 +98,7 @@ export const { handlers, auth, signIn, signOut } = NextAuth({
           // 'select_account' keeps the account chooser. Without 'consent',
           // Google reused the old grant and the dashboard never got a token.
           prompt: 'consent select_account',
-          scope: `openid email profile ${CALENDAR_SCOPE} ${DIRECTORY_SCOPE} ${DRIVE_SCOPE}`,
+          scope: `openid email profile ${CALENDAR_SCOPE} ${CALENDAR_EVENTS_SCOPE} ${DIRECTORY_SCOPE} ${DRIVE_SCOPE}`,
           access_type: 'offline',
         },
       },

@@ -121,7 +121,7 @@ export interface TodayEvent {
   calendar: string;
 }
 
-/** A meeting on the signed-in person's own calendar (the Tier 3 Meetings page, Dec 9, 2026). */
+/** An event on the signed-in person's own calendar (the Tier 3 Meetings page, Dec 9, 2026). */
 export interface MyMeetingEvent {
   id: string;
   summary: string;
@@ -138,8 +138,31 @@ export interface MyMeetingEvent {
   attendees: number;
   /** Organizer's name, or the part of their email before @. */
   organizer: string;
-  /** Your answer: accepted, tentative, needsAction (not answered), or '' when you organise it. */
+  /** Your answer: accepted, tentative, declined, needsAction (not answered), or '' when you organise it or aren't on the list. */
   response: string;
+  /** 'ooo' = out of office, 'focus' = focus time, '' = an ordinary event. */
+  kind: string;
+  /** You organise it (you may edit or delete it). */
+  mine: boolean;
+  /** You're a guest (you may answer Yes / Maybe / No). */
+  invited: boolean;
+  description: string;
+  /** Other guests' emails, comma-separated. */
+  guests: string;
+  /** The event's iCal UID (same across calendars), for matching department tags. */
+  ical: string;
+}
+
+/** Department tags on a calendar meeting (the "Meeting Departments" tab). Tier 1 codes only. */
+export interface MeetingDeptRow {
+  /** Google event id. */
+  id: string;
+  ical: string;
+  depts: string[];
+  title: string;
+  start: string;
+  by: string;
+  updated: string;
 }
 
 export interface PhaseRow {
