@@ -4,25 +4,40 @@
 // name starts with Decide / Confirm / Select / Approve (or says sign-off / freeze) go
 // to Decisions. Sanad items are dragged onto a topic by hand (saved in the "Agenda
 // Topics" tab, lib/server/agendaTopics.ts). Shared by the browser and the server.
+//
+// Dec 9, 2026 (Aldeeri): the topics and their words are set on the "Agenda Setup" tab
+// of the Roles Matrix sheet (lib/server/agendaSetup.ts), one row per topic, for all six
+// Tier 1 departments: Dept | Topic (2-letter code) | Title | Task list words | Task name
+// words | Check order. Rows are in card order. Words are comma-separated and match
+// anywhere in the name, any case; an entry written /like this/ is a regular expression.
+// Task name words are checked first, then task list words, topic by topic in Check order
+// (lowest first; blank = after the numbered ones, in row order), and the first match
+// wins; anything else goes to Follow-ups (FU). A seventh column, Phase words (Dec 9),
+// matches the task's Zoho phase (milestone) name; it is checked between task name words
+// and task list words (HD's cards follow its phases, BS's its task lists). The defaults below seed the tab and stand in for a department that
+// has no rows there.
 
+import { TIER1_CODES, tier1Of, type Tier1Code } from './departments';
 import type { Dept } from './types';
 
 export interface AgendaTopic { code: string; title: string }
-export type TopicFamily = 'HD' | 'BS' | 'UC' | 'VN' | 'OTHER';
+/** One row of the Agenda Setup tab. */
+export interface AgendaSetupRow { dept: string; topic: string; title: string; list_words: string; task_words: string; check: string; phase_words?: string }
 
 const FU: AgendaTopic = { code: 'FU', title: 'Follow-ups' };
 const DC: AgendaTopic = { code: 'DC', title: 'Decisions' };
 
-export const AGENDA_TOPICS: Record<TopicFamily, AgendaTopic[]> = {
+const DEFAULT_TOPICS: Record<Tier1Code, AgendaTopic[]> = {
   HD: [FU, { code: 'SA', title: 'Site & acquisition' }, { code: 'AP', title: 'Approvals' }, { code: 'DS', title: 'Design' }, { code: 'CP', title: 'Capital' }, { code: 'IN', title: 'Incentives' }, { code: 'CC', title: 'Cost & construction' }, { code: 'OP', title: 'Operations' }, DC],
   BS: [FU, { code: 'DL', title: 'Deliverables' }, { code: 'CL', title: 'Client & decision makers' }, { code: 'CN', title: 'Consultants' }, { code: 'PM', title: 'PM & fees' }, { code: 'CO', title: 'CA & closeout' }, DC],
   UC: [FU, { code: 'LA', title: 'Two-week look-ahead' }, { code: 'SS', title: 'Site & safety' }, { code: 'SB', title: 'Subs & procurement' }, { code: 'RF', title: 'RFIs & submittals' }, { code: 'CO', title: 'Change orders & billing' }, { code: 'IC', title: 'Inspections & closeout' }, DC],
   VN: [FU, { code: 'DE', title: 'Deals' }, { code: 'CP', title: 'Capital' }, { code: 'LG', title: 'Legal' }, DC],
-  OTHER: [FU, DC],
+  SK: [FU, DC],
+  OP: [FU, DC],
 };
 
 /** Task list name -> topic, checked in this order (first match wins). Anything else is a Follow-up. */
-const LIST_RULES: Record<TopicFamily, [string, RegExp][]> = {
+const DEFAULT_LIST_RULES: Record<Tier1Code, [string, RegExp][]> = {
   HD: [
     ['DS', /schematic|\bdesign(?!ation)|construction doc|\bcds?\b|\bmep\b|structural|feasibility|architect|civil|energy model/i],
     ['IN', /lihtc|historic|\bhtcs?\b|hprp|pilot|abatement|aspire|c-pace|smart move|incentive|subsid|njeda|\beda\b|tax credit|njhmfa/i],
@@ -52,25 +67,107 @@ const LIST_RULES: Record<TopicFamily, [string, RegExp][]> = {
     ['CP', /capital|equity|debt|fund|financ/i],
     ['DE', /deal|pipeline|lead|prospect/i],
   ],
-  OTHER: [],
+  SK: [],
+  OP: [],
 };
 
-const DECISION = /^(decide|confirm|select|approve)\b|sign-?off|\bfreeze\b/i;
+const DECISION_WORDS = '/^(decide|confirm|select|approve)\\b/, sign-off, signoff, sign off, /\\bfreeze\\b/';
 
-/** The topic family for a project's department (Opportunities share their parent's topics; HC is VN). */
-export function topicFamily(dept: Dept | null): TopicFamily {
-  if (dept === 'HD' || dept === 'HDO') return 'HD';
-  if (dept === 'BS' || dept === 'BSO') return 'BS';
-  if (dept === 'UC') return 'UC';
-  if (dept === 'HC' || dept === 'VN') return 'VN';
-  return 'OTHER';
+/** A regex source split into Agenda Setup words: plain words as they are, anything with regex syntax as /…/. */
+function wordsOf(re: RegExp): string {
+  return re.source.split('|').map((alt) => (/^[a-z0-9 &'.-]+$/i.test(alt) ? alt : `/${alt}/`)).join(', ');
 }
 
-/** The standing topic a Zoho task belongs to. */
-export function topicForTask(family: TopicFamily, tasklist: string, task: string): string {
-  if (DECISION.test(task.trim())) return 'DC';
-  for (const [code, re] of LIST_RULES[family]) if (re.test(tasklist || '')) return code;
-  return 'FU';
+/** The rows the Agenda Setup tab starts with (today's built-in topics and words). */
+export function defaultSetupRows(): AgendaSetupRow[] {
+  const out: AgendaSetupRow[] = [];
+  for (const dept of TIER1_CODES) {
+    const rules = DEFAULT_LIST_RULES[dept];
+    for (const t of DEFAULT_TOPICS[dept]) {
+      const at = rules.findIndex(([c]) => c === t.code);
+      out.push({
+        dept, topic: t.code, title: t.title,
+        list_words: rules.filter(([c]) => c === t.code).map(([, re]) => wordsOf(re)).join(', '),
+        task_words: t.code === 'DC' ? DECISION_WORDS : '',
+        // The built-in rules' own order (Decisions first by task name; Follow-ups is the fallback).
+        check: t.code === 'DC' ? '1' : at >= 0 ? String(at + 2) : '',
+      });
+    }
+  }
+  return out;
+}
+
+/** Split a words cell on commas, keeping /regex/ entries whole (they may hold commas). */
+export function splitWords(cell: string): string[] {
+  const out: string[] = [];
+  let i = 0;
+  const s = cell || '';
+  while (i < s.length) {
+    while (i < s.length && /[\s,]/.test(s[i])) i++;
+    if (i >= s.length) break;
+    if (s[i] === '/') {
+      let j = i + 1;
+      while (j < s.length && !(s[j] === '/' && s[j - 1] !== '\\' && /^\s*(,|$)/.test(s.slice(j + 1)))) j++;
+      out.push(s.slice(i, j + 1).trim());
+      i = j + 1;
+    } else {
+      const j = s.indexOf(',', i);
+      out.push(s.slice(i, j < 0 ? s.length : j).trim());
+      i = j < 0 ? s.length : j + 1;
+    }
+  }
+  return out.filter(Boolean);
+}
+
+function compileWords(cell: string): RegExp[] {
+  const out: RegExp[] = [];
+  for (const w of splitWords(cell)) {
+    try {
+      if (w.length > 2 && w.startsWith('/') && w.endsWith('/')) out.push(new RegExp(w.slice(1, -1), 'i'));
+      else out.push(new RegExp(w.replace(/[.*+?^${}()|[\]\\]/g, '\\$&'), 'i'));
+    } catch { /* a broken /regex/ on the sheet is skipped */ }
+  }
+  return out;
+}
+
+export interface SetupTopic extends AgendaTopic { list: RegExp[]; name: RegExp[]; phase: RegExp[]; check: number }
+export type AgendaSetup = Record<Tier1Code, SetupTopic[]>;
+
+/** Build the topics per department from the tab's rows; a department with no rows keeps the defaults. */
+export function compileSetup(rows: AgendaSetupRow[] | null | undefined): AgendaSetup {
+  const out = {} as AgendaSetup;
+  const all = rows && rows.length ? rows : [];
+  const defaults = defaultSetupRows();
+  for (const dept of TIER1_CODES) {
+    const mine = all.filter((r) => tier1Of(r.dept) === dept);
+    const src = mine.length ? mine : defaults.filter((r) => r.dept === dept);
+    const seen = new Set<string>();
+    out[dept] = [];
+    for (const r of src) {
+      const code = r.topic.trim().toUpperCase();
+      if (!/^[A-Z]{2}$/.test(code) || seen.has(code)) continue;
+      seen.add(code);
+      const n = Number.parseFloat(r.check);
+      out[dept].push({ code, title: r.title.trim() || code, list: compileWords(r.list_words), name: compileWords(r.task_words), phase: compileWords(r.phase_words || ''), check: Number.isFinite(n) ? n : Infinity });
+    }
+    if (!out[dept].length) out[dept] = [{ ...FU, list: [], name: [], phase: [], check: Infinity }];
+  }
+  return out;
+}
+
+/** The Tier 1 department whose topics a project uses (Opportunities share their parent's; HC is VN). */
+export function topicDept(dept: Dept | null): Tier1Code | null {
+  return tier1Of(dept);
+}
+
+/** The standing topic a Zoho task belongs to: task name words first, then phase words, then task list words, else Follow-ups. */
+export function topicForTask(topics: SetupTopic[], tasklist: string, task: string, phase = ''): string {
+  const name = task.trim();
+  const ordered = topics.map((t, i) => ({ t, i })).sort((a, b) => a.t.check - b.t.check || a.i - b.i).map((x) => x.t);
+  for (const t of ordered) if (t.name.some((re) => re.test(name))) return t.code;
+  if (phase && !/^none$/i.test(phase.trim())) for (const t of ordered) if (t.phase.some((re) => re.test(phase))) return t.code;
+  for (const t of ordered) if (t.list.some((re) => re.test(tasklist || ''))) return t.code;
+  return topics.some((t) => t.code === 'FU') ? 'FU' : topics[0]?.code || 'FU';
 }
 
 /** Team template tasks that sit on every project (HD-01 General + Staff Meetings, HD-02 Management). */

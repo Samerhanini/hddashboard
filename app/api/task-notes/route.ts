@@ -4,14 +4,12 @@ import { canEditForEmail } from '@/lib/server/access';
 import { loadTaskNotes, saveTaskNote } from '@/lib/server/taskNotes';
 import { badInput, rowsResponse } from '@/lib/server/respond';
 import { requireSession } from '@/lib/server/session';
-import { addTaskComment } from '@/lib/server/zohoProjects';
-import { zohoReady } from '@/lib/server/zoho';
 import { requireFeature } from '@/lib/server/features';
 
 // GET reads the manual task notes from the "Task Notes" tab of the Project
 // Roles Matrix sheet. POST saves (or clears, when note is '') one task's note.
-// A saved (non-empty) note also posts as a comment on the Zoho Projects task;
-// the sheet save always wins — a Zoho failure is reported, not fatal.
+// Notes live on the sheet only: nothing is written to Zoho Projects (Aldeeri,
+// Dec 9, 2026: no dashboard writes to Zoho Projects).
 // The notes are never cached, so a save shows on the next load.
 
 export async function GET() {
@@ -27,7 +25,7 @@ export async function POST(req: NextRequest) {
   if (denied) return denied;
   const off = await requireFeature('agenda');
   if (off) return off;
-  // Read-only levels (Associate, Intern) can't save notes — or post to Zoho.
+  // Read-only levels (Associate, Intern) can't save notes.
   const session = await auth();
   if (!(await canEditForEmail(session?.user?.email))) {
     return NextResponse.json({ error: 'forbidden', message: 'Your access level is read-only.' }, { status: 403 });
@@ -39,16 +37,7 @@ export async function POST(req: NextRequest) {
   try {
     const note = (b.note as string).trim();
     await saveTaskNote((b.project_id as string).trim(), (b.task_id as string).trim(), (b.task as string).trim(), note);
-    // Write back to Zoho Projects as a task comment. Clearing a note posts nothing.
-    if (!note) return NextResponse.json({ ok: true, zoho: 'skipped' });
-    if (!zohoReady()) return NextResponse.json({ ok: true, zoho: 'unavailable' });
-    try {
-      await addTaskComment((b.project_id as string).trim(), (b.task_id as string).trim(), note);
-      return NextResponse.json({ ok: true, zoho: 'posted' });
-    } catch (err) {
-      console.error('task-notes zoho comment failed', err);
-      return NextResponse.json({ ok: true, zoho: 'failed', zohoMessage: 'Note saved to the sheet, but the comment didn’t reach Zoho Projects. Try saving again.' });
-    }
+    return NextResponse.json({ ok: true });
   } catch (err) {
     console.error('task-notes save failed', err);
     return NextResponse.json({ error: 'failed', message: 'Google Sheets didn’t answer. The note may or may not have been saved; check the sheet before trying again.' }, { status: 502 });
