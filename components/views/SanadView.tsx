@@ -106,6 +106,8 @@ export default function SanadView() {
   const [dept, setDept] = useState<string | null>(null);
   const [sel, setSel] = useState<string | null>(null);
   const [mineOnly, setMineOnly] = useState(false);
+  /** The person card opened across the full width (click its name bar). */
+  const [wide, setWide] = useState<string | null>(null);
   const pickDept = (hub: string) => { setSel(null); setDept((x) => (x === hub ? null : hub)); };
   // The project row pops in once when a department opens (not again after every drag).
   const [popping, setPopping] = useState(false);
@@ -466,9 +468,18 @@ export default function SanadView() {
       by.get(k)!.push(x);
     }
     const due = (x: SanadSentItem) => x.due || '9999-99-99';
+    // Group each card by project: department-only tasks (no project) first, then
+    // projects in the project row's order; soonest due first inside each group.
+    const rank = (x: SanadSentItem) => {
+      const i = projects.findIndex((p) => p.key === x.project);
+      return i < 0 ? -1 : i;
+    };
+    const byProject = (a: SanadSentItem, b: SanadSentItem) =>
+      rank(a) - rank(b) || (rank(a) < 0 ? hubCode(a.hub).localeCompare(hubCode(b.hub)) : 0) || due(a).localeCompare(due(b)) || a.task.localeCompare(b.task);
+    const soonest = (items: SanadSentItem[]) => items.reduce((m, x) => (due(x) < m ? due(x) : m), '9999-99-99');
     return [...by.entries()]
-      .map(([name, items]) => ({ name, items: items.sort((a, b) => due(a).localeCompare(due(b)) || a.task.localeCompare(b.task)) }))
-      .sort((a, b) => Number(isMine(b.name)) - Number(isMine(a.name)) || due(a.items[0]).localeCompare(due(b.items[0])) || a.name.localeCompare(b.name));
+      .map(([name, items]) => ({ name, items: items.sort(byProject), soonest: soonest(items) }))
+      .sort((a, b) => Number(isMine(b.name)) - Number(isMine(a.name)) || a.soonest.localeCompare(b.soonest) || a.name.localeCompare(b.name));
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [data, dept, sel, mineOnly, myNames, projects]);
   const currentCount = people.reduce((n, p) => n + p.items.length, 0);
@@ -642,14 +653,24 @@ export default function SanadView() {
               )}
               <div className="pt-sn-people">
                 {people.map((pp) => (
-                  <div key={pp.name} className={'pt-sn-person' + (isMine(pp.name) ? ' pt-sn-person-me' : '')}>
-                    <div className={'pt-sn-person-head' + lifted(pp.items.map((i) => i.id))} draggable={!busy} onDragStart={dragSent(pp.items.map((i) => i.id), `${pp.name}’s tasks`)} title="Drag to move all of this person’s tasks here">
+                  <div key={pp.name} className={'pt-sn-person' + (isMine(pp.name) ? ' pt-sn-person-me' : '') + (wide === pp.name ? ' pt-sn-person-wide' : '')}>
+                    <div
+                      className={'pt-sn-person-head' + lifted(pp.items.map((i) => i.id))}
+                      draggable={!busy}
+                      onDragStart={dragSent(pp.items.map((i) => i.id), `${pp.name}’s tasks`)}
+                      onClick={() => setWide((w) => (w === pp.name ? null : pp.name))}
+                      role="button"
+                      aria-expanded={wide === pp.name}
+                      title={wide === pp.name ? 'Click to shrink back; drag to move all of this person’s tasks' : 'Click to open full width; drag to move all of this person’s tasks'}
+                    >
                       <strong>{pp.name}</strong>
                       <span className="pt-sn-n">{pp.items.length}</span>
+                      <span className="pt-sn-spacer" />
+                      <span className="pt-sn-wide-ico" aria-hidden="true">{wide === pp.name ? '⇤' : '⇔'}</span>
                     </div>
                     <div className="pt-sn-person-list">
-                      {pp.items.map((it) => (
-                        <div key={it.id} className={'pt-sn-ptask' + lifted([it.id])} draggable={!busy} onDragStart={dragSent([it.id], it.task)} title={`${it.task}\n${it.source}${it.projectName ? ` · ${it.projectName}` : ''} · ${it.status}`}>
+                      {pp.items.map((it, n) => (
+                        <div key={it.id} className={'pt-sn-ptask' + (n > 0 && it.project !== pp.items[n - 1].project ? ' pt-sn-ptask-group' : '') + lifted([it.id])} draggable={!busy} onDragStart={dragSent([it.id], it.task)} title={`${it.task}\n${it.source}${it.projectName ? ` · ${it.projectName}` : ''} · ${it.status}`}>
                           {!selProject && <span className="pt-sn-ptag" style={cssVars({ '--hub': hubColor(hubCode(it.hub)) })}>{projName(it.project, it.projectName) || hubCode(it.hub)}</span>}
                           <span className="pt-sn-task-text">{it.task}</span>
                           <span className={'pt-sn-pdue' + (it.due && it.due < todayIso ? ' pt-sn-late' : '')}>{it.due ? fmtShort(it.due) : '—'}</span>
