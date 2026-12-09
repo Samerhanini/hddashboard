@@ -541,9 +541,9 @@ export const FEATURES: { value: Feature; label: string; note?: string; /** Acces
   { value: 'proforma', label: 'Proforma' },
   { value: 'legal', label: 'Documents' },
   { value: 'media', label: 'Media' },
-  { value: 'sanad', label: 'Sanad', note: 'Tier 3 page: approve meeting tasks', defaultAccess: 'admins' },
+  { value: 'sanad', label: 'Meetings page', note: 'Tier 3 page: Sanad meeting notes + your calendar', defaultAccess: 'admins' },
   { value: 'timesheets', label: 'Timesheets', note: 'Tier 3 page: hours by week or month', defaultAccess: 'admins' },
-  { value: 'dept-meetings', label: 'Department meetings', note: 'Tier 3 page: the department’s Agenda and your meetings', defaultAccess: 'admins' },
+  { value: 'dept-meetings', label: 'Department agenda', note: 'Tier 3 page: the department’s project agendas', defaultAccess: 'admins' },
 ];
 
 export const FEATURE_ACCESS: { value: FeatureAccess; label: string }[] = [

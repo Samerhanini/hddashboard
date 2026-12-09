@@ -8,7 +8,7 @@ import { CalendarWriteError, createMyMeeting, loadMyMeetings, type MeetingChange
 const YMD = /^\d{4}-\d{2}-\d{2}$/;
 
 export async function GET(req: NextRequest) {
-  const denied = await requireFeature('dept-meetings');
+  const denied = await requireFeature('sanad', 'dept-meetings');
   if (denied) return denied;
   const from = req.nextUrl.searchParams.get('from') || '';
   const days = Number(req.nextUrl.searchParams.get('days') || '7');
@@ -24,7 +24,7 @@ export async function GET(req: NextRequest) {
 
 /** POST { summary, start, end, description?, guests? }: create an event on your own calendar. */
 export async function POST(req: NextRequest) {
-  const denied = await requireFeature('dept-meetings');
+  const denied = await requireFeature('sanad', 'dept-meetings');
   if (denied) return denied;
   const body = (await req.json().catch(() => null)) as MeetingChange | null;
   if (!body || typeof body !== 'object') return NextResponse.json({ error: 'Nothing to save.' }, { status: 400 });

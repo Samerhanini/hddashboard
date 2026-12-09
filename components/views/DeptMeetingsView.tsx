@@ -8,15 +8,10 @@ import { useDashboard } from '../DashboardContext';
 import AgendaBoard, { squareLabel } from './AgendaBoard';
 import { TIER1_DEPTS, tier1Info } from '@/lib/departments';
 
-// The Tier 3 Meetings page (Dec 9, 2026, Aldeeri): a department dashboard. The
-// department is the one picked in Tier 1. Two tabs at the top:
-//  - Agenda: the department's project squares; pick one to see its topic board
-//    (Sanad card + topic cards, each opens full width).
-//  - Meetings: the meetings on your own Google Calendar, a week at a time, as
-//    cards in day columns; the department's meetings by default.
-
-type Tab = 'agenda' | 'meetings';
-const TAB_KEY = 'pt-dept-meetings-tab';
+// The Tier 3 Agenda page (Dec 9, 2026, Aldeeri; was "Meetings"): a department
+// dashboard for the department picked in Tier 1. Its project squares; pick one
+// to see its topic board (Sanad card + topic cards, each opens full width).
+// The calendar (MeetingsWeek below) moved to the Meetings page (was Sanad).
 const cssVars = (v: Record<string, string>) => v as CSSProperties;
 
 
@@ -29,13 +24,10 @@ const DOW = ['Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat', 'Sun'];
 const fmtTime = (d: Date) => d.toLocaleTimeString([], { hour: 'numeric', minute: '2-digit' }).replace(/\s?([AP])M/i, (_, a: string) => a.toLowerCase() + 'm');
 
 export default function DeptMeetingsView() {
-  const { dept, section, projects, hidden, portfolio, preview } = useDashboard();
+  const { dept, section, projects, hidden, portfolio } = useDashboard();
   const d: Dept = primaryDept(dept);
   const t1 = tier1Info(d) || TIER1_DEPTS[0];
   const info = { code: t1.code, color: t1.color, name: t1.name };
-  const [tab, setTab] = useState<Tab>('agenda');
-  useEffect(() => { try { if (localStorage.getItem(TAB_KEY) === 'meetings') setTab('meetings'); } catch { /* storage off */ } }, []);
-  const pickTab = (t: Tab) => { setTab(t); try { localStorage.setItem(TAB_KEY, t); } catch { /* storage off */ } };
 
   const deptProjects = useMemo(
     () => (projects.status === 'ok' ? deptFamilyProjects(projects.data, d, hidden, 'visible').filter((p) => portfolioMatches(p, portfolio)) : []),
@@ -51,15 +43,10 @@ export default function DeptMeetingsView() {
         <span className="pt-sn-hub-tag pt-sn-hub-tag-on pt-dm-dept" title={`${info.name} · pick another department in the top row on the left`}>{info.code}</span>
         <div className="pt-dm-title">
           <span className="pt-dm-name">{info.name}</span>
-          <span className="pt-sn-meta">{section === 'home' ? 'Pick a department in the top row on the left' : 'Department dashboard'}</span>
-        </div>
-        <div className="pt-dm-tabs" role="tablist" aria-label="Meetings page">
-          <button type="button" role="tab" aria-selected={tab === 'agenda'} className={'pt-dm-tab' + (tab === 'agenda' ? ' pt-dm-tab-on' : '')} onClick={() => pickTab('agenda')}>Agenda</button>
-          <button type="button" role="tab" aria-selected={tab === 'meetings'} className={'pt-dm-tab' + (tab === 'meetings' ? ' pt-dm-tab-on' : '')} onClick={() => pickTab('meetings')}>Meetings</button>
+          <span className="pt-sn-meta">{section === 'home' ? 'Pick a department in the top row on the left' : 'Department agenda'}</span>
         </div>
       </div>
 
-      {tab === 'agenda' ? (
         <>
           <div className="pt-sn-row2 pt-sn-has-pick pt-dm-projects" role="tablist" aria-label="Projects">
             {projects.status !== 'ok' && <span className="pt-sn-meta">Loading projects…</span>}
@@ -77,9 +64,6 @@ export default function DeptMeetingsView() {
           </div>
           {project ? <AgendaBoard key={project.id} project={project} /> : deptProjects.length > 0 && <p className="pt-dm-pick">Pick a project above to see its agenda.</p>}
         </>
-      ) : (
-        <MeetingsWeek code={info.code} allProjects={projects.status === 'ok' ? projects.data : []} previewing={!!preview} />
-      )}
     </section>
   );
 }
@@ -129,7 +113,7 @@ function guessDepts(title: string, projects: ProjectRow[]): { depts: string[]; p
 /** Where a meeting's department ticks are saved: the series id for a repeating meeting, else the event id. */
 const tagKey = (e: { id: string; series?: string }) => e.series || e.id;
 
-function MeetingsWeek({ code, allProjects, previewing }: { code: string; allProjects: ProjectRow[]; previewing: boolean }) {
+export function MeetingsWeek({ code, allProjects, previewing }: { code: string; allProjects: ProjectRow[]; previewing: boolean }) {
   const { canEdit } = useDashboard();
   const tags = useMeetingDepts();
   /** Ticks saved (or being saved) since the last load: event id -> departments. */
