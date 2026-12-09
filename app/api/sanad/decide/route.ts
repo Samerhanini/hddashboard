@@ -3,6 +3,7 @@ import { auth } from '@/auth';
 import { canEditForEmail } from '@/lib/server/access';
 import { requireFeature } from '@/lib/server/features';
 import { badInput } from '@/lib/server/respond';
+import { userGoogleAccess } from '@/lib/server/userGoogle';
 import { decideSanadItems, editSanadItem, mergeSanadItem, moveSentTasks, restoreSanadItems, restoreSentTasks } from '@/lib/server/sanadInbox';
 
 // POST { ids: string[], action: 'approve', project: string }, { ids, action: 'drop' },
@@ -14,7 +15,9 @@ import { decideSanadItems, editSanadItem, mergeSanadItem, moveSentTasks, restore
 // removes the rows, returns them) and { action: 'resend', rows } (undo a bin).
 // Approve appends the tasks to the project's hub Tasks tab in Sanad's sheet and
 // marks the Inbox rows approved; drop only marks them. Only the person's own
-// meetings' pending items can be decided (checked again here).
+// meetings' pending items can be decided (checked again here, with the
+// person's own Google token read from the session cookie: since Dec 8 the
+// token is no longer on the session object).
 export async function POST(req: Request) {
   const off = await requireFeature('sanad');
   if (off) return off;
@@ -50,7 +53,7 @@ export async function POST(req: Request) {
     const id = Array.isArray(body.ids) && typeof body.ids[0] === 'string' ? body.ids[0] : '';
     const target = typeof body.target === 'string' ? body.target.slice(0, 80) : '';
     if (!id || !target) return badInput('Send the note id and the task to update.');
-    const token = (session as { accessToken?: string } | null)?.accessToken || null;
+    const token = (await userGoogleAccess())?.token || null;
     try {
       return NextResponse.json(await mergeSanadItem({ token, name: session?.user?.name || email, id, target }));
     } catch (err) {
@@ -65,7 +68,7 @@ export async function POST(req: Request) {
   if (!ids.length || !action) return badInput('Send ids and an action (approve, drop or edit).');
   const project = typeof body?.project === 'string' ? body.project : undefined;
   if (action === 'approve' && !project) return badInput('Pick a project.');
-  const token = (session as { accessToken?: string } | null)?.accessToken || null;
+  const token = (await userGoogleAccess())?.token || null;
   try {
     if (action === 'restore') {
       const done = await restoreSanadItems({ ids, name: session?.user?.name || email });
