@@ -12,7 +12,9 @@
 // anywhere in the name, any case; an entry written /like this/ is a regular expression.
 // Task name words are checked first, then task list words, topic by topic in Check order
 // (lowest first; blank = after the numbered ones, in row order), and the first match
-// wins; anything else goes to Follow-ups (FU). The defaults below seed the tab and stand in for a department that
+// wins; anything else goes to Follow-ups (FU). A seventh column, Phase words (Dec 9),
+// matches the task's Zoho phase (milestone) name; it is checked between task name words
+// and task list words (HD's cards follow its phases, BS's its task lists). The defaults below seed the tab and stand in for a department that
 // has no rows there.
 
 import { TIER1_CODES, tier1Of, type Tier1Code } from './departments';
@@ -20,7 +22,7 @@ import type { Dept } from './types';
 
 export interface AgendaTopic { code: string; title: string }
 /** One row of the Agenda Setup tab. */
-export interface AgendaSetupRow { dept: string; topic: string; title: string; list_words: string; task_words: string; check: string }
+export interface AgendaSetupRow { dept: string; topic: string; title: string; list_words: string; task_words: string; check: string; phase_words?: string }
 
 const FU: AgendaTopic = { code: 'FU', title: 'Follow-ups' };
 const DC: AgendaTopic = { code: 'DC', title: 'Decisions' };
@@ -128,7 +130,7 @@ function compileWords(cell: string): RegExp[] {
   return out;
 }
 
-export interface SetupTopic extends AgendaTopic { list: RegExp[]; name: RegExp[]; check: number }
+export interface SetupTopic extends AgendaTopic { list: RegExp[]; name: RegExp[]; phase: RegExp[]; check: number }
 export type AgendaSetup = Record<Tier1Code, SetupTopic[]>;
 
 /** Build the topics per department from the tab's rows; a department with no rows keeps the defaults. */
@@ -146,9 +148,9 @@ export function compileSetup(rows: AgendaSetupRow[] | null | undefined): AgendaS
       if (!/^[A-Z]{2}$/.test(code) || seen.has(code)) continue;
       seen.add(code);
       const n = Number.parseFloat(r.check);
-      out[dept].push({ code, title: r.title.trim() || code, list: compileWords(r.list_words), name: compileWords(r.task_words), check: Number.isFinite(n) ? n : Infinity });
+      out[dept].push({ code, title: r.title.trim() || code, list: compileWords(r.list_words), name: compileWords(r.task_words), phase: compileWords(r.phase_words || ''), check: Number.isFinite(n) ? n : Infinity });
     }
-    if (!out[dept].length) out[dept] = [{ ...FU, list: [], name: [], check: Infinity }];
+    if (!out[dept].length) out[dept] = [{ ...FU, list: [], name: [], phase: [], check: Infinity }];
   }
   return out;
 }
@@ -158,11 +160,12 @@ export function topicDept(dept: Dept | null): Tier1Code | null {
   return tier1Of(dept);
 }
 
-/** The standing topic a Zoho task belongs to: task name words first, then task list words, else Follow-ups. */
-export function topicForTask(topics: SetupTopic[], tasklist: string, task: string): string {
+/** The standing topic a Zoho task belongs to: task name words first, then phase words, then task list words, else Follow-ups. */
+export function topicForTask(topics: SetupTopic[], tasklist: string, task: string, phase = ''): string {
   const name = task.trim();
   const ordered = topics.map((t, i) => ({ t, i })).sort((a, b) => a.t.check - b.t.check || a.i - b.i).map((x) => x.t);
   for (const t of ordered) if (t.name.some((re) => re.test(name))) return t.code;
+  if (phase && !/^none$/i.test(phase.trim())) for (const t of ordered) if (t.phase.some((re) => re.test(phase))) return t.code;
   for (const t of ordered) if (t.list.some((re) => re.test(tasklist || ''))) return t.code;
   return topics.some((t) => t.code === 'FU') ? 'FU' : topics[0]?.code || 'FU';
 }

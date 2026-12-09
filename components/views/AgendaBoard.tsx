@@ -4,7 +4,7 @@ import { TIER1_DEPTS, tier1Info } from '@/lib/departments';
 import { useEffect, useMemo, useState, type CSSProperties, type DragEvent } from 'react';
 import { AGENDA_WINDOW_DAYS, compileSetup, isTemplateTask, sameStaff, sanadKey, topicDept, topicForTask } from '@/lib/agendaTopics';
 import { SANAD_DOT, ZOHO_DOT, isoWeek, primaryDept, rowInDept, sanadInProject } from '@/lib/rules';
-import { useAgendaMarks, useAgendaSetup, useProjectTasks, useSanadTasks, useTaskNotes } from '@/lib/hooks';
+import { useAgendaMarks, useAgendaSetup, useProjectPhases, useProjectTasks, useSanadTasks, useTaskNotes } from '@/lib/hooks';
 import type { AgendaMarkRow, Dept, ProjectRow, SanadTaskRow, TaskRow } from '@/lib/types';
 import { useDashboard } from '../DashboardContext';
 
@@ -86,6 +86,7 @@ export default function AgendaBoard({ onByPhase, hasPhaseView = false, project: 
   const projDept = deptOfProject(project);
 
   const ts = useProjectTasks(projectId);
+  const ph = useProjectPhases(projectId);
   const sn = useSanadTasks(!!projectId);
   const marks = useAgendaMarks(projectId);
   const setupRows = useAgendaSetup(!!projectId);
@@ -119,7 +120,7 @@ export default function AgendaBoard({ onByPhase, hasPhaseView = false, project: 
   // Topic cards from the Agenda Setup tab (built-in topics until it loads, or if it can't).
   const setup = useMemo(() => compileSetup(setupRows.status === 'ok' ? setupRows.data : null), [setupRows.status, setupRows.data]);
   const family = topicDept(projDept);
-  const topics = useMemo(() => (family ? setup[family] : [{ code: 'FU', title: 'Follow-ups', list: [] as RegExp[], name: [] as RegExp[], check: Infinity }]), [setup, family]);
+  const topics = useMemo(() => (family ? setup[family] : [{ code: 'FU', title: 'Follow-ups', list: [] as RegExp[], name: [] as RegExp[], phase: [] as RegExp[], check: Infinity }]), [setup, family]);
   const now = new Date();
   const today = localDay(now);
   const horizon = localDay(new Date(now.getTime() + AGENDA_WINDOW_DAYS * 864e5));
@@ -131,6 +132,13 @@ export default function AgendaBoard({ onByPhase, hasPhaseView = false, project: 
     for (const [k, v] of local) m.set(k, v);
     return m;
   }, [marks.status, marks.data, local]);
+
+  /** Zoho phase (milestone) id -> name, for the Agenda Setup tab's Phase words. */
+  const phaseName = useMemo(() => {
+    const m = new Map<string, string>();
+    if (ph.status === 'ok') for (const r of ph.data) m.set(r.id, r.phase);
+    return m;
+  }, [ph.status, ph.data]);
 
   const notes = useMemo(() => {
     const m = new Map<string, string>();
@@ -151,7 +159,7 @@ export default function AgendaBoard({ onByPhase, hasPhaseView = false, project: 
           status: t.status || '', ownerFull: t.owners && t.owners !== 'Unassigned' ? t.owners : '',
           late: !!due && due < today, high: (t.priority || '') === 'high', starred: markOf.get(`star|${t.id}`) === '1',
           mine: !!myEmail && (t.owner_emails || []).some((e) => sameStaff(e, myEmail)),
-          inProgress: /progress/i.test(t.status), topic: topicForTask(topics, t.tasklist, t.task),
+          inProgress: /progress/i.test(t.status), topic: topicForTask(topics, t.tasklist, t.task, phaseName.get(t.milestone_id) || ''),
           tip: `${t.tasklist || 'No task list'} · ${t.status}${t.owners && t.owners !== 'Unassigned' ? ' · ' + t.owners : ' · No owner'}`, zoho: t,
         });
       }
@@ -172,7 +180,7 @@ export default function AgendaBoard({ onByPhase, hasPhaseView = false, project: 
       }
     }
     return { zoho, sanad };
-  }, [ts.status, ts.data, sn.status, sn.data, project, projectId, markOf, topics, today, myEmail]);
+  }, [ts.status, ts.data, sn.status, sn.data, project, projectId, markOf, topics, today, myEmail, phaseName]);
 
   const visible = (x: Item) => !mineOnly || x.mine;
   const codes = new Set(topics.map((t) => t.code));
