@@ -1,7 +1,7 @@
 import { NextResponse, type NextRequest } from 'next/server';
 import { auth } from '@/auth';
 import { canEditForEmail } from '@/lib/server/access';
-import { hdCodeRoot, LEGAL_DOC_KINDS, loadSavedLegalDocs, saveLegalDoc, type LegalDocKind } from '@/lib/server/legalSaved';
+import { hdCodeRoot, LEGAL_DOC_KINDS, loadSavedLegalDocs, repairShiftedRows, saveLegalDoc, type LegalDocKind } from '@/lib/server/legalSaved';
 import { DRIVE_SCOPE } from '@/auth';
 import { hasScope, userGoogleAccess } from '@/lib/server/userGoogle';
 import { badInput } from '@/lib/server/respond';
@@ -18,6 +18,8 @@ export async function GET(req: NextRequest) {
   const denied = await requireSession();
   if (denied) return denied;
   try {
+    // Move any row that landed in the wrong columns back to A:K (one sheet read when none did).
+    await repairShiftedRows().catch((err) => console.warn('legal saved: shifted-row repair failed', err instanceof Error ? err.message : err));
     const { rows } = await loadSavedLegalDocs();
     const project = (req.nextUrl.searchParams.get('project') || '').trim().toLowerCase();
     const property = (req.nextUrl.searchParams.get('property') || '').trim().toLowerCase();
