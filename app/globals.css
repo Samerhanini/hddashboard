@@ -350,6 +350,9 @@ body{margin:0;background:var(--color-bg);padding:24px}
 /* Sidebar hide/show chevron (Dec 8, 2026; replaces the 48px burger): a slim tab on the sidebar's right edge, sitting in the gap between sidebar and page so it takes no space. Hidden, the sidebar leaves the same tab fixed at the page's left edge (inside the body padding). */
 .pt-sidebar-shell{position:sticky;top:0;flex:none;align-self:flex-start}
 .pt-sidebar-shell .pt-sidebar{position:static}
+/* Sidebar scrollbar sits beside the tiles (Dec 9, 2026): the content column is a fixed 224px (four 50px squares + 6px gaps fit), and the sidebar sizes to that column plus a reserved scrollbar gutter, so a scrollbar no longer squeezes rows down to three squares. Overlay scrollbars reserve nothing. */
+.pt-sidebar{width:auto;scrollbar-gutter:stable}
+.pt-sidebar>*{width:224px;box-sizing:border-box}
 .pt-nav-handle{position:absolute;top:12px;right:-20px;z-index:4;width:16px;height:40px;padding:0;display:flex;align-items:center;justify-content:center;color:var(--color-fg-muted);background:var(--color-panel);border:1px solid var(--color-border-line);border-radius:6px;cursor:pointer;opacity:.7;transition:opacity .15s,color .15s,border-color .15s}
 .pt-nav-handle svg{width:14px;height:14px}
 .pt-nav-handle:hover,.pt-nav-handle:focus-visible{opacity:1;color:var(--color-fg);border-color:var(--color-fg-muted)}
@@ -580,6 +583,7 @@ button.pt-welcome-link:hover .pt-welcome-name{text-decoration:underline}
 @media (max-width:760px){
   .pt-wrap{flex-direction:column}
   .pt-sidebar{position:static;width:100%;max-height:none;overflow:visible}
+  .pt-sidebar>*{width:auto}
   .pt-sidebar-shell{position:relative;width:100%}
   .pt-sidebar .pt-tabs{flex-direction:row;flex-wrap:wrap}
   .pt-sidebar .pt-depts{display:grid;grid-template-columns:repeat(auto-fill,minmax(150px,220px))}
