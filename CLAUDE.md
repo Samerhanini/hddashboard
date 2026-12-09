@@ -142,6 +142,12 @@ Proforma nightly pull does nothing without it).
   is copied to a hub Tasks tab); drop writes "Dropped" (Undo puts back "Pending"); edit
   writes Task / Owner / Due. Approved rows show as current tasks (move = new Project/Dept,
   bin = Status "Removed"), skipped if the same task + meeting is already on a hub Tasks tab.
+  Project squares under a Tier 1 department on the Notes view are that department's **active Zoho
+  projects** (Dec 9, Aldeeri: "show project boxes from zoho projects not from sanad google sheet"), labelled
+  by building (744 / BRO). Sanad's project guesses move onto the Zoho project with the same building; a Zoho
+  project travels as key `${hub prefix}|${Zoho name}` (hub by name prefix: HD/VN/OP → Development, BS → Brick
+  Studios, UC → Urban Core, SK → Property Management) and `findProject` in `lib/server/sanadInbox.ts` accepts
+  it on approve / move, writing the Zoho name as the Project. AI, MK and AC squares keep Sanad's own projects.
 - **Tier 2** — portfolio squares: **All, HG, AX, HR** on project pages;
   **All, HG, HR, 3D** in SK (from the Properties tab on the Roles Matrix sheet).
   The 2 Kirk/JK projects show only under All.
