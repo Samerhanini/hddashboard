@@ -5,7 +5,8 @@
 // every table into its default 6.5in text column. After the import, this sets
 // the page to US Letter with the preview's margins, widens each table to the
 // new text column (keeping the preview's column proportions), and keeps each
-// table row on one page (as the print stylesheet does), before the PDF is
+// table row on one page (the signatures are one row, so they never split)
+// and keeps the line above each table with it, before the PDF is
 // exported. Works with the signed-in person's Drive scope or the service
 // account's Docs scope.
 
@@ -57,9 +58,14 @@ export function layoutRequests(doc: DocJson, margins: [number, number, number, n
       { updateParagraphStyle: { range, paragraphStyle: { spaceAbove: pt(0), spaceBelow: pt(0), lineSpacing: 100 }, fields: 'spaceAbove,spaceBelow,lineSpacing' } },
     );
   }
-  for (const el of content) {
-    if (!el.table || typeof el.startIndex !== 'number') continue;
+  content.forEach((el, n) => {
+    if (!el.table || typeof el.startIndex !== 'number') return;
     const tableStartLocation = { index: el.startIndex };
+    // The line just above a table ("Proposed Terms", "Sincerely,") stays on the table's page.
+    const before = content[n - 1];
+    if (before?.paragraph && before !== first && typeof before.startIndex === 'number' && typeof before.endIndex === 'number') {
+      reqs.push({ updateParagraphStyle: { range: { startIndex: before.startIndex, endIndex: before.endIndex }, paragraphStyle: { keepWithNext: true }, fields: 'keepWithNext' } });
+    }
     const cols = el.table.tableStyle?.tableColumnProperties || [];
     const widths = cols.map((c) => c.width?.magnitude || 0);
     const total = widths.reduce((a, z) => a + z, 0);
@@ -81,7 +87,7 @@ export function layoutRequests(doc: DocJson, margins: [number, number, number, n
         },
       });
     }
-  }
+  });
   return reqs;
 }
 
