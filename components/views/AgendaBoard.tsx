@@ -2,9 +2,12 @@
 
 import { TIER1_DEPTS, tier1Info } from '@/lib/departments';
 import { useEffect, useMemo, useState, type CSSProperties, type DragEvent } from 'react';
-import { AGENDA_WINDOW_DAYS, compileSetup, isTemplateTask, sameStaff, sanadKey, topicDept, topicForTask } from '@/lib/agendaTopics';
+import { AGENDA_WINDOW_DAYS, isTemplateTask, sameStaff, sanadKey } from '@/lib/agendaTopics';
+
+const NO_LIST = 'No task list';
+const listName = (tl: string | undefined) => (tl || '').trim() || NO_LIST;
 import { SANAD_DOT, ZOHO_DOT, isoWeek, primaryDept, rowInDept, sanadInProject } from '@/lib/rules';
-import { useAgendaMarks, useAgendaSetup, useProjectPhases, useProjectTasks, useSanadTasks, useTaskNotes } from '@/lib/hooks';
+import { useAgendaMarks, useProjectPhases, useProjectTasks, useSanadTasks, useTaskNotes } from '@/lib/hooks';
 import type { AgendaMarkRow, Dept, ProjectRow, SanadTaskRow, TaskRow } from '@/lib/types';
 import { useDashboard } from '../DashboardContext';
 
@@ -12,7 +15,8 @@ import { useDashboard } from '../DashboardContext';
 // fixed board of topic cards. Department squares, then the department's project
 // squares; below, the project's standing topics (lib/agendaTopics.ts) as cards in
 // the same order on every project, shown even when empty. Zoho tasks land on a
-// topic by task list; Sanad items wait in their own purple card until someone
+// topic by task list. Since Dec 9 (Aldeeri) each card is simply one of the project's own
+// Zoho task lists (no topic grouping for now); Sanad items wait in their own purple card until someone
 // drags them onto a topic (saved in the Agenda Topics tab). In each card the key
 // tasks (overdue, Zoho priority High, or starred) lead in bold; the rest are grey,
 // three shown, then "+ n more"; tasks due after the two-week window fold under Later.
@@ -89,7 +93,6 @@ export default function AgendaBoard({ onByPhase, hasPhaseView = false, project: 
   const ph = useProjectPhases(projectId);
   const sn = useSanadTasks(!!projectId);
   const marks = useAgendaMarks(projectId);
-  const setupRows = useAgendaSetup(!!projectId);
   const tn = useTaskNotes(!!projectId);
 
   const [mineOnly, setMineOnly] = useState(false);
@@ -117,10 +120,30 @@ export default function AgendaBoard({ onByPhase, hasPhaseView = false, project: 
     setRunning(false); setCur(0); setTicked(new Set()); setMore(new Set()); setWide(null); setLater(new Set()); setLocal(new Map()); setPicked(null); setEditNote(null); setErr('');
   }, [projectId]);
 
-  // Topic cards from the Agenda Setup tab (built-in topics until it loads, or if it can't).
-  const setup = useMemo(() => compileSetup(setupRows.status === 'ok' ? setupRows.data : null), [setupRows.status, setupRows.data]);
-  const family = topicDept(projDept);
-  const topics = useMemo(() => (family ? setup[family] : [{ code: 'FU', title: 'Follow-ups', list: [] as RegExp[], name: [] as RegExp[], phase: [] as RegExp[], check: Infinity }]), [setup, family]);
+  // Cards = the project's own Zoho task lists (Aldeeri, Dec 9, 2026: "just show task lists
+  // from Zoho per project, we can unify later"). Ordered by phase (Zoho's phase order),
+  // then by first appearance; tasks with no task list go last. The Agenda Setup sheet
+  // (lib/server/agendaSetup.ts) stays in the code but is not read for now.
+  const topics = useMemo(() => {
+    const phaseAt = new Map<string, number>();
+    if (ph.status === 'ok') ph.data.forEach((r, i) => phaseAt.set(r.id, i));
+    const seen = new Map<string, { at: number; first: number }>();
+    if (ts.status === 'ok') {
+      let i = 0;
+      for (const t of ts.data) {
+        if (t.project_id && t.project_id !== projectId) continue;
+        if (isTemplateTask(t.task)) continue;
+        const name = listName(t.tasklist);
+        const at = phaseAt.get(t.milestone_id) ?? 1e6;
+        const cur = seen.get(name);
+        if (!cur) seen.set(name, { at, first: i++ });
+        else if (at < cur.at) cur.at = at;
+      }
+    }
+    return [...seen.entries()]
+      .sort((a, b) => Number(a[0] === NO_LIST) - Number(b[0] === NO_LIST) || a[1].at - b[1].at || a[1].first - b[1].first)
+      .map(([name]) => ({ code: name, title: name }));
+  }, [ts.status, ts.data, ph.status, ph.data, projectId]);
   const now = new Date();
   const today = localDay(now);
   const horizon = localDay(new Date(now.getTime() + AGENDA_WINDOW_DAYS * 864e5));
@@ -132,13 +155,6 @@ export default function AgendaBoard({ onByPhase, hasPhaseView = false, project: 
     for (const [k, v] of local) m.set(k, v);
     return m;
   }, [marks.status, marks.data, local]);
-
-  /** Zoho phase (milestone) id -> name, for the Agenda Setup tab's Phase words. */
-  const phaseName = useMemo(() => {
-    const m = new Map<string, string>();
-    if (ph.status === 'ok') for (const r of ph.data) m.set(r.id, r.phase);
-    return m;
-  }, [ph.status, ph.data]);
 
   const notes = useMemo(() => {
     const m = new Map<string, string>();
@@ -159,7 +175,7 @@ export default function AgendaBoard({ onByPhase, hasPhaseView = false, project: 
           status: t.status || '', ownerFull: t.owners && t.owners !== 'Unassigned' ? t.owners : '',
           late: !!due && due < today, high: (t.priority || '') === 'high', starred: markOf.get(`star|${t.id}`) === '1',
           mine: !!myEmail && (t.owner_emails || []).some((e) => sameStaff(e, myEmail)),
-          inProgress: /progress/i.test(t.status), topic: topicForTask(topics, t.tasklist, t.task, phaseName.get(t.milestone_id) || ''),
+          inProgress: /progress/i.test(t.status), topic: listName(t.tasklist),
           tip: `${t.tasklist || 'No task list'} · ${t.status}${t.owners && t.owners !== 'Unassigned' ? ' · ' + t.owners : ' · No owner'}`, zoho: t,
         });
       }
@@ -180,7 +196,7 @@ export default function AgendaBoard({ onByPhase, hasPhaseView = false, project: 
       }
     }
     return { zoho, sanad };
-  }, [ts.status, ts.data, sn.status, sn.data, project, projectId, markOf, topics, today, myEmail, phaseName]);
+  }, [ts.status, ts.data, sn.status, sn.data, project, projectId, markOf, today, myEmail]);
 
   const visible = (x: Item) => !mineOnly || x.mine;
   const codes = new Set(topics.map((t) => t.code));
@@ -262,7 +278,7 @@ export default function AgendaBoard({ onByPhase, hasPhaseView = false, project: 
       for (const x of [...c.key, ...c.rest]) lines.push(`   ${isKey(x) ? '* ' : '- '}${x.text}${x.due ? ` (due ${fmtDue(x.due, thisYear)})` : ''}${x.owner ? ' — ' + x.owner : ' — no owner'}${x.zoho && notes.get(x.key) ? ' — Note: ' + notes.get(x.key) : ''}`);
       lines.push('');
     });
-    if (waiting.length) { lines.push('Sanad items not yet on a topic:'); for (const x of waiting) lines.push(`   - ${x.text}${x.owner ? ' — ' + x.owner : ''}`); }
+    if (waiting.length) { lines.push('Sanad items not yet on a task list:'); for (const x of waiting) lines.push(`   - ${x.text}${x.owner ? ' — ' + x.owner : ''}`); }
     const done = () => { setCopyLabel('Copied'); setTimeout(() => setCopyLabel('Copy agenda'), 1500); };
     try { navigator.clipboard.writeText(lines.join('\n')).then(done, () => setCopyLabel('Copy failed')); } catch { setCopyLabel('Copy failed'); }
   };
@@ -330,9 +346,9 @@ export default function AgendaBoard({ onByPhase, hasPhaseView = false, project: 
       </p>
       {running && (
         <div className="pt-ag2-runbar">
-          <span><b>Topic {cur + 1} of {topics.length}</b>: {topics[cur].title}</span>
+          <span><b>Task list {cur + 1} of {topics.length}</b>: {topics[cur].title}</span>
           <button type="button" className="pt-print-btn" onClick={() => setCur((c) => Math.max(0, c - 1))} disabled={cur === 0}>Previous</button>
-          <button type="button" className="pt-print-btn pt-ag2-go" onClick={() => { setTicked((s) => new Set(s).add(topics[cur].code)); setCur((c) => Math.min(topics.length - 1, c + 1)); }}>Next topic</button>
+          <button type="button" className="pt-print-btn pt-ag2-go" onClick={() => { setTicked((s) => new Set(s).add(topics[cur].code)); setCur((c) => Math.min(topics.length - 1, c + 1)); }}>Next task list</button>
           <button type="button" className="pt-print-btn" onClick={() => setRunning(false)}>End meeting</button>
         </div>
       )}
@@ -344,7 +360,7 @@ export default function AgendaBoard({ onByPhase, hasPhaseView = false, project: 
         <div className="pt-ag2-sanad-h">
           <span>Sanad items</span><span className="pt-ag2-cnt pt-ag2-cnt-s">{waiting.length}</span>
           <span className="pt-sn-meta">
-            {sn.status === 'error' ? 'Couldn’t load Sanad.' : sn.status !== 'ok' ? 'Loading…' : waiting.length ? (canEdit ? 'from meetings and Chat · drag each onto its topic (or tap it, then tap a card)' : 'from meetings and Chat, not yet on a topic') : sanad.length ? 'all on a topic · drag one back here to take it off' : 'no open Sanad items for this project'}
+            {sn.status === 'error' ? 'Couldn’t load Sanad.' : sn.status !== 'ok' ? 'Loading…' : waiting.length ? (canEdit ? 'from meetings and Chat · drag each onto a task list (or tap it, then tap a card)' : 'from meetings and Chat, not yet on a task list') : sanad.length ? 'all on a task list · drag one back here to take it off' : 'no open Sanad items for this project'}
           </span>
         </div>
         {waiting.length > 0 && <div className="pt-ag2-sitems">{waiting.map((x) => row(x))}</div>}
@@ -368,7 +384,6 @@ export default function AgendaBoard({ onByPhase, hasPhaseView = false, project: 
                 title={isWide ? 'Click to shrink back' : 'Click to open full width'}
                 onClick={(e) => { if (picked) return; e.stopPropagation(); setWide((w) => (w === c.code ? null : c.code)); }}
                 onKeyDown={(e) => { if (e.key === 'Enter' || e.key === ' ') { e.preventDefault(); setWide((w) => (w === c.code ? null : c.code)); } }}>
-                <span className="pt-ag2-code">{c.code}</span>
                 <span className="pt-ag2-title">{c.title}</span>
                 <span className="pt-sn-meta">{c.key.length ? <b>{c.key.length} key · </b> : null}{n ? `${n} this week` : ''}</span>
                 <span className="pt-ag2-wide-ico" aria-hidden="true">{isWide ? '⇤' : '⇔'}</span>
