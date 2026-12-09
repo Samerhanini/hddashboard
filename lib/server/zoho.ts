@@ -57,9 +57,65 @@ async function refresh(): Promise<Token> {
   };
 }
 
+// Zoho allows only ~10 new access tokens per refresh token in 10 minutes. Every server
+// instance (and every deploy) used to fetch its own, so a burst of deploys locked the
+// dashboard out of Zoho ("Couldn't load your tasks", Dec 9, 2026). Now the token is shared
+// through Vercel KV when it is set up, and a failed renewal waits a minute before trying again.
+const KV_KEY = 'zoho:access-token';
+const kvReady = () => hasEnv('KV_REST_API_URL', 'KV_REST_API_TOKEN');
+async function kv(cmd: unknown[]): Promise<unknown> {
+  try {
+    const res = await fetch(process.env.KV_REST_API_URL!.trim(), {
+      method: 'POST',
+      headers: { Authorization: `Bearer ${process.env.KV_REST_API_TOKEN!.trim()}`, 'Content-Type': 'application/json' },
+      body: JSON.stringify(cmd),
+      cache: 'no-store',
+    });
+    if (!res.ok) return null;
+    return ((await res.json().catch(() => ({}))) as { result?: unknown }).result ?? null;
+  } catch {
+    return null;
+  }
+}
+async function sharedToken(): Promise<Token | null> {
+  if (!kvReady()) return null;
+  const raw = await kv(['GET', KV_KEY]);
+  if (typeof raw !== 'string') return null;
+  try {
+    const t = JSON.parse(raw) as Token;
+    return t.value && t.expiresAt > Date.now() ? t : null;
+  } catch {
+    return null;
+  }
+}
+async function saveShared(t: Token): Promise<void> {
+  if (!kvReady()) return;
+  const px = t.expiresAt - Date.now();
+  if (px > 1000) await kv(['SET', KV_KEY, JSON.stringify(t), 'PX', String(px)]);
+}
+
+let failedAt = 0;
+let failure: Error | null = null;
+const RETRY_AFTER = 60_000;
+
 async function getToken(force = false): Promise<Token> {
   if (!force && token && Date.now() < token.expiresAt) return token;
-  refreshing ??= refresh().finally(() => { refreshing = null; });
+  refreshing ??= (async () => {
+    // Another instance may already hold a fresh token (skip it if Zoho just refused it).
+    const shared = await sharedToken();
+    if (shared && !(force && token && shared.value === token.value)) return shared;
+    if (failure && Date.now() - failedAt < RETRY_AFTER) throw failure;
+    try {
+      const t = await refresh();
+      failure = null;
+      await saveShared(t);
+      return t;
+    } catch (e) {
+      failure = e instanceof Error ? e : new Error(String(e));
+      failedAt = Date.now();
+      throw failure;
+    }
+  })().finally(() => { refreshing = null; });
   token = await refreshing;
   return token;
 }
