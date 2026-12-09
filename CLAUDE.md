@@ -142,6 +142,13 @@ Proforma nightly pull does nothing without it).
   is copied to a hub Tasks tab); drop writes "Dropped" (Undo puts back "Pending"); edit
   writes Task / Owner / Due. Approved rows show as current tasks (move = new Project/Dept,
   bin = Status "Removed"), skipped if the same task + meeting is already on a hub Tasks tab.
+  Repeat notes (Dec 9, 2026): a waiting note that looks like a current task (same hub or
+  ticked department; same meeting title or same project; at least 2 shared words, 60% of the
+  shorter task, project-name words not counted) shows "Same as current task: …" with
+  **Update it** / **New task**. Update it keeps the current task's wording, project and Agenda
+  card, takes the note's owner and due date, adds a dated line to a Notes column if the tab has
+  one, and marks the note's row Status "Merged" (or an Action note on a hub Inbox row).
+  Nothing merges without the click; nothing is written to Zoho.
 - **Tier 2** — portfolio squares: **All, HG, AX, HR** on project pages;
   **All, HG, HR, 3D** in SK (from the Properties tab on the Roles Matrix sheet).
   The 2 Kirk/JK projects show only under All.

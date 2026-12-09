@@ -378,6 +378,8 @@ export interface SanadPendingItem {
   project: string;
   /** Tier 1 departments ticked on its meeting (Meetings page), [] when none. */
   depts?: string[];
+  /** A current task this looks like a repeat of (same meeting or project, mostly the same words): offer "Update" instead of a new task. */
+  match?: { id: string; task: string; projectName: string; owner: string; due: string | null };
 }
 
 /** A meeting's notes waiting for approval on the Sanad view. */

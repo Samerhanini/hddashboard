@@ -331,6 +331,28 @@ function SanadBoard() {
     }
   };
 
+  /** Repeat notes (Dec 9, 2026): fold a note into the current task it matches, after a click. */
+  const [keepNew, setKeepNew] = useState<Set<string>>(() => new Set());
+  const merge = async (it: SanadPendingItem) => {
+    if (!it.match || busy) return;
+    if (!canEdit) { setMsg({ text: 'Your access level is read-only.', bad: true }); return; }
+    setBusy(true);
+    setMsg(null);
+    setUndo(null);
+    setUndoSent(null);
+    try {
+      await post({ ids: [it.id], action: 'merge', target: it.match.id });
+      setGone((g) => new Set([...g, it.id]));
+      setMsg({ text: `Updated “${it.match.task}”${it.match.projectName ? ` (${it.match.projectName})` : ''} with this note. Its project and Agenda card stay the same.` });
+      void mutate();
+    } catch (e) {
+      setMsg({ text: e instanceof Error ? e.message : 'Could not update the task.', bad: true });
+      void mutate();
+    } finally {
+      setBusy(false);
+    }
+  };
+
   /** Tasks already sent: move to another project, or bin (removes the rows; Undo puts them back). */
   const moveSent = async (ids: string[], project: SanadProject | null) => {
     if (!ids.length || busy) return;
@@ -570,6 +592,22 @@ function SanadBoard() {
         <button type="button" className="pt-sn-x" disabled={busy} title="Edit task, owner and due date" aria-label={`Edit ${it.task}`}
           onClick={() => setEditing({ id: it.id, task: it.task, owner: it.owner, due: it.due || '' })}>✎</button>
         <button type="button" className="pt-sn-x" disabled={busy} title="Move to the bin" aria-label={`Drop ${it.task}`} onClick={() => void decide([it.id], 'drop')}>×</button>
+      </div>
+    );
+  /** A waiting task, plus an "Update existing task?" line when it repeats a current task. */
+  const pendingLine = (it: SanadPendingItem) =>
+    !it.match || keepNew.has(it.id) || (editing && editing.id === it.id) ? pendingRow(it) : (
+      <div key={it.id} className="pt-sn-repeat">
+        {pendingRow(it)}
+        <div className="pt-sn-repeat-hint">
+          <span className="pt-sn-repeat-text" title={it.match.task}>
+            Same as current task: <b>{it.match.task}</b>{it.match.projectName ? ` · ${it.match.projectName}` : ''}{it.match.owner ? ` · ${it.match.owner}` : ''}
+          </span>
+          <button type="button" className="pt-sn-chip pt-sn-repeat-go" disabled={busy}
+            title="Keep the current task (its project and Agenda card); take this note's owner and due date and add the note to its history"
+            onClick={() => void merge(it)}>Update it</button>
+          <button type="button" className="pt-sn-chip" disabled={busy} title="Treat it as a new task" onClick={() => setKeepNew((k) => new Set([...k, it.id]))}>New task</button>
+        </div>
       </div>
     );
 
@@ -876,7 +914,7 @@ function SanadBoard() {
                     )}
                     {pick(g.items.map((i) => i.id))}
                   </div>
-                  {g.items.map(pendingRow)}
+                  {g.items.map(pendingLine)}
                 </div>
               ))}
             </div>

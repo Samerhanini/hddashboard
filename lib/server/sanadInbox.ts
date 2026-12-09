@@ -81,12 +81,47 @@ function approvedKey(task: string, source: string): string {
   return `${norm(task)}|${norm(title)}|${date || ''}`;
 }
 
+// Repeat tasks (Dec 9, 2026, Aldeeri): a new meeting note that is the same task as one
+// already approved shows as an update to it. Same meeting (title) or same project, the
+// same hub or a shared department, and at least two shared words making up 60% of the
+// shorter task. The person confirms each one; nothing is merged on its own.
+const REPEAT_STOP = new Set(['the', 'and', 'for', 'with', 'from', 'into', 'about', 'that', 'this', 'will', 'need', 'needs', 'send', 'make', 'get', 'follow', 'up', 'on', 'to', 'of', 'all', 'our', 'its', 'are', 'has', 'have', 'next', 'week', 'meeting', 'team']);
+function repeatWords(text: string): Set<string> {
+  return new Set(norm(text).split(' ').filter((w) => w.length >= 3 && !REPEAT_STOP.has(w)).map((w) => (w.length > 5 ? w.replace(/(ing|ed|es|s)$/, '') : w.replace(/s$/, ''))));
+}
+function findRepeat(it: SanadPendingItem, sent: SanadSentItem[]): SanadPendingItem['match'] {
+  const w = repeatWords(it.task);
+  if (w.size < 2) return undefined;
+  const title = norm(parseSource(it.source).title);
+  let best: SanadSentItem | undefined;
+  let bestScore = 0;
+  for (const s of sent) {
+    if (s.id.startsWith('MOCK|')) continue;
+    const near = s.hub === it.hub || (it.depts || []).some((d) => (s.depts || []).includes(d));
+    if (!near) continue;
+    const sameMeeting = !!title && title !== 'other items' && norm(parseSource(s.source).title) === title;
+    const sameProject = !!it.project && it.project === s.project;
+    if (!sameMeeting && !sameProject) continue;
+    // The project's own name ("744 Broad") is in most of its tasks, so it doesn't count.
+    const pw = repeatWords(`${s.projectName} ${it.project.split('|').slice(1).join(' ')}`);
+    const a = [...w].filter((x) => !pw.has(x));
+    const sw = [...repeatWords(s.task)].filter((x) => !pw.has(x));
+    if (a.length < 2 || sw.length < 2) continue;
+    let shared = 0;
+    for (const x of a) if (sw.includes(x)) shared++;
+    if (shared < 2) continue;
+    const score = shared / Math.min(a.length, sw.length);
+    if (score >= 0.6 && score > bestScore) { best = s; bestScore = score; }
+  }
+  return best ? { id: best.id, task: best.task, projectName: best.projectName, owner: best.owner, due: best.due } : undefined;
+}
+
 const CLOSED_STATUS = new Set(['done', 'cancelled', 'canceled', 'dropped', 'closed', 'removed']);
 
 /** An open Tasks-tab row with its sheet position and raw cells (to copy or restore it). */
 type SentRaw = SanadSentItem & { prefix: string; row: number; head: string[]; values: unknown[] };
 
-type TabCols = { task: number; owner: number; due: number; action: number; status: number; decidedBy: number; decidedAt: number; project: number; dept: number };
+type TabCols = { task: number; owner: number; due: number; action: number; status: number; decidedBy: number; decidedAt: number; project: number; dept: number; notes?: number };
 /** sheet: the tab the row lives on (a hub's Inbox, or a Meeting Tasks tab). */
 type Raw = SanadPendingItem & { prefix: string; row: number; sheet: string; link: string; title: string; date: string | null; cols: TabCols };
 /** An approved Meeting Tasks row, shown as a current task (it stays on its tab; nothing is copied). */
@@ -286,10 +321,11 @@ async function loadMeetingTaskTabs(projects: SanadProject[]): Promise<{ pending:
       dept: exact('dept', 'department'), project: exact('project'), task: exact('task', 'suggested task'), owner: exact('owner', 'suggested owner'),
       due: exact('due'), meeting: exact('meeting'), mdate: exact('meeting date'), source: exact('source'), link: exact('notes link', 'link'),
       status: exact('status'), action: exact('action'), decidedBy: exact('decided by'), decidedAt: exact('decided at'),
+      notes: exact('notes', 'note', 'updates', 'update', 'history'),
     };
     // A row needs a Status or an Action cell to record a decision.
     if (c.task < 0 || (c.status < 0 && c.action < 0)) return;
-    const cols: TabCols = { task: c.task, owner: c.owner, due: c.due, action: c.action, status: c.status, decidedBy: c.decidedBy, decidedAt: c.decidedAt, project: c.project, dept: c.dept };
+    const cols: TabCols = { task: c.task, owner: c.owner, due: c.due, action: c.action, status: c.status, decidedBy: c.decidedBy, decidedAt: c.decidedAt, project: c.project, dept: c.dept, notes: c.notes };
     rows.slice(1).forEach((r, n) => {
       const task = cell(r, c.task);
       if (!task) return;
@@ -466,7 +502,10 @@ export async function loadSanadPending(token: string | null, previewing: boolean
     const t = norm(it.title);
     return !!t && [...cal.titles].some((x) => x === t || (x.length >= 8 && t.length >= 8 && (x.includes(t) || t.includes(x))));
   };
-  const mine = [...items, ...extra].filter(isMine);
+  const mine = [...items, ...extra].filter(isMine).map((it) => {
+    const match = findRepeat(it, sent);
+    return match ? { ...it, match } : it;
+  });
   // Each meeting's calendar event (its notes doc attached, else same date and title), so a
   // drop on a department square can tick that department on the Meetings calendar.
   const meetings = groupMeetings(mine).map((m) => {
@@ -569,6 +608,57 @@ export async function decideSanadItems(opts: {
   await valuesBatchUpdateFor(sid, data);
   bust('sheets:sanad:');
   return { done: all.length, project: project?.name };
+}
+
+/**
+ * Fold a pending note into a current task it repeats (Dec 9, 2026, Aldeeri): the current
+ * task keeps its row, project, Agenda card and wording; it takes the note's owner and due
+ * date when the note has them, and the note's wording is added to its Notes column when the
+ * tab has one. The note's own row is marked Merged (Status) or gets an Action note.
+ * Sanad's sheet only; nothing is written to Zoho.
+ */
+export async function mergeSanadItem(opts: { token: string | null; name: string; id: string; target: string }): Promise<{ done: number; task: string }> {
+  if (opts.target.startsWith('MOCK|')) throw Object.assign(new Error('Test tasks from the Mock Meeting Tasks tab are read-only, so nothing was changed.'), { status: 400 });
+  const p = await pendingForWrite(opts.token);
+  const it = p.raw.find((r) => r.id === opts.id);
+  if (!it) throw Object.assign(new Error('This note was already handled by someone else. The list is refreshed now.'), { status: 409 });
+  const hub = p.sentRaw.find((r) => r.id === opts.target);
+  const tab = hub ? undefined : p.tabSent.find((r) => r.id === opts.target);
+  if (!hub && !tab) throw Object.assign(new Error('That task was changed or closed in Sanad meanwhile, so nothing was changed. The list is refreshed now.'), { status: 409 });
+  const sid = sanadSpreadsheetId();
+  const by = opts.name || 'dashboard';
+  const today = todayIso();
+  const { title, date } = parseSource(it.source);
+  const line = `${date || today}: ${it.task}${title && title !== 'Other items' ? ` (${title})` : ''}`;
+  const data: { range: string; values: string[][] }[] = [];
+  const target = (hub || tab)!;
+  if (hub) {
+    const col = (name: string) => hub.head.findIndex((x) => x === name || x.startsWith(name));
+    const put = (c: number, v: string) => { if (c >= 0) data.push({ range: `'${hub.prefix}Tasks'!${colLetter(c)}${hub.row}`, values: [[v]] }); };
+    if (it.owner) put(col('owner'), it.owner);
+    if (it.due) put(col('due'), sheetDate(it.due));
+    const nc = ['notes', 'note', 'updates', 'update', 'history'].map(col).find((c) => c >= 0) ?? -1;
+    if (nc >= 0) { const old = String(hub.values[nc] ?? '').trim(); put(nc, old ? `${old}\n${line}` : line); }
+  } else if (tab) {
+    const put = (c: number | undefined, v: string) => { if (c != null && c >= 0) data.push({ range: `'${tab.sheet}'!${colLetter(c)}${tab.row}`, values: [[v]] }); };
+    if (it.owner) put(tab.cols.owner, it.owner);
+    if (it.due) put(tab.cols.due, it.due);
+    if (tab.cols.notes != null && tab.cols.notes >= 0) {
+      const [[old = ''] = []] = (await valuesBatchGet(sid, [`'${tab.sheet}'!${colLetter(tab.cols.notes)}${tab.row}`]))[0] || [];
+      const prev = String(old ?? '').trim();
+      put(tab.cols.notes, prev ? `${prev}\n${line}` : line);
+    }
+  }
+  const put = (c: number, v: string) => { if (c >= 0) data.push({ range: `'${it.sheet}'!${colLetter(c)}${it.row}`, values: [[v]] }); };
+  if (isTabId(it.id) && it.cols.status >= 0) {
+    put(it.cols.status, 'Merged');
+    put(it.cols.decidedBy, by);
+    put(it.cols.decidedAt, today);
+    put(it.cols.project, target.projectName);
+  } else put(it.cols.action, `Merged on dashboard by ${by}, ${today} → ${target.task}`);
+  await valuesBatchUpdateFor(sid, data);
+  bust('sheets:sanad:');
+  return { done: 1, task: target.task };
 }
 
 /**
