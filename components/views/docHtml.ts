@@ -8,14 +8,15 @@
  * CSS pixels as points at its own ratio. So the preview is copied to scale:
  *
  * - The body text becomes 11pt (as when the preview is printed) and every
- *   other pixel size (headings, spacing, borders, table columns, the logo,
- *   the page margins from the preview box's own padding) is scaled by the
- *   same factor and written in points, so the page keeps the preview's
- *   proportions on a US Letter page.
+ *   other pixel size (headings, spacing, borders, the logo) is scaled by the
+ *   same factor and written in points. Page margins are 0.5in all round
+ *   (Aldeeri, Dec 9, 2026) and table columns keep the preview's proportions
+ *   of the text column.
  * - Line heights become Docs line spacing (Docs "single" is about 1.15 of the
  *   font size, so CSS 1.5 is Docs ~1.3).
  * - Tables get fixed column widths in points; the signature grid becomes a
- *   two-column table; headings become plain paragraphs so Docs' own Heading
+ *   one-row, two-column table (blocks 1, 3, … on the left, 2, 4, … on the
+ *   right, as in the grid) so every signature stays on one page; headings become plain paragraphs so Docs' own Heading
  *   styles don't replace the preview's font and colour.
  * - Text newlines become <br>; image sources become absolute URLs (the logos
  *   are served without sign-in; see proxy.ts).
@@ -32,6 +33,8 @@ const KEEP = [
 const BODY_PT = 11;
 /** US Letter page width in points. */
 const PAGE_PT = 612;
+/** Page margins, all round (0.5in). */
+const MARGIN_PT = 36;
 /** Docs' single line spacing relative to the font size (Arial/Helvetica). */
 const DOCS_SINGLE = 1.15;
 
@@ -94,10 +97,17 @@ function walk(node: Node, preLine: boolean, c: Ctx): string {
   // The signature blocks are a CSS grid; Docs needs a table.
   if (cs.display === 'grid' && el.children.length) {
     const gap = parseFloat(cs.columnGap) || 0;
-    const cells = Array.from(el.children).map((k) => `<td style="${styleOf(k, c, [`width:${widthPt(k, c)}`, 'vertical-align:top', `padding:0 ${pt(gap, c)} ${pt(gap / 2, c)} 0`, 'border:none'])}">${walk(k, true, c)}</td>`);
-    const rows: string[] = [];
-    for (let i = 0; i < cells.length; i += 2) rows.push(`<tr>${cells[i]}${cells[i + 1] || '<td style="border:none"></td>'}</tr>`);
-    return `<table style="width:${widthPt(el, c)};border-collapse:collapse;border:none;margin-top:${toPt(cs.marginTop, c)};margin-bottom:${toPt(cs.marginBottom, c)}">${rows.join('')}</table>`;
+    const rowGap = parseFloat(cs.rowGap) || gap;
+    const blocks = Array.from(el.children);
+    const col = (side: number) => blocks.filter((_, i) => i % 2 === side);
+    const cell = (side: number) => {
+      const ks = col(side);
+      const w = ks[0] ? widthPt(ks[0], c) : widthPt(el, c);
+      // Each block's own content (not the block, which would be a second paragraph).
+      const body = ks.map((k, i) => `<p style="${styleOf(k, c, ['margin-top:0', `margin-bottom:${i < ks.length - 1 ? pt(rowGap, c) : '0pt'}`])}">${Array.from(k.childNodes).map((n) => walk(n, true, c)).join('')}</p>`).join('');
+      return `<td style="width:${w};vertical-align:top;padding:0 ${side ? '0' : pt(gap, c)} 0 0;border:none">${body}</td>`;
+    };
+    return `<table style="width:${widthPt(el, c)};border-collapse:collapse;border:none;margin-top:${toPt(cs.marginTop, c)};margin-bottom:${toPt(cs.marginBottom, c)}"><tr>${cell(0)}${cell(1)}</tr></table>`;
   }
   if (tag === 'br') return '<br>';
   // A block that only draws a rule under its content (the letterhead): Docs
@@ -133,13 +143,10 @@ export function formDocHtml(title: string): string {
   const cs = getComputedStyle(root);
   // Body text is 11pt, as in the browser's Print / Save as PDF; everything else scales with it.
   const scale = BODY_PT / (parseFloat(cs.fontSize) || 13);
-  const padL = parseFloat(cs.paddingLeft) || 0;
-  const padR = parseFloat(cs.paddingRight) || 0;
-  const contentPx = root.clientWidth - padL - padR;
-  const textPt = PAGE_PT - (padL + padR) * scale;
+  const contentPx = root.clientWidth - (parseFloat(cs.paddingLeft) || 0) - (parseFloat(cs.paddingRight) || 0);
+  const textPt = PAGE_PT - 2 * MARGIN_PT;
   const c: Ctx = { scale, wscale: contentPx > 0 ? textPt / contentPx : scale };
-  // The preview box's own padding becomes the page margins, at the same scale.
-  const margin = [cs.paddingTop, cs.paddingRight, cs.paddingBottom, cs.paddingLeft].map((v) => toPt(v, c)).join(' ');
+  const margin = `${MARGIN_PT}pt`;
   const body = Array.from(root.childNodes).map((n) => walk(n, false, c)).join('');
   return `<!DOCTYPE html><html><head><meta charset="utf-8"><title>${esc(title)}</title>`
     + `<style>@page{size:8.5in 11in;margin:${margin}}</style></head>`
