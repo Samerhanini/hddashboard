@@ -224,12 +224,14 @@ Proforma nightly pull does nothing without it).
   others grey, 3 shown + "more"; due after 14 days folds under Later. Placements and
   stars save to the **Agenda Topics** tab of the Roles Matrix sheet (`/api/agenda-topics`,
   Manager+ only) — never to Zoho or Sanad's sheet. "By phase" switches to the old view.
-  Since Dec 9 (Aldeeri) the topics per department are set on the Roles Matrix **Agenda Setup**
-  tab (`lib/server/agendaSetup.ts`, `/api/agenda-setup`; created on first read with the
-  built-in topics): Dept | Topic | Title | Task list words | Task name words | Check order.
+  Since Dec 9 (Aldeeri) the topics per department are set on the **Hanini Hub — Agenda Setup**
+  Google Sheet (`1ovQlolRdSnLB18rppHJkClnghyY28FGT-n_RSJRnsek`, owned by Aldeeri, service
+  account = viewer; `AGENDA_SETUP_SHEET_ID` overrides; first tab is read;
+  `lib/server/agendaSetup.ts`, `/api/agenda-setup`): Dept | Topic | Title | Task list words | Task name words | Check order.
   Rows = card order; words are comma-separated, any case, `/regex/` allowed; name words then
   list words are checked in Check order, first match wins, else FU. All six Tier 1
-  departments (SK and OP start with FU + DC); a department with no rows keeps the defaults.
+  departments (SK and OP start with FU + DC); a department with no rows, or an unreadable
+  sheet, keeps the built-in defaults.
 - **Agenda notes**: auto-matched from the latest 5 meeting notes (closest line
   per task, threshold 2 matched tokens, first names only, each line used once).
   Manual notes (the `+` button) save to the Task Notes tab **and** post as a
