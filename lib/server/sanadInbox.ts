@@ -502,6 +502,25 @@ async function pendingForWrite(token: string | null) {
  * Approve (to a project) or drop pending items. Only items the person can
  * see (their meetings, still pending) are touched; anything else is refused.
  */
+
+/**
+ * The project a dashboard approve / move points at: one of Sanad's Projects-tab rows, or
+ * (Dec 9, 2026) a Zoho project from the Meetings page's project squares, keyed
+ * `${hub prefix}|${Zoho project name}`; its tasks go to that hub's Tasks tab under the Zoho name.
+ */
+function findProject(projects: SanadProject[], key: string | null | undefined): SanadProject | undefined {
+  if (!key) return undefined;
+  const hit = projects.find((p) => p.key === key);
+  if (hit) return hit;
+  const at = key.indexOf('|');
+  if (at < 0) return undefined;
+  const prefix = key.slice(0, at);
+  const name = key.slice(at + 1).trim();
+  const hub = HUBS.find((h) => h.prefix === prefix);
+  if (!hub || !name || name.length > 120 || !/^[A-Z]{2}/i.test(name)) return undefined;
+  return { key, hub: hub.name, prefix, name };
+}
+
 export async function decideSanadItems(opts: {
   token: string | null;
   name: string;
@@ -525,7 +544,7 @@ export async function decideSanadItems(opts: {
   const sid = sanadSpreadsheetId();
   let project: SanadProject | undefined;
   if (opts.action === 'approve') {
-    project = projects.find((p) => p.key === opts.projectKey);
+    project = findProject(projects, opts.projectKey);
     if (!project) throw Object.assign(new Error('Pick a project for these tasks.'), { status: 400 });
   }
   if (opts.action === 'approve' && items.length) {
@@ -668,7 +687,7 @@ export async function moveSentTasks(opts: { ids: string[]; projectKey: string | 
   const sid = sanadSpreadsheetId();
   let target: SanadProject | undefined;
   if (opts.projectKey) {
-    target = projects.find((p) => p.key === opts.projectKey);
+    target = findProject(projects, opts.projectKey);
     if (!target) throw Object.assign(new Error('Pick a project for these tasks.'), { status: 400 });
   }
   const t = target;
@@ -726,7 +745,7 @@ async function moveTabTasks(opts: { ids: string[]; projectKey: string | null; na
   const rows = picked as TabSent[];
   let target: SanadProject | undefined;
   if (opts.projectKey) {
-    target = projects.find((p) => p.key === opts.projectKey);
+    target = findProject(projects, opts.projectKey);
     if (!target) throw Object.assign(new Error('Pick a project for these tasks.'), { status: 400 });
   }
   const data: { range: string; values: string[][] }[] = [];
