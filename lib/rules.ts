@@ -1,6 +1,7 @@
 // Matching and grouping rules ported from reference/ui.js. CLAUDE.md says to keep these exactly,
 // so each function notes the original it comes from. Shared by the browser and the API routes.
 
+import { tier1Of } from './departments';
 import type { AccessRule, Dept, LegalDocDept, ProjectRow, QbArRow, QbSalesRow } from './types';
 
 /** Series colours (dash.colors in the original; --series-* in globals.css). */
@@ -196,7 +197,7 @@ export function sectionForDept(d: Dept): SectionKey {
 
 /** Accent color per Legal department (for the 20px toggle squares). */
 export const LEGAL_DEPT_COLORS: Record<LegalDocDept, string> = {
-  HD: 'var(--dept-hd)', BS: 'var(--dept-bs)', UC: 'var(--dept-uc)', SK: '#800020', VN: 'var(--dept-hd)',
+  HD: 'var(--dept-hd)', BS: 'var(--dept-bs)', UC: 'var(--dept-uc)', SK: '#800020', VN: 'var(--dept-hd)', OP: 'var(--dept-op)',
 };
 
 /** The primary department of a family: Opportunities fold into their parent (HDO → HD, BSO → BS). */
@@ -208,7 +209,7 @@ export function primaryDept(d: Dept): Dept {
 
 /** The Legal department a project belongs to (Dec 5, 2026): the project's
  * effective department folded to its family, HC → VN (Ventures). Null = no
- * Legal department (OP, or a project with no department) — show every document. */
+ * Legal department (a project with no department) — show every document. OP joined Dec 9, 2026. */
 export function legalDeptForRowDept(d: Dept | null): LegalDocDept | null {
   if (!d) return null;
   const p = primaryDept(d);
@@ -217,6 +218,7 @@ export function legalDeptForRowDept(d: Dept | null): LegalDocDept | null {
   if (p === 'UC') return 'UC';
   if (p === 'HC') return 'VN';
   if (p === 'SK') return 'SK';
+  if (p === 'OP') return 'OP';
   return null;
 }
 
@@ -260,10 +262,10 @@ export function firstFamilyProject(projects: ProjectRow[], dept: Dept, hidden: S
 }
 
 /** Access rules (Settings page): whether a project is visible to a user with this rule.
- * No rule means everything is visible (fail open). A rule lists departments (all their
- * projects are visible) plus extra projects by name or Zoho ID; "All" in either list
- * means everything. VN is the Tier 1 name for Ventures, whose Zoho department is HC,
- * so a ticked VN opens HC projects; SK is the Properties page and is checked by
+ * No rule means everything is visible (fail open). A rule lists Tier 1 departments (all
+ * their projects are visible: HD includes HD Opportunities, BS includes BS Opportunities,
+ * VN opens the HC (Ventures) projects) plus extra projects by name or Zoho ID; "All" in
+ * either list means everything; SK is the Properties page and is checked by
  * canSeeProperties below, not here (no Zoho project carries department SK). */
 export function projectVisible(p: ProjectRow, rule: AccessRule | null): boolean {
   if (!rule) return true;
@@ -279,10 +281,13 @@ export function projectVisible(p: ProjectRow, rule: AccessRule | null): boolean 
   }
   const depts = split(rule.departments).map((d) => d.toUpperCase());
   if (depts.includes('ALL') || projs.includes('ALL')) return true;
-  // VN (Ventures) is the Tier 1 name for the HC department.
-  if (depts.includes('VN')) depts.push('HC');
-  const d = rowDept(p);
-  if (d && depts.includes(d)) return true;
+  // Ticks are Tier 1 departments (lib/departments.ts); older rows may still hold
+  // HDO / BSO / HC, which count as HD / BS / VN. A project's department is its
+  // override, else its name prefix (rowDept alone is null for ordinary projects,
+  // so before Dec 9, 2026 a department tick opened only overridden projects).
+  const ticked = new Set(depts.map((d) => tier1Of(d) || d));
+  const d = tier1Of(rowDept(p) || homeDeptOf(p.name));
+  if (d && ticked.has(d)) return true;
   const name = String(p.name || '').toUpperCase();
   if (projs.includes(name) || projs.includes(String(p.id || '').toUpperCase())) return true;
   return false;
@@ -349,9 +354,9 @@ export function weekKey(d: Date, back = 0): string {
 export const SANAD_DOT = '#7b4fd6';
 
 /**
- * Sanad's hubs shown with the dashboard's Settings department codes (the
- * standard, Dec 8, 2026): Sanad's PM hub is SK, its JT hub is HD+BS. AI, MK
- * and AC are support teams with no Settings department and keep their codes.
+ * Short tag for a Sanad hub on task lines: Sanad's PM hub is SK, its JT hub is
+ * HD+BS (it shows under both HD and BS; see SANAD_HUB_DEPTS in lib/departments.ts).
+ * AI, MK and AC are support teams with no Tier 1 department and keep their codes.
  * Keyed by hub name; Sanad's own sheet is unchanged.
  */
 export const SANAD_HUB_CODE: Record<string, string> = {
