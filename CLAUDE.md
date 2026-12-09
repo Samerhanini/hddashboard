@@ -120,6 +120,12 @@ Proforma nightly pull does nothing without it).
   stay with Dev), Design = BS + BSO, Build = UC, Venture = HC, Opps = OP
   (J26 projects — **not** Opportunities), Asset = SK → Properties page.
   `.pt-square` is 48×48px; letter squares use 15px/600 type.
+  **These six are the only departments shown anywhere** (Aldeeri, Dec 9, 2026):
+  every department row, picker, tick list and colour reads `TIER1_DEPTS` in
+  `lib/departments.ts` (Sanad page, Timesheets, Settings, Legal, Meetings page,
+  Agenda colours). Zoho's HDO/BSO/HC and Sanad's hub names fold into them. The
+  only exception, for now: the Sanad page keeps AI, MK and AC squares after the
+  six; Sanad's HD + BS Joint hub shows under both HD and BS.
 - **Tier 2** — portfolio squares: **All, HG, AX, HR** on project pages;
   **All, HG, HR, 3D** in SK (from the Properties tab on the Roles Matrix sheet).
   The 2 Kirk/JK projects show only under All.
@@ -235,8 +241,11 @@ Proforma nightly pull does nothing without it).
   **Associate** (same view, read-only), **Intern** (listed projects only,
   read-only). Blank role = Manager. No Access row = sees everything (fail-open).
   Samer (samer@hanini.com) is Super Admin by email regardless of his row.
-- Departments in Settings: HD, HDO, UC, BS, BSO, HC, **SK, VN**, OP.
-  **VN** grants HC-department projects (Ventures — Al Haffar). **SK** grants the
+- Departments in Settings: the six Tier 1 departments **HD, BS, UC, SK, VN, OP**
+  (Dec 9, 2026). HD covers HD + HDO, BS covers BS + BSO, and **VN** grants
+  HC-department projects (Ventures — Al Haffar). Older Access rows holding HDO,
+  BSO or HC count as HD, BS or VN. A department tick opens every project in that
+  department (override, else name prefix). **SK** grants the
   Properties page (SK has no Zoho department). The SK square hides without it.
   The two SK-named Zoho projects (`SK - App Folio Profiles`, `SK-Management Hub`)
   have no department in Zoho and surface only via All or by name.

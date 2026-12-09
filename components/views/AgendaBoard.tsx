@@ -1,5 +1,6 @@
 'use client';
 
+import { TIER1_DEPTS, tier1Info } from '@/lib/departments';
 import { useEffect, useMemo, useState, type CSSProperties, type DragEvent } from 'react';
 import { AGENDA_TOPICS, AGENDA_WINDOW_DAYS, isTemplateTask, sameStaff, sanadKey, topicFamily, topicForTask } from '@/lib/agendaTopics';
 import { SANAD_DOT, ZOHO_DOT, isoWeek, primaryDept, rowInDept, sanadInProject } from '@/lib/rules';
@@ -21,18 +22,12 @@ import { useDashboard } from '../DashboardContext';
 // status; the other tasks fold under one line until opened.
 
 const DRAG_TYPE = 'application/x-agenda-sanad';
-export const DEPT_ROW: { dept: Dept; code: string; color: string; title: string }[] = [
-  { dept: 'HD', code: 'HD', color: 'var(--dept-hd)', title: 'Development' },
-  { dept: 'BS', code: 'BS', color: 'var(--dept-bs)', title: 'Brick Studios (design)' },
-  { dept: 'UC', code: 'UC', color: 'var(--dept-uc)', title: 'UrbanCore (construction)' },
-  { dept: 'HC', code: 'VN', color: '#5b7083', title: 'Ventures' },
-];
 const cssVars = (v: Record<string, string>) => v as CSSProperties;
 
 /** The project's effective department (sheet override, DEPT_OVERRIDES, else name prefix): rowDept alone is null for ordinary projects. */
 function deptOfProject(p: ProjectRow | null): Dept | null {
   if (!p) return null;
-  for (const d of ['HDO', 'BSO', 'HD', 'BS', 'UC', 'HC'] as Dept[]) if (rowInDept(p, d)) return d;
+  for (const d of ['OP', 'HDO', 'BSO', 'HD', 'BS', 'UC', 'HC', 'SK'] as Dept[]) if (rowInDept(p, d)) return d;
   return null;
 }
 
@@ -301,7 +296,7 @@ export default function AgendaBoard({ onByPhase, hasPhaseView = false, project: 
   };
 
   const deptPick: Dept = projDept ? primaryDept(projDept) : 'HD';
-  const deptColor = (DEPT_ROW.find((d) => d.dept === deptPick) || DEPT_ROW[0]).color;
+  const deptColor = (tier1Info(deptPick) || TIER1_DEPTS[0]).color;
   const loading = ts.status === 'loading' || ts.status === 'idle';
 
   return (

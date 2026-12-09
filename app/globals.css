@@ -1184,3 +1184,6 @@ body{padding:12px 24px 24px}
 .pt-dm-ev-ticks{padding-bottom:18px}
 .pt-dm-ev-ticks .pt-dm-ticks{position:absolute;left:6px;bottom:3px;margin:0;padding:0}
 .pt-dm-ev-1line .pt-dm-mt{-webkit-line-clamp:1}
+/* Sanad department row (Dec 9, 2026): Tier 1 squares with no Sanad hub yet are outlines; AI / MK / AC sit after a gap. */
+.pt-sn-hub-tag.pt-sn-hub-tag-empty{background:transparent;color:var(--hub);box-shadow:inset 0 0 0 2px var(--hub)}
+.pt-sn-hub-tag:not(.pt-sn-hub-tag-extra) + .pt-sn-hub-tag-extra{margin-left:16px}

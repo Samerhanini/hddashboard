@@ -1,5 +1,6 @@
 'use client';
 
+import { TIER1_CODES, TIER1_DEPTS } from '@/lib/departments';
 import { useEffect, useMemo, useState, type CSSProperties } from 'react';
 import useSWR from 'swr';
 import * as d3 from 'd3';
@@ -26,13 +27,10 @@ const getJson = async <T,>(url: string): Promise<T> => {
   return body as T;
 };
 
-const DEPT_ORDER = ['HD', 'BS', 'UC', 'VN', 'OP', 'SK', 'Other'];
-const DEPT_NAMES: Record<string, string> = {
-  HD: 'Development', BS: 'Design', UC: 'Construction', VN: 'Ventures', OP: 'Operations', SK: 'Property management', Other: 'No department',
-};
-const DEPT_COLORS: Record<string, string> = {
-  HD: 'var(--dept-hd)', BS: 'var(--dept-bs)', UC: 'var(--dept-uc)', VN: 'var(--dept-hd)', OP: 'var(--dept-op)', SK: '#800020', Other: 'var(--dept-none)',
-};
+// Department row (Dec 9, 2026): always the six Tier 1 departments in sidebar order
+// (lib/departments.ts). Hours on projects with no department count in "your hours" only.
+const DEPT_NAMES: Record<string, string> = Object.fromEntries(TIER1_DEPTS.map((d) => [d.code, d.name]));
+const DEPT_COLORS: Record<string, string> = Object.fromEntries(TIER1_DEPTS.map((d) => [d.code, d.color]));
 const deptColor = (d: string) => DEPT_COLORS[d] || 'var(--dept-none)';
 
 /** 48px square label for a Zoho project: "HD744BRO-Main" → 744 / Bro; "OP-J26-Weekly Meeting" → WM / Weekly. */
@@ -82,7 +80,7 @@ export default function TimesheetsView() {
     entries.forEach((e) => m.set(e.dept, (m.get(e.dept) || 0) + e.hours));
     return m;
   }, [entries]);
-  const depts = DEPT_ORDER.filter((d) => deptHours.has(d) || ['HD', 'BS', 'UC'].includes(d));
+  const depts: string[] = TIER1_CODES;
 
   const projects = useMemo(() => {
     if (!dept) return [];
@@ -157,7 +155,7 @@ export default function TimesheetsView() {
                 onClick={() => pickDept(d)}
                 onMouseEnter={() => setStatus(`${DEPT_NAMES[d] || d} (${d}): ${fmt1(h)} hours in ${period.label}`)}
                 onMouseLeave={() => setStatus(null)}>
-                {d === 'Other' ? '—' : d}
+                {d}
                 {h > 0 && <span className="pt-sn-badge pt-ts-badge">{fmtHours(h)}</span>}
               </button>
             );

@@ -3,12 +3,14 @@
 import { useEffect, useLayoutEffect, useMemo, useRef, useState, type CSSProperties, type DragEvent } from 'react';
 import useSWR from 'swr';
 import { SANAD_DOT, sanadHubCode } from '@/lib/rules';
+import { TIER1_DEPTS, sanadHubDepts, tier1Info } from '@/lib/departments';
 import type { SanadMeeting, SanadPending, SanadPendingItem, SanadProject, SanadSentItem } from '@/lib/types';
 import { useDashboard } from '../DashboardContext';
 
 // Sanad view (Tier 3, Dec 8, 2026): meeting next steps are approved here
 // instead of in Sanad's Chat card. The page starts with one row of
-// departments (Sanad hubs, in the dashboard's Settings codes); picking one
+// departments (the six Tier 1 departments, then Sanad's AI / MK / AC hubs for
+// now; the HD + BS Joint hub shows under both HD and BS); picking one
 // opens a second row with its project squares (plus "No project"). Below:
 // Current tasks (open rows already on Sanad's Tasks tabs, one card per
 // person; with nothing picked, only your own) and Waiting (one square per
@@ -42,11 +44,12 @@ const fmtShort = (iso: string | null) => {
 
 /** Hub code in the dashboard's Settings naming (Sanad's PM hub shows as SK, JT as HD+BS). */
 const hubCode = (hub: string) => sanadHubCode(hub);
-const HUB_COLORS: Record<string, string> = {
-  HD: 'var(--dept-hd)', 'HD+BS': '#5b5fb0', BS: 'var(--dept-bs)', UC: 'var(--dept-uc)',
-  AI: '#7b4fd6', MK: '#a44a8f', AC: '#0f766e', SK: 'var(--dept-bs)',
-};
-const hubColor = (code: string) => HUB_COLORS[code] || 'var(--dept-none)';
+/** Colours: Tier 1 departments from the shared list; AI, MK and AC (kept on this page for now) their own. */
+const EXTRA_COLORS: Record<string, string> = { AI: '#7b4fd6', MK: '#a44a8f', AC: '#0f766e', 'HD+BS': 'var(--dept-hd)' };
+const hubColor = (code: string) => tier1Info(code)?.color || EXTRA_COLORS[code] || 'var(--dept-none)';
+
+/** A department square: a Tier 1 department (the Sanad hubs that show under it) or one of the kept extra hubs. */
+type Square = { key: string; code: string; name: string; color: string; hubs: string[]; projects: SanadProject[] };
 
 /** Short label for a 48px project square: the building number (744 / Broad) or initials (RM / Rust). */
 function shortCode(name: string): { code: string; sub: string } {
@@ -155,7 +158,23 @@ export default function SanadView() {
     for (const x of [...(data?.sent || []), ...(data?.meetings || []).flatMap((mt) => mt.items)]) if (x.hub && !m.has(x.hub)) m.set(x.hub, []);
     return [...m.entries()];
   }, [projects, data]);
-  const deptProjects = dept ? hubs.find(([h]) => h === dept)?.[1] || [] : [];
+  /** Department row (Dec 9, 2026): the six Tier 1 departments in sidebar order, then AI, MK and AC
+   *  (kept for now). The HD + BS Joint hub shows under both HD and BS. dept holds a square key. */
+  const squares = useMemo<Square[]>(() => {
+    const out: Square[] = TIER1_DEPTS.map((d) => {
+      const hs = hubs.filter(([h]) => sanadHubDepts(h).includes(d.code));
+      return { key: d.code, code: d.code, name: d.name, color: d.color, hubs: hs.map(([h]) => h), projects: hs.flatMap(([, list]) => list) };
+    });
+    for (const [h, list] of hubs) {
+      if (sanadHubDepts(h).length) continue;
+      const code = hubCode(h);
+      out.push({ key: `hub:${h}`, code, name: h, color: hubColor(code), hubs: [h], projects: list });
+    }
+    return out;
+  }, [hubs]);
+  const square = squares.find((q) => q.key === dept) || null;
+  const inSquare = (hub: string) => !!square && square.hubs.includes(hub);
+  const deptProjects = square ? square.projects : [];
   const meetings = useMemo(
     () => (data?.meetings || []).map((m) => ({ ...m, items: m.items.filter((i) => !gone.has(i.id)) })).filter((m) => m.items.length > 0),
     [data, gone],
@@ -178,10 +197,11 @@ export default function SanadView() {
     const t = new Map<string, number>();
     for (const [key, n] of targets) {
       const p = projects.find((x) => x.key === key);
-      if (p && p.hub !== dept) t.set(p.hub, (t.get(p.hub) || 0) + n);
+      if (!p || deptProjects.some((x) => x.key === p.key)) continue;
+      for (const q of squares) if (q.hubs.includes(p.hub)) t.set(q.key, (t.get(q.key) || 0) + n);
     }
     return t;
-  }, [targets, projects, dept]);
+  }, [targets, projects, squares, deptProjects]);
   const unsorted = activeMeeting ? activeMeeting.items.filter((i) => !i.project || !projects.some((p) => p.key === i.project)).length : 0;
   const boardRef = useRef<HTMLDivElement | null>(null);
   const projRefs = useRef(new Map<string, HTMLElement>());
@@ -206,7 +226,7 @@ export default function SanadView() {
     for (const [key, n] of targets) {
       const p = projects.find((x) => x.key === key);
       if (!p) continue;
-      const el = projRefs.current.get(key) || hubRefs.current.get(p.hub);
+      const el = projRefs.current.get(key) || hubRefs.current.get(squares.find((q) => q.hubs.includes(p.hub))?.key || '');
       if (!el) continue;
       const cur = ends.get(el);
       ends.set(el, { n: (cur?.n || 0) + n, color: hubColor(hubCode(p.hub)) });
@@ -220,7 +240,7 @@ export default function SanadView() {
       out.push({ d: `M${x1},${y1} C${x1},${y1 - dy} ${x2},${y2 + dy} ${x2},${y2}`, color, width: Math.min(6, 1.5 + n * 0.75) });
     }
     setWires(out);
-  }, [activeMeeting, targets, projects, tick, open, dept]);
+  }, [activeMeeting, targets, projects, squares, tick, open, dept]);
 
   const post = async (payload: Record<string, unknown>): Promise<{ done?: number }> => {
     const res = await fetch('/api/sanad/decide', {
@@ -450,11 +470,11 @@ export default function SanadView() {
   const known = (key: string) => !!key && projects.some((p) => p.key === key);
   /** Where a task sits against the picked department / project (ignoring "mine"). */
   const inPlace = (x: { hub: string; project: string }) =>
-    !!dept && x.hub === dept && (sel === NONE ? !known(x.project) : sel ? x.project === sel : true);
+    !!dept && inSquare(x.hub) && (sel === NONE ? !known(x.project) : sel ? x.project === sel : true);
   /** Current tasks: with nothing picked, only your own; inside a department, everyone's (or yours with "My tasks only"). */
   const taskInScope = (x: { hub: string; project: string; owner: string }) =>
     dept ? inPlace(x) && (!mineOnly || isMine(x.owner)) : isMine(x.owner);
-  const deptCode = dept ? hubCode(dept) : '';
+  const deptCode = square ? square.code : '';
   const scopeLabel = !dept
     ? 'Your tasks, every department'
     : sel === NONE ? `${deptCode} · no project` : selProject ? `${selProject.name} · ${deptCode}` : `${deptCode} · all projects`;
@@ -486,7 +506,7 @@ export default function SanadView() {
   // Waiting: every meeting of yours until a department is picked.
   const shownMeetings = dept ? meetings.filter((m) => m.items.some((i) => inPlace(i) && (!mineOnly || isMine(i.owner)))) : meetings;
   const noProjectCount = dept
-    ? (data?.sent || []).filter((x) => x.hub === dept && !known(x.project)).length + meetings.flatMap((m) => m.items).filter((i) => i.hub === dept && !known(i.project)).length
+    ? (data?.sent || []).filter((x) => inSquare(x.hub) && !known(x.project)).length + meetings.flatMap((m) => m.items).filter((i) => inSquare(i.hub) && !known(i.project)).length
     : 0;
   const projName = (key: string, fallback: string) => {
     const p = projects.find((x) => x.key === key);
@@ -511,7 +531,7 @@ export default function SanadView() {
         : null;
 
   const hint = dept
-    ? `${dept} (${deptCode}): pick a project, or drag a meeting onto one.`
+    ? `${square?.name || deptCode} (${deptCode}): pick a project, or drag a meeting onto one.`
     : 'Pick a department to see its projects. While dragging, rest on a department to open it.';
 
   return (
@@ -555,34 +575,34 @@ export default function SanadView() {
                 <path key={i} d={w.d} stroke={w.color} strokeWidth={w.width} fill="none" strokeLinecap="round" />
               ))}
             </svg>
-            {hubs.length === 0 && <p className="pt-empty">No departments found on Sanad’s sheet.</p>}
+
             <div className={'pt-sn-row1' + (dept ? ' pt-sn-has-pick' : '')} role="tablist" aria-label="Departments">
-              {hubs.map(([hub], i) => {
-                const code = hubCode(hub);
-                const n = hubTargets.get(hub) || 0;
+              {squares.map((q, i) => {
+                const n = hubTargets.get(q.key) || 0;
+                const empty = q.hubs.length === 0;
                 return (
                   <button
-                    key={hub}
-                    ref={(el) => { if (el) hubRefs.current.set(hub, el); else hubRefs.current.delete(hub); }}
+                    key={q.key}
+                    ref={(el) => { if (el) hubRefs.current.set(q.key, el); else hubRefs.current.delete(q.key); }}
                     type="button"
                     role="tab"
-                    style={cssVars({ '--hub': hubColor(code), '--i': String(i) })}
-                    className={'pt-sn-hub-tag' + (code.length > 3 ? ' pt-sn-hub-tag-long' : '') + (dept === hub ? ' pt-sn-hub-tag-on' : '') + (n ? ' pt-sn-hit' : '') + (over === `hub:${hub}` ? ' pt-sn-over' : '')}
-                    title={hub}
-                    aria-selected={dept === hub}
-                    onClick={() => pickDept(hub)}
-                    onMouseEnter={() => setStatus(`${hub} (${code})`)}
+                    style={cssVars({ '--hub': q.color, '--i': String(i) })}
+                    className={'pt-sn-hub-tag' + (q.code.length > 3 ? ' pt-sn-hub-tag-long' : '') + (dept === q.key ? ' pt-sn-hub-tag-on' : '') + (empty ? ' pt-sn-hub-tag-empty' : '') + (q.key.startsWith('hub:') ? ' pt-sn-hub-tag-extra' : '') + (n ? ' pt-sn-hit' : '') + (over === `hub:${q.key}` ? ' pt-sn-over' : '')}
+                    title={empty ? `${q.name}: no Sanad hub yet` : q.name}
+                    aria-selected={dept === q.key}
+                    onClick={() => pickDept(q.key)}
+                    onMouseEnter={() => setStatus(empty ? `${q.name} (${q.code}): no Sanad hub yet` : `${q.name} (${q.code})`)}
                     onMouseLeave={() => setStatus(null)}
-                    {...dropOnHub(hub)}
+                    {...dropOnHub(q.key)}
                   >
-                    {code}
+                    {q.code}
                     {n > 0 && <span className="pt-sn-badge">{n}</span>}
                   </button>
                 );
               })}
             </div>
             {dept && (
-              <div key={dept} className={'pt-sn-row2' + (popping ? ' pt-sn-row2-in' : '') + (sel ? ' pt-sn-has-pick' : '')} style={cssVars({ '--hub': hubColor(deptCode) })} role="tablist" aria-label={`${dept} projects`}>
+              <div key={dept} className={'pt-sn-row2' + (popping ? ' pt-sn-row2-in' : '') + (sel ? ' pt-sn-has-pick' : '')} style={cssVars({ '--hub': square?.color || 'var(--dept-none)' })} role="tablist" aria-label={`${deptCode} projects`}>
                 {deptProjects.map((p, i) => {
                   const sc = shortCode(p.name);
                   const n = targets.get(p.key) || 0;
@@ -616,8 +636,8 @@ export default function SanadView() {
                   aria-selected={sel === NONE}
                   onClick={() => pickProject(NONE)}
                   onKeyDown={(e) => { if (e.key === 'Enter' || e.key === ' ') { e.preventDefault(); pickProject(NONE); } }}
-                  title={`${dept}: tasks with no project`}
-                  onMouseEnter={() => setStatus(`${dept}: tasks with no project`)}
+                  title={`${deptCode}: tasks with no project`}
+                  onMouseEnter={() => setStatus(`${deptCode}: tasks with no project`)}
                   onMouseLeave={() => setStatus(null)}
                 >
                   <span className="pt-sn-proj-code">—</span>

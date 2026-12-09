@@ -1,3 +1,4 @@
+import { tier1Of } from '../departments';
 import type { AccessLevel, AccessRule, ProjectRateRow, ProjectRow, TimesheetAnswer, TimesheetEntry } from '../types';
 import { homeDeptOf, projectVisible, rowDept } from '../rules';
 import { loadAccessRules, roleFor } from './access';
@@ -17,14 +18,10 @@ import { loadProjectRates, loadProjectTimeEntries, loadProjects } from './zohoPr
 
 const norm = (e: string | undefined) => String(e || '').trim().toLowerCase();
 
-/** Department family for the Timesheets department row (same codes as Tier 1). */
+/** Tier 1 department for the Timesheets department row (lib/departments.ts); 'Other' when the project has none. */
 function deptFamily(p: ProjectRow): string {
   const d = rowDept(p) || homeDeptOf(p.name) || (/^SK/i.test(p.name) ? 'SK' : null);
-  if (!d) return 'Other';
-  if (d === 'HDO') return 'HD';
-  if (d === 'BSO') return 'BS';
-  if (d === 'HC') return 'VN';
-  return d;
+  return tier1Of(d) || 'Other';
 }
 
 export async function loadTimesheet(viewer: { email: string; name: string }, from: string, to: string): Promise<TimesheetAnswer> {
