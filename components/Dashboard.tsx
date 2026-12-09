@@ -18,6 +18,7 @@ import FormsView from './views/FormsView';
 import WelcomeView from './views/WelcomeView';
 import SanadView from './views/SanadView';
 import TimesheetsView from './views/TimesheetsView';
+import DeptMeetingsView from './views/DeptMeetingsView';
 import PropertiesView from './views/PropertiesView';
 import SkPnLView from './views/SkPnLView';
 import SkLeasingView from './views/SkLeasingView';
@@ -64,7 +65,7 @@ export default function Dashboard({ userbar, userEmail, userName }: { userbar?: 
   const [navOpen, setNavOpen] = useState(true);
   const [page, setPage] = useState<Page>('home');
   // Where Documents/Settings return to (home, properties, main or people).
-  const [prevPage, setPrevPage] = useState<'home' | 'properties' | 'main' | 'people' | 'sanad' | 'timesheets'>('main');
+  const [prevPage, setPrevPage] = useState<'home' | 'properties' | 'main' | 'people' | 'sanad' | 'timesheets' | 'meetings'>('main');
   const openAux = useCallback((p: 'documents' | 'settings') => {
     setPrevPage((cur) => (page === 'documents' || page === 'settings' ? cur : page));
     setPage(p);
@@ -142,7 +143,7 @@ export default function Dashboard({ userbar, userEmail, userName }: { userbar?: 
   const featureRules = useDataset<FeatureRule>('/api/features');
   const hasFeature = useCallback((f: Feature) => {
     // Sanad is off until the rules say otherwise (admins-only by default).
-    if (featureRules.status !== 'ok') return f !== 'sanad' && f !== 'timesheets';
+    if (featureRules.status !== 'ok') return f !== 'sanad' && f !== 'timesheets' && f !== 'dept-meetings';
     const r = featureRules.data.find((x) => x.feature === f);
     if (!r) return true;
     return previewOn ? featureAllowed(r.access, r.people, myEmail, myRole) : r.allowed;
@@ -206,7 +207,8 @@ export default function Dashboard({ userbar, userEmail, userName }: { userbar?: 
     setShowHidden(false);
     history.replaceState(null, '', '#' + primary);
     window.scrollTo({ top: 0 });
-    setPage('main');
+    // The Tier 3 Meetings page is a department dashboard: switching department keeps it open.
+    setPage((p) => (p === 'meetings' ? 'meetings' : 'main'));
   }, [canSeeProperties]);
 
   // Opening a project (e.g. from a task card on Home) also moves the sidebar
@@ -238,6 +240,11 @@ export default function Dashboard({ userbar, userEmail, userName }: { userbar?: 
   const goPeople = useCallback(() => setPage('people'), []);
   const goSanad = useCallback(() => setPage('sanad'), []);
   const goTimesheets = useCallback(() => setPage('timesheets'), []);
+  // Tier 3 Meetings (Dec 9, 2026): the department dashboard. From Home or SK it opens on Development.
+  const goMeetings = useCallback(() => {
+    if (section === 'home' || section === 'asset') { setSection('dev'); setDept('HD'); }
+    setPage('meetings');
+  }, [section]);
   const goDocuments = useCallback(() => toggleAux('documents'), [toggleAux]);
   const goSettings = useCallback(() => toggleAux('settings'), [toggleAux]);
 
@@ -337,7 +344,7 @@ export default function Dashboard({ userbar, userEmail, userName }: { userbar?: 
     bldg: project ? bldgOf(project.name) : null,
     selectSection, selectProject, selectProperty, selectView, selectSkView, setHidden, setPortfolio,
     toggleShowHidden: () => { setShowHidden((s) => !s); },
-    goHome, goProjects, goDocuments, goSettings, goPeople, goSanad, goTimesheets,
+    goHome, goProjects, goDocuments, goSettings, goPeople, goSanad, goTimesheets, goMeetings,
     legalDocRequest, requestLegalDoc: setLegalDocRequest, openLegalDoc,
     taskFocus, openTask, clearTaskFocus,
   };
@@ -436,6 +443,8 @@ export default function Dashboard({ userbar, userEmail, userName }: { userbar?: 
             hasFeature('sanad') ? <SanadView /> : <p className="pt-empty">The Sanad view isn&rsquo;t switched on for you yet.</p>
           ) : page === 'timesheets' ? (
             hasFeature('timesheets') ? <TimesheetsView /> : <p className="pt-empty">Timesheets aren&rsquo;t switched on for you yet.</p>
+          ) : page === 'meetings' ? (
+            hasFeature('dept-meetings') ? <DeptMeetingsView /> : <p className="pt-empty">The Meetings page isn&rsquo;t switched on for you yet.</p>
           ) : page === 'settings' ? (
             <SettingsView onBack={closeAux} />
           ) : (
