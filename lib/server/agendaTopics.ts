@@ -1,5 +1,5 @@
 import type { AgendaMarkRow, ApiRows } from '../types';
-import { matrixValuesAppend, matrixValuesGet, matrixValuesUpdate, sheetsReady } from './googleSheets';
+import { matrixAddTab, matrixValuesAppend, matrixValuesGet, matrixValuesUpdate, sheetsReady } from './googleSheets';
 
 // Agenda choices made on the dashboard (Dec 8, 2026), stored in the "Agenda Topics"
 // tab of the Project Roles Matrix sheet, never in Sanad's Master Sheet or Zoho:
@@ -56,6 +56,11 @@ export async function saveAgendaMark(m: { project_id: string; kind: 'sanad' | 's
   if (!sheetsReady()) throw new Error('GOOGLE_SERVICE_ACCOUNT_JSON is not set.');
   let values = await readTab();
   if (!values.length) {
+    // First save: the tab doesn't exist yet, and writing to a missing tab fails
+    // (that was the "Google Sheets didn't answer" error, Dec 9, 2026). Make it first.
+    await matrixAddTab(TAB).catch((err) => {
+      if (!/already exists/i.test(String((err as Error)?.message || err))) throw err;
+    });
     await matrixValuesUpdate(`${TAB}!A1:G1`, [HEADER]);
     values = [HEADER];
   }
