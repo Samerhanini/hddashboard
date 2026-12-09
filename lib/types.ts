@@ -151,11 +151,13 @@ export interface MyMeetingEvent {
   guests: string;
   /** The event's iCal UID (same across calendars), for matching department tags. */
   ical: string;
+  /** For one meeting of a repeating series: the series' event id (department ticks apply to the whole series). */
+  series: string;
 }
 
 /** Department tags on a calendar meeting (the "Meeting Departments" tab). Tier 1 codes only. */
 export interface MeetingDeptRow {
-  /** Google event id. */
+  /** Google event id (the series id for a repeating meeting). */
   id: string;
   ical: string;
   depts: string[];

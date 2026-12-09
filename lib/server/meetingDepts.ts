@@ -1,5 +1,5 @@
 import type { ApiRows, MeetingDeptRow } from '../types';
-import { matrixValuesAppend, matrixValuesGet, matrixValuesUpdate, sheetsReady } from './googleSheets';
+import { matrixAddTab, matrixValuesAppend, matrixValuesGet, matrixValuesUpdate, sheetsReady } from './googleSheets';
 
 // Department tags on calendar meetings (Dec 9, 2026, Aldeeri): the tick boxes on each
 // meeting of the Tier 3 Meetings page. A meeting can belong to several departments;
@@ -60,6 +60,11 @@ export async function saveMeetingDepts(m: { id: string; ical: string; depts: str
   if (!sheetsReady()) throw new Error('GOOGLE_SERVICE_ACCOUNT_JSON is not set.');
   let values = await readTab();
   if (!values.length) {
+    // First save: the tab doesn't exist yet, and writing to a missing tab fails
+    // (that was the "Google Sheets didn't answer" error, Dec 9, 2026). Make it first.
+    await matrixAddTab(TAB).catch((err) => {
+      if (!/already exists/i.test(String((err as Error)?.message || err))) throw err;
+    });
     await matrixValuesUpdate(`${TAB}!A1:G1`, [HEADER]);
     values = [HEADER];
   }

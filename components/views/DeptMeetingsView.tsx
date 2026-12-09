@@ -126,6 +126,9 @@ function guessDepts(title: string, projects: ProjectRow[]): { depts: string[]; p
   return { depts: TAG_DEPTS.map((d) => d.code).filter((c) => out.has(c)), project };
 }
 
+/** Where a meeting's department ticks are saved: the series id for a repeating meeting, else the event id. */
+const tagKey = (e: { id: string; series?: string }) => e.series || e.id;
+
 function MeetingsWeek({ code, allProjects, previewing }: { code: string; allProjects: ProjectRow[]; previewing: boolean }) {
   const { canEdit } = useDashboard();
   const tags = useMeetingDepts();
@@ -155,7 +158,9 @@ function MeetingsWeek({ code, allProjects, previewing }: { code: string; allProj
         const start = e.allDay ? new Date(`${e.start}T00:00:00`) : new Date(e.start);
         const end = e.end ? (e.allDay ? new Date(`${e.end}T00:00:00`) : new Date(e.end)) : start;
         const g = guessDepts(e.summary, allProjects);
-        const saved = localTags.get(e.id) || savedTags.byId.get(e.id) || (e.ical && !e.id.includes('_') ? savedTags.byIcal.get(e.ical) : undefined);
+        // A repeating meeting is tagged once for the whole series (keyed by the series id).
+        const key = tagKey(e);
+        const saved = localTags.get(key) || savedTags.byId.get(key) || savedTags.byId.get(e.id) || (e.ical && !e.id.includes('_') ? savedTags.byIcal.get(e.ical) : undefined);
         const depts = saved || g.depts;
         return { e, start, end, day: localDay(start), project: g.project, depts, tagged: !!saved, hit: depts.includes(code) };
       })
@@ -164,14 +169,15 @@ function MeetingsWeek({ code, allProjects, previewing }: { code: string; allProj
   }, [s.status, s.data, days, code, allProjects, savedTags, localTags]);
 
   const setTags = async (x: GridItem, depts: string[]) => {
-    const before = localTags.get(x.e.id);
-    setLocalTags((m) => new Map(m).set(x.e.id, depts));
+    const key = tagKey(x.e);
+    const before = localTags.get(key);
+    setLocalTags((m) => new Map(m).set(key, depts));
     setTagErr('');
     try {
-      const res = await fetch('/api/meeting-depts', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ id: x.e.id, ical: x.e.ical, depts, title: x.e.summary.slice(0, 300), start: x.e.start }) });
+      const res = await fetch('/api/meeting-depts', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ id: key, ical: x.e.ical, depts, title: x.e.summary.slice(0, 300), start: x.e.start }) });
       if (!res.ok) { const b = await res.json().catch(() => ({})); throw new Error((b as { message?: string; error?: string }).message || (b as { error?: string }).error || 'Couldn’t save the departments.'); }
     } catch (ex) {
-      setLocalTags((m) => { const n = new Map(m); if (before) n.set(x.e.id, before); else n.delete(x.e.id); return n; });
+      setLocalTags((m) => { const n = new Map(m); if (before) n.set(key, before); else n.delete(key); return n; });
       setTagErr(ex instanceof Error ? ex.message : 'Couldn’t save the departments.');
     }
   };
