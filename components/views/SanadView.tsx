@@ -173,11 +173,18 @@ export default function SanadView() {
     return out;
   }, [hubs]);
   const square = squares.find((q) => q.key === dept) || null;
-  const inSquare = (hub: string) => !!square && square.hubs.includes(hub);
+  /** In the picked square: its hub is under it, or its meeting has that department ticked on the Meetings page (so a BS Weekly ticked HD + BS shows under both). */
+  const inSquare = (x: { hub: string; depts?: string[] }) => !!square && (square.hubs.includes(x.hub) || (x.depts || []).includes(square.code));
   const deptProjects = square ? square.projects : [];
+  /** Departments ticked here a moment ago (meeting key -> codes), shown before Sanad reloads. */
+  const [tagged, setTagged] = useState<Map<string, string[]>>(() => new Map());
+  // A meeting's ticked departments (Meetings page, or a drop on a square here) apply to every item in it.
   const meetings = useMemo(
-    () => (data?.meetings || []).map((m) => ({ ...m, items: m.items.filter((i) => !gone.has(i.id)) })).filter((m) => m.items.length > 0),
-    [data, gone],
+    () => (data?.meetings || []).map((m) => {
+      const depts = [...new Set([...(m.depts || []), ...(tagged.get(m.key) || [])])];
+      return { ...m, depts, items: m.items.filter((i) => !gone.has(i.id)).map((i) => ({ ...i, depts: [...new Set([...(i.depts || []), ...depts])] })) };
+    }).filter((m) => m.items.length > 0),
+    [data, gone, tagged],
   );
   const openMeeting = meetings.find((m) => m.key === open) || null;
 
@@ -419,8 +426,39 @@ export default function SanadView() {
       }
     },
     onDragLeave: () => { setOver((o) => (o === `hub:${hub}` ? null : o)); if (spring.current?.hub === hub) clearSpring(); },
-    onDrop: (e: DragEvent) => { e.preventDefault(); clearSpring(); setOver(null); setSel(null); setDept(hub); },
+    onDrop: (e: DragEvent) => {
+      e.preventDefault(); clearSpring(); setOver(null); setSel(null); setDept(hub);
+      // A whole meeting dropped on a Tier 1 department: tick it on the Meetings calendar too.
+      const d = dragged(e);
+      const t1 = tier1Info(hub);
+      if (d.sent || !t1 || t1.code !== hub) return;
+      const m = meetings.find((x) => x.items.length === d.ids.length && x.items.every((i) => d.ids.includes(i.id)));
+      if (m) void tagMeeting(m, t1.code);
+    },
   });
+
+  /** Tick a department on a meeting's calendar event (the Meetings page ticks), keeping the ones it has. */
+  const tagMeeting = async (m: SanadMeeting, code: string) => {
+    if ((m.depts || []).includes(code)) { setMsg({ text: `${m.title} is already under ${code}.` }); return; }
+    if (!canEdit) { setMsg({ text: 'Your access level is read-only.', bad: true }); return; }
+    if (!m.event) { setMsg({ text: `${m.title} isn’t on your calendar, so it can’t be ticked ${code} on the Meetings page.`, bad: true }); return; }
+    const depts = TIER1_DEPTS.map((x) => x.code).filter((c) => c === code || (m.depts || []).includes(c));
+    setTagged((t) => new Map(t).set(m.key, depts));
+    try {
+      const res = await fetch('/api/meeting-depts', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ id: m.event.id, ical: m.event.ical, title: m.event.title || m.title, start: m.event.start, depts }),
+      });
+      const body = (await res.json().catch(() => ({}))) as { message?: string; error?: string };
+      if (!res.ok) throw new Error(body.message || body.error || 'The tick wasn’t saved.');
+      setMsg({ text: `${m.title} is now under ${depts.join(' + ')}, here and on the Meetings calendar.` });
+      void mutate();
+    } catch (err) {
+      setTagged((t) => { const n = new Map(t); n.delete(m.key); return n; });
+      setMsg({ text: err instanceof Error ? err.message : 'The tick wasn’t saved.', bad: true });
+    }
+  };
 
   const pick = (ids: string[], sent = false, label = 'Send to…') => (
     <select
@@ -469,10 +507,10 @@ export default function SanadView() {
   const isMine = (owner: string) => myNames.has(owner.trim().toLowerCase());
   const known = (key: string) => !!key && projects.some((p) => p.key === key);
   /** Where a task sits against the picked department / project (ignoring "mine"). */
-  const inPlace = (x: { hub: string; project: string }) =>
-    !!dept && inSquare(x.hub) && (sel === NONE ? !known(x.project) : sel ? x.project === sel : true);
+  const inPlace = (x: { hub: string; project: string; depts?: string[] }) =>
+    !!dept && inSquare(x) && (sel === NONE ? !known(x.project) : sel ? x.project === sel : true);
   /** Current tasks: with nothing picked, only your own; inside a department, everyone's (or yours with "My tasks only"). */
-  const taskInScope = (x: { hub: string; project: string; owner: string }) =>
+  const taskInScope = (x: { hub: string; project: string; owner: string; depts?: string[] }) =>
     dept ? inPlace(x) && (!mineOnly || isMine(x.owner)) : isMine(x.owner);
   const deptCode = square ? square.code : '';
   const scopeLabel = !dept
@@ -506,7 +544,7 @@ export default function SanadView() {
   // Waiting: every meeting of yours until a department is picked.
   const shownMeetings = dept ? meetings.filter((m) => m.items.some((i) => inPlace(i) && (!mineOnly || isMine(i.owner)))) : meetings;
   const noProjectCount = dept
-    ? (data?.sent || []).filter((x) => inSquare(x.hub) && !known(x.project)).length + meetings.flatMap((m) => m.items).filter((i) => inSquare(i.hub) && !known(i.project)).length
+    ? (data?.sent || []).filter((x) => inSquare(x) && !known(x.project)).length + meetings.flatMap((m) => m.items).filter((i) => inSquare(i) && !known(i.project)).length
     : 0;
   const projName = (key: string, fallback: string) => {
     const p = projects.find((x) => x.key === key);
@@ -532,7 +570,7 @@ export default function SanadView() {
 
   const hint = dept
     ? `${square?.name || deptCode} (${deptCode}): pick a project, or drag a meeting onto one.`
-    : 'Pick a department to see its projects. While dragging, rest on a department to open it.';
+    : 'Pick a department to see its projects. Drop a meeting on a department to file it there (it’s ticked on the Meetings calendar too).';
 
   return (
     <section className={'pt-card pt-sn' + (drag ? ' pt-sn-dragging' : '')}>

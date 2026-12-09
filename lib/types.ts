@@ -376,6 +376,8 @@ export interface SanadPendingItem {
   source: string;
   /** Best-guess project square key (`${prefix}|${name}`), '' when unsure. */
   project: string;
+  /** Tier 1 departments ticked on its meeting (Meetings page), [] when none. */
+  depts?: string[];
 }
 
 /** A meeting's notes waiting for approval on the Sanad view. */
@@ -387,6 +389,10 @@ export interface SanadMeeting {
   /** The Gemini notes doc. */
   link: string;
   items: SanadPendingItem[];
+  /** Tier 1 departments ticked on its calendar meeting (Meetings page). */
+  depts?: string[];
+  /** Its event on the person's calendar, null when none was found (then it can't be tagged from here). */
+  event?: { id: string; ical: string; title: string; start: string } | null;
 }
 
 /** An open task already on a hub's Tasks tab (sent to a project), for the project filter. */
@@ -403,6 +409,8 @@ export interface SanadSentItem {
   due: string | null;
   status: string;
   source: string;
+  /** Tier 1 departments ticked on the meeting it came from (Meetings page), [] when none. */
+  depts?: string[];
 }
 
 export interface SanadPending {
