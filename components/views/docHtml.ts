@@ -1,25 +1,57 @@
 /**
  * Turn the rendered letter preview (#form-doc) into self-contained HTML that
- * Google Drive can convert into a Google Doc with the same look (Dec 8, 2026).
+ * Google Drive converts into a Google Doc that looks like the preview
+ * (Dec 8, 2026; made to scale Dec 9, 2026).
  *
- * Drive's HTML import keeps inline styles, tables, headings, bold and images
- * at public URLs, but not CSS classes, CSS grid or `white-space: pre-line`. So
- * each element is copied with the computed styles that matter inlined, text
- * newlines become <br>, the signature grid becomes a two-column table, and
- * image sources become absolute URLs (the logos are served without sign-in;
- * see proxy.ts).
+ * Drive's HTML import keeps inline styles, tables, bold and images at public
+ * URLs, but not CSS classes, CSS grid or `white-space: pre-line`, and it reads
+ * CSS pixels as points at its own ratio. So the preview is copied to scale:
+ *
+ * - The body text becomes 11pt (as when the preview is printed) and every
+ *   other pixel size (headings, spacing, borders, table columns, the logo,
+ *   the page margins from the preview box's own padding) is scaled by the
+ *   same factor and written in points, so the page keeps the preview's
+ *   proportions on a US Letter page.
+ * - Line heights become Docs line spacing (Docs "single" is about 1.15 of the
+ *   font size, so CSS 1.5 is Docs ~1.3).
+ * - Tables get fixed column widths in points; the signature grid becomes a
+ *   two-column table; headings become plain paragraphs so Docs' own Heading
+ *   styles don't replace the preview's font and colour.
+ * - Text newlines become <br>; image sources become absolute URLs (the logos
+ *   are served without sign-in; see proxy.ts).
  */
 
 const KEEP = [
   'color', 'background-color', 'font-family', 'font-size', 'font-weight', 'font-style',
-  'text-align', 'letter-spacing', 'line-height', 'text-transform', 'vertical-align',
+  'text-align', 'letter-spacing', 'text-transform', 'vertical-align',
   'margin-top', 'margin-bottom', 'padding-top', 'padding-bottom', 'padding-left', 'padding-right',
-  'border-top', 'border-bottom', 'border-left', 'border-right', 'width',
+  'border-top', 'border-bottom', 'border-left', 'border-right',
 ];
+
+/** The letter's body text size in the Doc (the print stylesheet uses 11pt too). */
+const BODY_PT = 11;
+/** US Letter page width in points. */
+const PAGE_PT = 612;
+/** Docs' single line spacing relative to the font size (Arial/Helvetica). */
+const DOCS_SINGLE = 1.15;
 
 const esc = (s: string): string => s.replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;');
 
-function styleOf(el: Element, tag: string): string {
+/** scale: points per CSS pixel; wscale: points per pixel of width, so the preview's text column fills the page's. */
+type Ctx = { scale: number; wscale: number; pendingTop?: string };
+
+const pt = (px: number, c: Ctx): string => `${Math.round(px * c.scale * 100) / 100}pt`;
+/** Every `NNpx` in a CSS value, in points at the page scale. */
+const toPt = (v: string, c: Ctx): string => v.replace(/(-?[\d.]+)px/g, (_, n: string) => pt(parseFloat(n), c));
+
+function lineSpacing(cs: CSSStyleDeclaration): string {
+  const fs = parseFloat(cs.fontSize);
+  const lh = parseFloat(cs.lineHeight);
+  if (!fs || !lh) return '';
+  return `line-height:${Math.round((lh / fs / DOCS_SINGLE) * 100) / 100}`;
+}
+
+function styleOf(el: Element, c: Ctx, extra: string[] = []): string {
   const cs = getComputedStyle(el);
   const out: string[] = [];
   for (const p of KEEP) {
@@ -27,16 +59,19 @@ function styleOf(el: Element, tag: string): string {
     if (!v) continue;
     if (p.startsWith('border') && /^0px|none/.test(v)) continue;
     if (p === 'background-color' && /rgba\(0, 0, 0, 0\)|transparent/.test(v)) continue;
-    // Widths only matter on table cells (the terms table's label column).
-    if (p === 'width' && tag !== 'th' && tag !== 'td' && tag !== 'table') continue;
-    if (p === 'width' && tag === 'table') { out.push('width:100%'); continue; }
-    out.push(`${p}:${v}`);
+    if (p === 'letter-spacing' && v === 'normal') continue;
+    // Double quotes (font names) would end the style attribute.
+    out.push(`${p}:${toPt(v, c).replace(/"/g, "'")}`);
   }
-  if (tag === 'table') out.push('border-collapse:collapse');
-  return out.join(';');
+  const ls = lineSpacing(cs);
+  if (ls) out.push(ls);
+  return [...out, ...extra].join(';');
 }
 
-function walk(node: Node, preLine: boolean): string {
+/** An element's rendered width as the same share of the page's text column, in points. */
+const widthPt = (el: Element, c: Ctx): string => `${Math.round(el.getBoundingClientRect().width * c.wscale * 100) / 100}pt`;
+
+function walk(node: Node, preLine: boolean, c: Ctx): string {
   if (node.nodeType === Node.TEXT_NODE) {
     const t = esc(node.textContent || '');
     return preLine ? t.replace(/\n/g, '<br>') : t;
@@ -50,24 +85,45 @@ function walk(node: Node, preLine: boolean): string {
   if (tag === 'img') {
     const img = el as HTMLImageElement;
     const src = new URL(img.getAttribute('src') || '', window.location.origin).href;
-    const h = Math.round(img.getBoundingClientRect().height) || parseInt(cs.height, 10) || 34;
-    // Keep the logo's own proportions; without a loaded image, give only the height.
-    const w = img.naturalWidth && img.naturalHeight ? Math.round((h * img.naturalWidth) / img.naturalHeight) : 0;
-    return `<p style="margin-top:0;margin-bottom:${cs.marginBottom}"><img src="${esc(src)}" alt="${esc(img.alt)}"${w ? ` width="${w}"` : ''} height="${h}"></p>`;
+    const r = img.getBoundingClientRect();
+    const h = r.height || parseFloat(cs.height) || 34;
+    const w = r.width || (img.naturalWidth && img.naturalHeight ? (h * img.naturalWidth) / img.naturalHeight : 0);
+    return `<p style="margin-top:0;margin-bottom:${toPt(cs.marginBottom, c)};line-height:1"><img src="${esc(src)}" alt="${esc(img.alt)}" style="${w ? `width:${pt(w, c)};` : ''}height:${pt(h, c)}"></p>`;
   }
   const kids = Array.from(el.childNodes);
   // The signature blocks are a CSS grid; Docs needs a table.
   if (cs.display === 'grid' && el.children.length) {
-    const cells = Array.from(el.children).map((c) => `<td style="${styleOf(c, 'td')};vertical-align:top;width:50%;padding:0 12px 12px 0;border:none">${walk(c, true)}</td>`);
+    const gap = parseFloat(cs.columnGap) || 0;
+    const cells = Array.from(el.children).map((k) => `<td style="${styleOf(k, c, [`width:${widthPt(k, c)}`, 'vertical-align:top', `padding:0 ${pt(gap, c)} ${pt(gap / 2, c)} 0`, 'border:none'])}">${walk(k, true, c)}</td>`);
     const rows: string[] = [];
     for (let i = 0; i < cells.length; i += 2) rows.push(`<tr>${cells[i]}${cells[i + 1] || '<td style="border:none"></td>'}</tr>`);
-    return `<table style="width:100%;border-collapse:collapse;border:none;margin-top:${cs.marginTop}">${rows.join('')}</table>`;
+    return `<table style="width:${widthPt(el, c)};border-collapse:collapse;border:none;margin-top:${toPt(cs.marginTop, c)};margin-bottom:${toPt(cs.marginBottom, c)}">${rows.join('')}</table>`;
   }
-  const inner = kids.map((k) => walk(k, pre)).join('');
-  const allowed = ['p', 'h1', 'h2', 'h3', 'h4', 'strong', 'b', 'em', 'i', 'table', 'thead', 'tbody', 'tr', 'th', 'td', 'br', 'span'];
-  const outTag = allowed.includes(tag) ? tag : (cs.display === 'inline' ? 'span' : 'div');
-  if (outTag === 'br') return '<br>';
-  return `<${outTag} style="${styleOf(el, outTag)}">${inner}</${outTag}>`;
+  if (tag === 'br') return '<br>';
+  // A block that only draws a rule under its content (the letterhead): Docs
+  // turns a paragraph or div border into a loose horizontal line, so the
+  // block becomes a one-cell table with only a bottom border, and the space
+  // after the rule moves onto the next paragraph's space-above.
+  if (tag === 'div' && cs.display === 'block' && cs.borderBottomStyle !== 'none' && parseFloat(cs.borderBottomWidth) > 0 && el.children.length) {
+    const w = widthPt(el, c);
+    const none = '0pt solid #ffffff';
+    const cell = [`width:${w}`, `border-top:${none}`, `border-left:${none}`, `border-right:${none}`, `border-bottom:${toPt(cs.borderBottom, c).replace(/"/g, "'")}`, `padding:0 0 ${toPt(cs.paddingBottom, c)} 0`, 'vertical-align:top'];
+    const html = `<table style="width:${w};border-collapse:collapse"><tr><td style="${cell.join(';')}">${kids.map((k) => walk(k, pre, c)).join('')}</td></tr></table>`;
+    c.pendingTop = toPt(cs.marginBottom, c);
+    return html;
+  }
+  const inner = kids.map((k) => walk(k, pre, c)).join('');
+  if (tag === 'table') return `<table style="${styleOf(el, c, [`width:${widthPt(el, c)}`, 'border-collapse:collapse'])}">${inner}</table>`;
+  // Cell text goes in its own zero-spaced paragraph, or Docs adds its default paragraph spacing.
+  if (tag === 'th' || tag === 'td') return `<${tag} style="${styleOf(el, c, [`width:${widthPt(el, c)}`])}"><p style="margin:0;${lineSpacing(cs)}">${inner}</p></${tag}>`;
+  // Headings become paragraphs: Docs maps h1–h6 onto its own Heading styles.
+  const block = /^h[1-6]$/.test(tag) ? 'p' : tag;
+  const allowed = ['p', 'strong', 'b', 'em', 'i', 'thead', 'tbody', 'tr', 'span'];
+  // Plain blocks become paragraphs, which Docs styles as they are.
+  const outTag = allowed.includes(block) ? block : (cs.display === 'inline' ? 'span' : 'p');
+  const extra: string[] = [];
+  if (outTag === 'p' && c.pendingTop) { extra.push(`margin-top:${c.pendingTop}`); c.pendingTop = undefined; }
+  return `<${outTag} style="${styleOf(el, c, extra)}">${inner}</${outTag}>`;
 }
 
 /** The letter preview as a standalone HTML document, or '' when it isn't on the page. */
@@ -75,7 +131,17 @@ export function formDocHtml(title: string): string {
   const root = typeof document !== 'undefined' ? document.getElementById('form-doc') : null;
   if (!root) return '';
   const cs = getComputedStyle(root);
-  const body = Array.from(root.childNodes).map((n) => walk(n, false)).join('');
-  return `<!DOCTYPE html><html><head><meta charset="utf-8"><title>${esc(title)}</title></head>`
-    + `<body style="font-family:${cs.fontFamily};font-size:${cs.fontSize};line-height:${cs.lineHeight};color:${cs.color}">${body}</body></html>`;
+  // Body text is 11pt, as in the browser's Print / Save as PDF; everything else scales with it.
+  const scale = BODY_PT / (parseFloat(cs.fontSize) || 13);
+  const padL = parseFloat(cs.paddingLeft) || 0;
+  const padR = parseFloat(cs.paddingRight) || 0;
+  const contentPx = root.clientWidth - padL - padR;
+  const textPt = PAGE_PT - (padL + padR) * scale;
+  const c: Ctx = { scale, wscale: contentPx > 0 ? textPt / contentPx : scale };
+  // The preview box's own padding becomes the page margins, at the same scale.
+  const margin = [cs.paddingTop, cs.paddingRight, cs.paddingBottom, cs.paddingLeft].map((v) => toPt(v, c)).join(' ');
+  const body = Array.from(root.childNodes).map((n) => walk(n, false, c)).join('');
+  return `<!DOCTYPE html><html><head><meta charset="utf-8"><title>${esc(title)}</title>`
+    + `<style>@page{size:8.5in 11in;margin:${margin}}</style></head>`
+    + `<body style="font-family:${cs.fontFamily};font-size:${toPt(cs.fontSize, c)};${lineSpacing(cs)};color:${cs.color}">${body}</body></html>`;
 }

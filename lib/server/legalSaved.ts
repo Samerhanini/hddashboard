@@ -4,6 +4,7 @@ import { googleAccessToken, googleReady } from './googleAuth';
 import { matrixAddTab, matrixValuesAppend, matrixValuesGet, matrixValuesUpdate, sheetsReady } from './googleSheets';
 import { loadProjects } from './zohoProjects';
 import { tagFields, updateFields, type DocField } from './legalFields';
+import { fitDocToPage } from './legalLayout';
 
 // Saved legal documents (Dec 6, 2026): an NDA or LOI filled in on the Legal
 // page is saved to Google Drive as BOTH a Google Doc and a PDF, and indexed in
@@ -275,6 +276,15 @@ async function createGoogleDocByUpload(token: string, folderId: string, title: s
   return res.id;
 }
 
+/** Page size, margins and table widths as in the preview (lib/server/legalLayout.ts). Best effort: the save stands without it. */
+async function fitLayout(token: string, docId: string, html: string): Promise<void> {
+  try {
+    await fitDocToPage(token, docId, html);
+  } catch (err) {
+    console.warn('legal-saved: could not lay the Doc out like the preview', err instanceof Error ? err.message : err);
+  }
+}
+
 /** Export the doc as a PDF and upload the bytes into the same folder. */
 async function uploadPdf(token: string, folderId: string, docId: string, baseName: string): Promise<string> {
   const res = await fetch(`${DRIVE_API}/files/${encodeURIComponent(docId)}/export?mimeType=application/pdf&supportsAllDrives=true`, {
@@ -400,6 +410,7 @@ async function saveAsUser(userToken: string, project: string, baseName: string, 
   const docId = html
     ? await createGoogleDocByUpload(userToken, own.id, baseName, html, 'text/html')
     : await createGoogleDocByUpload(userToken, own.id, baseName, plainText);
+  if (html) await fitLayout(userToken, docId, html);
   const pdfId = await uploadPdf(userToken, own.id, docId, baseName);
   return { docId, pdfId, folderId: own.id, savedIn: own.label, token: userToken };
 }
@@ -455,6 +466,7 @@ export async function saveLegalDoc(input: SaveLegalDocInput, savedBy: string, us
     const docId = input.html
       ? await createGoogleDocByUpload(token, folderId, baseName, input.html, 'text/html')
       : await createGoogleDoc(token, folderId, baseName, input.plainText);
+    if (input.html) await fitLayout(token, docId, input.html);
     const pdfId = await uploadPdf(token, folderId, docId, baseName);
     if (!own) {
       // Belt and braces on top of the folder share, so the returned links open for Samer.
