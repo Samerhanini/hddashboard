@@ -7,7 +7,7 @@ import { AGENDA_WINDOW_DAYS, isTemplateTask, sameStaff, sanadKey } from '@/lib/a
 const NO_LIST = 'No task list';
 const listName = (tl: string | undefined) => (tl || '').trim() || NO_LIST;
 import { SANAD_DOT, ZOHO_DOT, isoWeek, primaryDept, rowInDept, sanadInProject } from '@/lib/rules';
-import { useAgendaMarks, useProjectPhases, useProjectTasks, useSanadTasks, useTaskNotes } from '@/lib/hooks';
+import { useAgendaMarks, useProjectTasks, useSanadTasks, useTaskNotes } from '@/lib/hooks';
 import type { AgendaMarkRow, Dept, ProjectRow, SanadTaskRow, TaskRow } from '@/lib/types';
 import { useDashboard } from '../DashboardContext';
 
@@ -90,7 +90,6 @@ export default function AgendaBoard({ onByPhase, hasPhaseView = false, project: 
   const projDept = deptOfProject(project);
 
   const ts = useProjectTasks(projectId);
-  const ph = useProjectPhases(projectId);
   const sn = useSanadTasks(!!projectId);
   const marks = useAgendaMarks(projectId);
   const tn = useTaskNotes(!!projectId);
@@ -125,25 +124,20 @@ export default function AgendaBoard({ onByPhase, hasPhaseView = false, project: 
   // then by first appearance; tasks with no task list go last. The Agenda Setup sheet
   // (lib/server/agendaSetup.ts) stays in the code but is not read for now.
   const topics = useMemo(() => {
-    const phaseAt = new Map<string, number>();
-    if (ph.status === 'ok') ph.data.forEach((r, i) => phaseAt.set(r.id, i));
-    const seen = new Map<string, { at: number; first: number }>();
+    const seen = new Map<string, { first: number }>();
     if (ts.status === 'ok') {
       let i = 0;
       for (const t of ts.data) {
         if (t.project_id && t.project_id !== projectId) continue;
         if (isTemplateTask(t.task)) continue;
         const name = listName(t.tasklist);
-        const at = phaseAt.get(t.milestone_id) ?? 1e6;
-        const cur = seen.get(name);
-        if (!cur) seen.set(name, { at, first: i++ });
-        else if (at < cur.at) cur.at = at;
+        if (!seen.has(name)) seen.set(name, { first: i++ });
       }
     }
     return [...seen.entries()]
-      .sort((a, b) => Number(a[0] === NO_LIST) - Number(b[0] === NO_LIST) || a[1].at - b[1].at || a[1].first - b[1].first)
+      .sort((a, b) => Number(a[0] === NO_LIST) - Number(b[0] === NO_LIST) || a[1].first - b[1].first)
       .map(([name]) => ({ code: name, title: name }));
-  }, [ts.status, ts.data, ph.status, ph.data, projectId]);
+  }, [ts.status, ts.data, projectId]);
   const now = new Date();
   const today = localDay(now);
   const horizon = localDay(new Date(now.getTime() + AGENDA_WINDOW_DAYS * 864e5));
@@ -351,7 +345,12 @@ export default function AgendaBoard({ onByPhase, hasPhaseView = false, project: 
         </div>
       )}
       {err && <p className="pt-note-err" role="alert">{err}</p>}
-      {ts.status === 'error' && <div className="pt-empty">Couldn’t load this project’s Zoho tasks.</div>}
+      {ts.status === 'error' && (
+        <div className="pt-empty">
+          Couldn’t load this project’s Zoho tasks{ts.message ? ` (${ts.message})` : ''}.{' '}
+          <button type="button" className="pt-sn-chip" onClick={() => ts.refresh()}>Try again</button>
+        </div>
+      )}
 
       <div className={'pt-ag2-sanad' + (over === 'sanad' ? ' pt-ag2-over' : '') + (landed === 'sanad' ? ' pt-ag2-land' : '')}
         {...dropOn('sanad')} onClick={() => { if (picked) place(picked, ''); }}>
