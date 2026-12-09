@@ -114,6 +114,7 @@ interface CalAttendee { email?: string; displayName?: string; self?: boolean; or
 interface CalMeeting extends CalEvent {
   description?: string;
   iCalUID?: string;
+  recurringEventId?: string;
   status?: string;
   eventType?: string;
   htmlLink?: string;
@@ -177,6 +178,7 @@ export async function loadMyMeetings(from: string, days: number): Promise<ApiRow
         invited: !!me && !org.self,
         description: String(e.description || '').slice(0, 2000),
         ical: String(e.iCalUID || ''),
+        series: String(e.recurringEventId || ''),
         guests: people.filter((a) => !a.self).map((a) => String(a.email || '')).filter(Boolean).slice(0, 50).join(', '),
       });
     }
