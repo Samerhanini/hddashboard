@@ -86,7 +86,11 @@ const CLOSED_STATUS = new Set(['done', 'cancelled', 'canceled', 'dropped', 'clos
 /** An open Tasks-tab row with its sheet position and raw cells (to copy or restore it). */
 type SentRaw = SanadSentItem & { prefix: string; row: number; head: string[]; values: unknown[] };
 
-type Raw = SanadPendingItem & { prefix: string; row: number; link: string; title: string; date: string | null; cols: { task: number; owner: number; due: number; action: number } };
+type TabCols = { task: number; owner: number; due: number; action: number; status: number; decidedBy: number; decidedAt: number; project: number; dept: number };
+/** sheet: the tab the row lives on (a hub's Inbox, or a Meeting Tasks tab). */
+type Raw = SanadPendingItem & { prefix: string; row: number; sheet: string; link: string; title: string; date: string | null; cols: TabCols };
+/** An approved Meeting Tasks row, shown as a current task (it stays on its tab; nothing is copied). */
+type TabSent = SanadSentItem & { prefix: string; row: number; sheet: string; cols: TabCols };
 
 /**
  * Every pending Inbox row and every project, across the hubs (no calendar filter).
@@ -94,7 +98,7 @@ type Raw = SanadPendingItem & { prefix: string; row: number; link: string; title
  * example, confirmed earlier on Sanad's Chat card) is not pending: it was
  * approved before, so it never asks to be approved again.
  */
-async function loadRaw(): Promise<{ projects: SanadProject[]; people: { hub: string; name: string; email: string }[]; items: Raw[]; sent: SentRaw[] }> {
+async function loadRaw(): Promise<{ projects: SanadProject[]; people: { hub: string; name: string; email: string }[]; items: Raw[]; sent: SentRaw[]; approved: Set<string> }> {
   const ranges: string[] = [];
   for (const h of HUBS) ranges.push(`'${h.prefix}Inbox'!A1:H1000`, `'${h.prefix}Projects'!A1:A100`, `'${h.prefix}Team'!A1:E100`, `'${h.prefix}Tasks'!A1:I3000`);
   const got = await valuesBatchGet(sanadSpreadsheetId(), ranges);
@@ -191,14 +195,15 @@ async function loadRaw(): Promise<{ projects: SanadProject[]; people: { hub: str
         project: exact ? exact.key : guessProject(task, own) || guessProject(task, projects),
         prefix: h.prefix,
         row: n + 2,
+        sheet: `${h.prefix}Inbox`,
         link: cell(r, c.link),
         title,
         date,
-        cols: { task: c.task, owner: c.owner, due: c.due, action: c.action },
+        cols: { task: c.task, owner: c.owner, due: c.due, action: c.action, status: -1, decidedBy: -1, decidedAt: -1, project: c.project, dept: -1 },
       });
     });
   });
-  return { projects, people, items, sent };
+  return { projects, people, items, sent, approved };
 }
 
 type CalEvent = { id: string; series: string; ical: string; title: string; start: string; docs: string[] };
@@ -240,21 +245,36 @@ async function loadMockTasks(projects: SanadProject[]): Promise<SanadSentItem[]>
 }
 
 /**
- * Sanad's own meeting-task tabs (Dec 9, 2026): "Meeting Tasks" (Sanad now writes every
+ * Sanad's own meeting-task tabs (Dec 9, 2026): "Meeting Tasks" (Sanad writes every
  * meeting's next steps there: Captured, Dept, Project, Task, Owner, Due, Meeting,
- * Meeting date, Notes link, Approver, Status, ...) and the "Mock Meeting Inbox" test tab
- * (Dept, Captured, Project, Suggested task, Suggested owner, Due, Source, Link, Action).
- * Their open rows join Waiting, under the row's department (Dept, plus any meeting
- * ticks), or "No department". Read-only for now: approving them here isn't wired yet.
+ * Meeting date, Notes link, Approver, Status, Decided by, Decided at, ...) and the
+ * "Mock Meeting Inbox" test tab (Dept, Captured, Project, Suggested task, Suggested
+ * owner, Due, Source, Link, Action). The tab holds every task; the dashboard maps,
+ * approves and drops them in place (Dec 9): approving writes Status "Approved",
+ * Decided by / at, Project and Dept on the row itself and copies nothing to a hub's
+ * Tasks tab; dropping writes Status "Dropped". The test tab has no Status, so its
+ * Action cell carries the note, as a hub Inbox does. Open rows join Waiting under
+ * their department (Dept, plus any meeting ticks) or "No department"; approved rows
+ * are current tasks.
  */
 export const MEETING_TASK_TABS: { tab: string; prefix: string }[] = [
   { tab: 'Meeting Tasks', prefix: 'MT' },
   { tab: 'Mock Meeting Inbox', prefix: 'MI' },
 ];
-export const isReadOnlyPendingId = (id: string) => MEETING_TASK_TABS.some((t) => id.startsWith(`${t.prefix}|`));
+const tabOfPrefix = (prefix: string) => MEETING_TASK_TABS.find((t) => t.prefix === prefix);
+export const isTabId = (id: string) => MEETING_TASK_TABS.some((t) => id.startsWith(`${t.prefix}|`));
 const OPEN_STATUS = new Set(['', 'pending', 'waiting', 'new', 'open']);
-async function loadMeetingTaskTabs(projects: SanadProject[]): Promise<Raw[]> {
-  const out: Raw[] = [];
+/** The Dept code Sanad's tabs use for a hub. */
+const HUB_DEPT: Record<string, string> = {
+  Development: 'HD', 'HD + BS Joint': 'HD+BS', 'Brick Studios': 'BS', 'Urban Core': 'UC',
+  'Property Management': 'PM', AI: 'AI', Marketing: 'MK', Accounting: 'AC',
+};
+const deptsOfCode = (code: string) => (code === 'JT' ? ['HD', 'BS']
+  : code.split('+').map((x) => tier1Of(x === 'PM' ? 'SK' : x)).filter((x): x is NonNullable<typeof x> => !!x));
+const isApprovedNote = (s: string) => s.toLowerCase().startsWith('approved');
+async function loadMeetingTaskTabs(projects: SanadProject[]): Promise<{ pending: Raw[]; approved: TabSent[] }> {
+  const pending: Raw[] = [];
+  const approved: TabSent[] = [];
   const got = await Promise.all(MEETING_TASK_TABS.map((t) =>
     valuesBatchGet(sanadSpreadsheetId(), [`'${t.tab}'!A1:P3000`]).then(([v]) => v || []).catch(() => [] as unknown[][])));
   MEETING_TASK_TABS.forEach((t, ti) => {
@@ -265,29 +285,42 @@ async function loadMeetingTaskTabs(projects: SanadProject[]): Promise<Raw[]> {
     const c = {
       dept: exact('dept', 'department'), project: exact('project'), task: exact('task', 'suggested task'), owner: exact('owner', 'suggested owner'),
       due: exact('due'), meeting: exact('meeting'), mdate: exact('meeting date'), source: exact('source'), link: exact('notes link', 'link'),
-      status: exact('status'), action: exact('action'),
+      status: exact('status'), action: exact('action'), decidedBy: exact('decided by'), decidedAt: exact('decided at'),
     };
-    if (c.task < 0) return;
+    // A row needs a Status or an Action cell to record a decision.
+    if (c.task < 0 || (c.status < 0 && c.action < 0)) return;
+    const cols: TabCols = { task: c.task, owner: c.owner, due: c.due, action: c.action, status: c.status, decidedBy: c.decidedBy, decidedAt: c.decidedAt, project: c.project, dept: c.dept };
     rows.slice(1).forEach((r, n) => {
       const task = cell(r, c.task);
-      if (!task || cell(r, c.action) || !OPEN_STATUS.has(cell(r, c.status).toLowerCase())) return;
+      if (!task) return;
+      const status = cell(r, c.status);
+      const action = cell(r, c.action);
+      const isOpen = !action && OPEN_STATUS.has(status.toLowerCase());
+      const isApproved = c.status >= 0 ? status.toLowerCase() === 'approved' : isApprovedNote(action);
+      if (!isOpen && !isApproved) return;
       const code = cell(r, c.dept).toUpperCase().replace(/\s+/g, '');
       const hub = MOCK_HUB[code] || '';
       const mdate = isoDay(cell(r, c.mdate));
       const source = c.source >= 0 ? cell(r, c.source) : `Meeting: ${cell(r, c.meeting)}${mdate ? `, ${mdate}` : ''}`;
-      const { title, date } = parseSource(source);
       const pname = cell(r, c.project);
       const own = projects.filter((p) => p.hub === hub);
       const p = pname ? own.find((x) => x.name.toLowerCase() === pname.toLowerCase()) || projects.find((x) => x.name.toLowerCase() === pname.toLowerCase()) : undefined;
-      const depts = code.split('+').map((x) => tier1Of(x === 'PM' ? 'SK' : x === 'JT' ? '' : x)).filter((x): x is NonNullable<typeof x> => !!x);
-      out.push({
-        id: `${t.prefix}|${n + 2}`, hub, task, owner: cell(r, c.owner), due: isoDay(cell(r, c.due)), source,
-        project: p ? p.key : guessProject(task, own) || '', depts: code === 'JT' ? ['HD', 'BS'] : depts,
-        prefix: t.prefix, row: n + 2, link: cell(r, c.link), title, date, cols: { task: c.task, owner: c.owner, due: c.due, action: c.action },
+      const depts = deptsOfCode(code);
+      const id = `${t.prefix}|${n + 2}`;
+      if (isApproved) {
+        approved.push({ id, hub: p ? p.hub : hub, project: p ? p.key : '', projectName: pname, task, owner: cell(r, c.owner), due: isoDay(cell(r, c.due)),
+          status: 'Approved', source, depts, prefix: t.prefix, row: n + 2, sheet: t.tab, cols });
+        return;
+      }
+      const { title, date } = parseSource(source);
+      pending.push({
+        id, hub, task, owner: cell(r, c.owner), due: isoDay(cell(r, c.due)), source,
+        project: p ? p.key : guessProject(task, own) || '', depts,
+        prefix: t.prefix, row: n + 2, sheet: t.tab, link: cell(r, c.link), title, date, cols,
       });
     });
   });
-  return out;
+  return { pending, approved };
 }
 
 /** Titles and attached doc ids of the person's calendar events around each date (and the events, to tag a meeting's departments). */
@@ -384,23 +417,28 @@ function groupMeetings(items: Raw[]): SanadMeeting[] {
  * token: the person's own Google token; null in a preview or before the
  * calendar scope was granted, and then no meetings are shown.
  */
-export async function loadSanadPending(token: string | null, previewing: boolean, me?: { email: string; name: string }): Promise<SanadPending & { raw: Raw[]; sentRaw: SentRaw[] }> {
-  if (!sheetsReady()) return { projects: [], people: [], meetings: [], sent: [], myNames: [], calendar: 'sample', raw: [], sentRaw: [] };
-  const [{ projects, people: team, items: rawItems, sent: sentRaw }, tags] = await Promise.all([
+export async function loadSanadPending(token: string | null, previewing: boolean, me?: { email: string; name: string }): Promise<SanadPending & { raw: Raw[]; sentRaw: SentRaw[]; tabSent: TabSent[] }> {
+  if (!sheetsReady()) return { projects: [], people: [], meetings: [], sent: [], myNames: [], calendar: 'sample', raw: [], sentRaw: [], tabSent: [] };
+  const [{ projects, people: team, items: rawItems, sent: sentRaw, approved: onTasks }, tags] = await Promise.all([
     loadRaw(),
     // Meeting department ticks are extra: if the tab can't be read, Sanad still loads.
     loadMeetingDepts().then((r) => r.rows).catch(() => [] as MeetingDeptRow[]),
   ]);
   const deptsOf = meetingDeptsFinder(tags);
   const items = rawItems.map((it) => ({ ...it, depts: deptsOf(it.source) }));
-  const [mock, tabItems] = await Promise.all([loadMockTasks(projects), loadMeetingTaskTabs(projects)]);
-  // Meeting Tasks rows: skip any already in a hub Inbox (same task + meeting); add meeting ticks.
+  const [mock, tabs] = await Promise.all([loadMockTasks(projects), loadMeetingTaskTabs(projects)]);
+  // Meeting Tasks rows: skip any already in a hub Inbox or already on a hub Tasks tab
+  // (same task + meeting, e.g. approved earlier on Sanad's Chat card); add meeting ticks.
   const seenTask = new Set(items.map((it) => approvedKey(it.task, it.source)));
-  const extra = tabItems
-    .filter((it) => !seenTask.has(approvedKey(it.task, it.source)))
+  const known = (task: string, source: string) => { const k = approvedKey(task, source); return !!k && (seenTask.has(k) || onTasks.has(k)); };
+  const extra = tabs.pending
+    .filter((it) => !known(it.task, it.source))
     .map((it) => ({ ...it, depts: [...new Set([...(it.depts || []), ...deptsOf(it.source)])] }));
+  const tabSent = tabs.approved.filter((x) => { const k = approvedKey(x.task, x.source); return !k || !onTasks.has(k); });
+  const strip = ({ prefix: _p, row: _r, sheet: _s, cols: _c, ...x }: TabSent): SanadSentItem => x;
   const sent: SanadSentItem[] = [
     ...sentRaw.map((x) => ({ id: x.id, hub: x.hub, project: x.project, projectName: x.projectName, task: x.task, owner: x.owner, due: x.due, status: x.status, source: x.source, depts: deptsOf(x.source) })),
+    ...tabSent.map((x) => ({ ...strip(x), depts: [...new Set([...(x.depts || []), ...deptsOf(x.source)])] })),
     ...mock.map((x) => ({ ...x, depts: [...new Set([...(x.depts || []), ...deptsOf(x.source)])] })),
   ];
   // The names this person goes by on Sanad's Team tabs (matched by email), for "My tasks only".
@@ -414,7 +452,7 @@ export async function loadSanadPending(token: string | null, previewing: boolean
     return [...names];
   })();
   const people = team.map((t) => ({ hub: t.hub, name: t.name }));
-  const base = { projects, people, sent, sentRaw, myNames };
+  const base = { projects, people, sent, sentRaw, tabSent, myNames };
   if (previewing) return { ...base, meetings: [], calendar: 'preview', raw: [] };
   if (!token) return { ...base, meetings: [], calendar: 'unavailable', calendarReason: 'no-token', raw: [] };
   const dates = [...new Set([...items, ...extra].map((i) => i.date).filter((d): d is string => !!d))];
@@ -428,10 +466,10 @@ export async function loadSanadPending(token: string | null, previewing: boolean
     const t = norm(it.title);
     return !!t && [...cal.titles].some((x) => x === t || (x.length >= 8 && t.length >= 8 && (x.includes(t) || t.includes(x))));
   };
-  const mine = items.filter(isMine);
+  const mine = [...items, ...extra].filter(isMine);
   // Each meeting's calendar event (its notes doc attached, else same date and title), so a
   // drop on a department square can tick that department on the Meetings calendar.
-  const meetings = groupMeetings([...mine, ...extra.filter(isMine)]).map((m) => {
+  const meetings = groupMeetings(mine).map((m) => {
     const d = docId(m.link);
     const t = norm(m.title);
     const ev = (d && cal.events.find((e) => e.docs.includes(d)))
@@ -471,7 +509,6 @@ export async function decideSanadItems(opts: {
   action: 'approve' | 'drop';
   projectKey?: string;
 }): Promise<{ done: number; project?: string }> {
-  if (opts.ids.some(isReadOnlyPendingId)) throw Object.assign(new Error('Tasks from Sanad’s Meeting Tasks tab can’t be approved from the dashboard yet, so nothing was changed.'), { status: 400 });
   const { projects, raw } = await pendingForWrite(opts.token);
   const byId = new Map(raw.map((r) => [r.id, r]));
   const picked = opts.ids.map((id) => byId.get(id));
@@ -480,7 +517,9 @@ export async function decideSanadItems(opts: {
     const what = missing === picked.length ? (picked.length === 1 ? 'This task was' : 'These tasks were') : `${missing} of these ${picked.length} tasks were`;
     throw Object.assign(new Error(`${what} already handled by someone else, so nothing was changed. The list is refreshed now.`), { status: 409 });
   }
-  const items = picked as Raw[];
+  const all = picked as Raw[];
+  const items = all.filter((it) => !isTabId(it.id));
+  const tabItems = all.filter((it) => isTabId(it.id));
   const by = opts.name || 'dashboard';
   const today = todayIso();
   const sid = sanadSpreadsheetId();
@@ -488,7 +527,9 @@ export async function decideSanadItems(opts: {
   if (opts.action === 'approve') {
     project = projects.find((p) => p.key === opts.projectKey);
     if (!project) throw Object.assign(new Error('Pick a project for these tasks.'), { status: 400 });
-    const [head] = await valuesBatchGet(sid, [`'${project.prefix}Tasks'!A1:J1`]);
+  }
+  if (opts.action === 'approve' && items.length) {
+    const [head] = await valuesBatchGet(sid, [`'${project!.prefix}Tasks'!A1:J1`]);
     const h = (head[0] || []).map((x) => String(x ?? '').trim().toLowerCase());
     if (!h.length) throw new Error('That hub’s Tasks tab has no header row.');
     const rows = items.map((it) => {
@@ -508,15 +549,26 @@ export async function decideSanadItems(opts: {
         return k ? v[k] : '';
       });
     });
-    await valuesAppendFor(sid, `'${project.prefix}Tasks'!A1`, rows);
+    await valuesAppendFor(sid, `'${project!.prefix}Tasks'!A1`, rows);
   }
   const note = opts.action === 'approve' ? `Approved on dashboard by ${by}, ${today} → ${project!.name}` : `Dropped on dashboard by ${by}, ${today}`;
-  await valuesBatchUpdateFor(
-    sid,
-    items.map((it) => ({ range: `'${it.prefix}Inbox'!${colLetter(it.cols.action)}${it.row}`, values: [[note]] })),
-  );
+  const data = items.map((it) => ({ range: `'${it.sheet}'!${colLetter(it.cols.action)}${it.row}`, values: [[note]] }));
+  // Meeting Tasks rows: the decision is written on the row itself; nothing is copied anywhere.
+  for (const it of tabItems) {
+    const put = (col: number, v: string) => { if (col >= 0) data.push({ range: `'${it.sheet}'!${colLetter(col)}${it.row}`, values: [[v]] }); };
+    if (it.cols.status >= 0) {
+      put(it.cols.status, opts.action === 'approve' ? 'Approved' : 'Dropped');
+      put(it.cols.decidedBy, by);
+      put(it.cols.decidedAt, today);
+    } else put(it.cols.action, note);
+    if (project) {
+      put(it.cols.project, project.name);
+      put(it.cols.dept, HUB_DEPT[project.hub] || '');
+    }
+  }
+  await valuesBatchUpdateFor(sid, data);
   bust('sheets:sanad:');
-  return { done: items.length, project: project?.name };
+  return { done: all.length, project: project?.name };
 }
 
 /**
@@ -525,15 +577,14 @@ export async function decideSanadItems(opts: {
  * Due), so the edit sticks and approval sends the corrected task.
  */
 export async function editSanadItem(opts: { token: string | null; id: string; task: string; owner: string; due: string | null }): Promise<void> {
-  if (isReadOnlyPendingId(opts.id)) throw Object.assign(new Error('Tasks from Sanad’s Meeting Tasks tab can’t be edited from the dashboard yet.'), { status: 400 });
   const { raw } = await pendingForWrite(opts.token);
   const it = raw.find((r) => r.id === opts.id);
   if (!it) throw Object.assign(new Error('This task was already handled by someone else. The list is refreshed now.'), { status: 409 });
   const task = opts.task.trim();
   if (!task) throw Object.assign(new Error('The task can’t be empty.'), { status: 400 });
-  const data = [{ range: `'${it.prefix}Inbox'!${colLetter(it.cols.task)}${it.row}`, values: [[task]] }];
-  if (it.cols.owner >= 0) data.push({ range: `'${it.prefix}Inbox'!${colLetter(it.cols.owner)}${it.row}`, values: [[opts.owner.trim()]] });
-  if (it.cols.due >= 0) data.push({ range: `'${it.prefix}Inbox'!${colLetter(it.cols.due)}${it.row}`, values: [[opts.due || '']] });
+  const data = [{ range: `'${it.sheet}'!${colLetter(it.cols.task)}${it.row}`, values: [[task]] }];
+  if (it.cols.owner >= 0) data.push({ range: `'${it.sheet}'!${colLetter(it.cols.owner)}${it.row}`, values: [[opts.owner.trim()]] });
+  if (it.cols.due >= 0) data.push({ range: `'${it.sheet}'!${colLetter(it.cols.due)}${it.row}`, values: [[opts.due || '']] });
   await valuesBatchUpdateFor(sanadSpreadsheetId(), data);
 }
 
@@ -543,7 +594,8 @@ export async function editSanadItem(opts: { token: string | null; id: string; ta
  */
 export async function restoreSanadItems(opts: { ids: string[]; name: string }): Promise<number> {
   const sid = sanadSpreadsheetId();
-  const rows = opts.ids.map((id) => {
+  const fromTabs = await restoreTabDrops(opts.ids.filter(isTabId), opts.name);
+  const rows = opts.ids.filter((id) => !isTabId(id)).map((id) => {
     const i = id.lastIndexOf('|');
     return { prefix: id.slice(0, i), row: Number(id.slice(i + 1)) };
   }).filter((r) => HUBS.some((h) => h.prefix === r.prefix) && r.row >= 2);
@@ -556,7 +608,38 @@ export async function restoreSanadItems(opts: { ids: string[]; name: string }): 
   const mine = `dropped on dashboard by ${opts.name}`.toLowerCase();
   const clear = cells.filter((c, i) => String((got[i][0] || [])[0] ?? '').toLowerCase().startsWith(mine));
   await valuesBatchUpdateFor(sid, clear.map((c) => ({ range: `'${c.prefix}Inbox'!${colLetter(c.col)}${c.row}`, values: [['']] })));
-  return clear.length;
+  return clear.length + fromTabs;
+}
+
+/** Undo a drop on a Meeting Tasks row: back to Pending (or a blank Action), only if this person dropped it. */
+async function restoreTabDrops(ids: string[], name: string): Promise<number> {
+  if (!ids.length) return 0;
+  const sid = sanadSpreadsheetId();
+  const data: { range: string; values: string[][] }[] = [];
+  let done = 0;
+  for (const t of MEETING_TASK_TABS) {
+    const rows = ids.filter((id) => id.startsWith(`${t.prefix}|`)).map((id) => Number(id.slice(t.prefix.length + 1))).filter((n) => n >= 2);
+    if (!rows.length) continue;
+    const [head = []] = await valuesBatchGet(sid, [`'${t.tab}'!A1:P1`]);
+    const h = (head[0] || []).map((x) => String(x ?? '').trim().toLowerCase());
+    const st = h.indexOf('status');
+    const by = h.indexOf('decided by');
+    const at = h.indexOf('decided at');
+    const ac = h.indexOf('action');
+    const got = await valuesBatchGet(sid, rows.map((r) => `'${t.tab}'!A${r}:P${r}`));
+    rows.forEach((r, i) => {
+      const v = (got[i] || [])[0] || [];
+      const put = (col: number, x: string) => { if (col >= 0) data.push({ range: `'${t.tab}'!${colLetter(col)}${r}`, values: [[x]] }); };
+      if (st >= 0) {
+        if (cell(v, st).toLowerCase() !== 'dropped' || (by >= 0 && cell(v, by) !== name)) return;
+        put(st, 'Pending'); put(by, ''); put(at, '');
+        done++;
+      } else if (ac >= 0 && cell(v, ac).toLowerCase().startsWith(`dropped on dashboard by ${name}`.toLowerCase())) { put(ac, ''); done++; }
+    });
+  }
+  if (data.length) await valuesBatchUpdateFor(sid, data);
+  bust('sheets:sanad:');
+  return done;
 }
 
 /**
@@ -571,6 +654,10 @@ export async function restoreSanadItems(opts: { ids: string[]; name: string }): 
 export async function moveSentTasks(opts: { ids: string[]; projectKey: string | null; name: string }): Promise<{ done: number; project?: string; removed: { prefix: string; values: unknown[] }[] }> {
   if (opts.ids.some((id) => id.startsWith('MOCK|'))) throw Object.assign(new Error('Test tasks from the Mock Meeting Tasks tab are read-only, so nothing was changed.'), { status: 400 });
   const { projects, sent } = await loadRaw();
+  if (opts.ids.some(isTabId)) {
+    if (!opts.ids.every(isTabId)) throw Object.assign(new Error('Move tasks from the Meeting Tasks tab on their own, so nothing was changed.'), { status: 400 });
+    return moveTabTasks(opts, projects);
+  }
   const byId = new Map(sent.map((r) => [r.id, r]));
   const picked = opts.ids.map((id) => byId.get(id));
   const missing = picked.filter((p) => !p).length;
@@ -623,8 +710,75 @@ export async function moveSentTasks(opts: { ids: string[]; projectKey: string | 
   };
 }
 
+/**
+ * Move approved Meeting Tasks rows to another project (Project and Dept cells change on
+ * the row), or bin them (Status "Removed", or an Action note on the test tab). Undo of a
+ * bin gets back { prefix, values: [row, old cell value] } and writes the old value back.
+ */
+async function moveTabTasks(opts: { ids: string[]; projectKey: string | null; name: string }, projects: SanadProject[]): Promise<{ done: number; project?: string; removed: { prefix: string; values: unknown[] }[] }> {
+  const { approved } = await loadMeetingTaskTabs(projects);
+  const byId = new Map(approved.map((r) => [r.id, r]));
+  const picked = opts.ids.map((id) => byId.get(id));
+  const missing = picked.filter((p) => !p).length;
+  if (!picked.length || missing) {
+    throw Object.assign(new Error(`${missing === picked.length ? 'These tasks were' : `${missing} of these tasks were`} changed in Sanad meanwhile, so nothing was changed. The list is refreshed now.`), { status: 409 });
+  }
+  const rows = picked as TabSent[];
+  let target: SanadProject | undefined;
+  if (opts.projectKey) {
+    target = projects.find((p) => p.key === opts.projectKey);
+    if (!target) throw Object.assign(new Error('Pick a project for these tasks.'), { status: 400 });
+  }
+  const data: { range: string; values: string[][] }[] = [];
+  const removed: { prefix: string; values: unknown[] }[] = [];
+  const note = `Removed on dashboard by ${opts.name || 'dashboard'}, ${todayIso()}`;
+  for (const r of rows) {
+    const put = (col: number, v: string) => { if (col >= 0) data.push({ range: `'${r.sheet}'!${colLetter(col)}${r.row}`, values: [[v]] }); };
+    if (target) {
+      put(r.cols.project, target.name);
+      put(r.cols.dept, HUB_DEPT[target.hub] || '');
+    } else if (r.cols.status >= 0) {
+      put(r.cols.status, 'Removed');
+      removed.push({ prefix: r.prefix, values: [r.row, 'Approved'] });
+    } else {
+      // The test tab's Action held the approve note; keep it to put back on Undo.
+      const [[old = ''] = []] = (await valuesBatchGet(sanadSpreadsheetId(), [`'${r.sheet}'!${colLetter(r.cols.action)}${r.row}`]))[0] || [];
+      put(r.cols.action, note);
+      removed.push({ prefix: r.prefix, values: [r.row, String(old ?? '')] });
+    }
+  }
+  if (data.length) await valuesBatchUpdateFor(sanadSpreadsheetId(), data);
+  bust('sheets:sanad:');
+  return { done: rows.length, project: target?.name, removed };
+}
+
+/** Undo a bin of Meeting Tasks rows: the Status (or test-tab Action) goes back to what it was. */
+async function restoreTabSent(rows: { prefix: string; values: unknown[] }[]): Promise<number> {
+  const sid = sanadSpreadsheetId();
+  const data: { range: string; values: string[][] }[] = [];
+  for (const t of MEETING_TASK_TABS) {
+    const mine = rows.filter((r) => r.prefix === t.prefix && Number.isInteger(r.values[0]) && (r.values[0] as number) >= 2);
+    if (!mine.length) continue;
+    const [head = []] = await valuesBatchGet(sid, [`'${t.tab}'!A1:P1`]);
+    const h = (head[0] || []).map((x) => String(x ?? '').trim().toLowerCase());
+    const st = h.indexOf('status');
+    const col = st >= 0 ? st : h.indexOf('action');
+    if (col < 0) continue;
+    for (const r of mine) {
+      const old = String(r.values[1] ?? '').slice(0, 300);
+      // Only an approved state goes back, never anything else a caller sends.
+      if (st >= 0 ? old !== 'Approved' : !isApprovedNote(old)) continue;
+      data.push({ range: `'${t.tab}'!${colLetter(col)}${r.values[0]}`, values: [[old]] });
+    }
+  }
+  if (data.length) await valuesBatchUpdateFor(sid, data);
+  bust('sheets:sanad:');
+  return data.length;
+}
+
 /** Undo a bin of sent tasks: put the removed rows back at the end of their hub's Tasks tab. */
 export async function restoreSentTasks(rows: { prefix: string; values: unknown[] }[]): Promise<number> {
+  const fromTabs = await restoreTabSent(rows.filter((r) => !!tabOfPrefix(r.prefix)).slice(0, 200));
   const valid = new Set(HUBS.map((h) => h.prefix));
   const ok = rows.filter((r) => valid.has(r.prefix) && Array.isArray(r.values) && r.values.length <= 20).slice(0, 200);
   const sid = sanadSpreadsheetId();
@@ -632,5 +786,5 @@ export async function restoreSentTasks(rows: { prefix: string; values: unknown[]
     await valuesAppendFor(sid, `'${prefix}Tasks'!A1`, ok.filter((r) => r.prefix === prefix).map((r) => r.values.map((v) => (typeof v === 'string' || typeof v === 'number' ? v : ''))));
   }
   bust('sheets:sanad:');
-  return ok.length;
+  return ok.length + fromTabs;
 }

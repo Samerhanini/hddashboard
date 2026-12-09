@@ -15,9 +15,10 @@ export async function GET() {
   if (!who) return NextResponse.json({ error: 'Could not load the Sanad view.' }, { status: 502 });
   try {
     const token = (await userGoogleAccess())?.token || null;
-    const { raw: _raw, sentRaw: _sentRaw, ...data } = await loadSanadPending(who.previewing ? null : token, who.previewing, { email: who.email, name: who.name });
+    const { raw: _raw, sentRaw: _sentRaw, tabSent: _tabSent, ...data } = await loadSanadPending(who.previewing ? null : token, who.previewing, { email: who.email, name: who.name });
     void _raw;
     void _sentRaw;
+    void _tabSent;
     return NextResponse.json(data, { headers: { 'Cache-Control': 'no-store' } });
   } catch (err) {
     console.error('sanad pending failed', err);
