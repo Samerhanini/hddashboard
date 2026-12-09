@@ -2,7 +2,7 @@
 
 import type {
   AgendaMarkRow, AgendaNoteRow, AppfolioIncomeStatementRow, AppfolioLeaseExpirationRow, AppfolioLoanRow, AppfolioRentRollRow, AppfolioSpendRow, AppfolioWorkOrderRow, CrmContactRow, HoursRow, LegalDocRow, ManualTaskNote, MeetingRow,
-  MyMeetingEvent, MyTaskRow, PhaseRow, ProformaSection, ProjectRateRow, ProjectRow, PropertyPortfolioRow, QbArRow, QbSalesRow, RosterRow, SanadTaskRow, SavedLegalDocRow, TaskRow, TimeEntryRow, TodayEvent,
+  MeetingDeptRow, MyMeetingEvent, MyTaskRow, PhaseRow, ProformaSection, ProjectRateRow, ProjectRow, PropertyPortfolioRow, QbArRow, QbSalesRow, RosterRow, SanadTaskRow, SavedLegalDocRow, TaskRow, TimeEntryRow, TodayEvent,
 } from './types';
 import { useDataset } from './useDataset';
 import { RULES } from './validate';
@@ -86,6 +86,9 @@ export const useTodaySchedule = (on = true) => useDataset<TodayEvent>(on ? '/api
 /** myMeetings: meetings on the signed-in user's own calendar from `from` (YYYY-MM-DD) for `days` days (Tier 3 Meetings page). */
 export const useMyMeetings = (from: string | null, days = 7) =>
   useDataset<MyMeetingEvent>(from ? `/api/calendar/meetings?from=${from}&days=${days}` : null, { keepPreviousData: true });
+
+/** Department tags on calendar meetings (Meetings page). */
+export const useMeetingDepts = (on = true) => useDataset<MeetingDeptRow>(on ? '/api/meeting-depts' : null);
 
 /** people: every CRM contact in one of the four People departments (People page). */
 export const usePeople = (on = true) => useDataset<CrmContactRow>(on ? '/api/people' : null);
