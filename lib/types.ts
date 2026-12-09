@@ -48,7 +48,7 @@ export const OP_HIDDEN_VIEWS: View[] = ['overview', 'agenda', 'schedule', 'profo
 /** Pages behind the sidebar navigation: Home (welcome), Properties (AppFolio),
  *  Projects (the project dashboard), Documents (form documents), Settings
  *  (access, admin only), People (CRM contacts). Home is the landing page. */
-export type Page = 'home' | 'properties' | 'main' | 'documents' | 'settings' | 'people' | 'sanad' | 'timesheets';
+export type Page = 'home' | 'properties' | 'main' | 'documents' | 'settings' | 'people' | 'sanad' | 'timesheets' | 'meetings';
 
 export interface ProjectRow {
   id: string;
@@ -119,6 +119,27 @@ export interface TodayEvent {
   allDay: boolean;
   location: string;
   calendar: string;
+}
+
+/** A meeting on the signed-in person's own calendar (the Tier 3 Meetings page, Dec 9, 2026). */
+export interface MyMeetingEvent {
+  id: string;
+  summary: string;
+  /** RFC3339 dateTime, or a YYYY-MM-DD date for an all-day event. */
+  start: string;
+  end: string;
+  allDay: boolean;
+  location: string;
+  /** Google Meet (or other video) link, '' if none. */
+  meetUrl: string;
+  /** The event in Google Calendar. */
+  htmlLink: string;
+  /** Number of people invited (you included). */
+  attendees: number;
+  /** Organizer's name, or the part of their email before @. */
+  organizer: string;
+  /** Your answer: accepted, tentative, needsAction (not answered), or '' when you organise it. */
+  response: string;
 }
 
 export interface PhaseRow {
@@ -471,7 +492,7 @@ export const ACCESS_LEVELS: { value: AccessLevel; label: string; description: st
  * Finance) all check the same switch. Super Admins and Admins always see
  * every feature; a feature with no setting is on for everyone.
  */
-export type Feature = View | 'sanad' | 'timesheets';
+export type Feature = View | 'sanad' | 'timesheets' | 'dept-meetings';
 export type FeatureAccess = 'everyone' | 'selected' | 'admins';
 
 export const FEATURES: { value: Feature; label: string; note?: string; /** Access when the Features tab has no row for it (Everyone if unset). */ defaultAccess?: FeatureAccess }[] = [
@@ -486,6 +507,7 @@ export const FEATURES: { value: Feature; label: string; note?: string; /** Acces
   { value: 'media', label: 'Media' },
   { value: 'sanad', label: 'Sanad', note: 'Tier 3 page: approve meeting tasks', defaultAccess: 'admins' },
   { value: 'timesheets', label: 'Timesheets', note: 'Tier 3 page: hours by week or month', defaultAccess: 'admins' },
+  { value: 'dept-meetings', label: 'Department meetings', note: 'Tier 3 page: the department’s Agenda and your meetings', defaultAccess: 'admins' },
 ];
 
 export const FEATURE_ACCESS: { value: FeatureAccess; label: string }[] = [

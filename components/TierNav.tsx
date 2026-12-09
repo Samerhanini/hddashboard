@@ -23,7 +23,7 @@ const SETTINGS_ICON = (
  *  separate the tiers; there are no tier labels. Project tiles still render
  *  below this, on the Projects page only. */
 export default function TierNav() {
-  const { section, selectSection, portfolio, setPortfolio, projects, page, canManageAccess, canSeeProperties, goProjects, goDocuments, goSettings, goPeople, goSanad, goTimesheets, hasFeature } = useDashboard();
+  const { section, selectSection, portfolio, setPortfolio, projects, page, canManageAccess, canSeeProperties, goProjects, goDocuments, goSettings, goPeople, goSanad, goTimesheets, goMeetings, hasFeature } = useDashboard();
   const pp = usePropertyPortfolios();
 
   // Projects in a portfolio button's group, excluding Completed/Cancelled (same as the tiles).
@@ -119,6 +119,13 @@ export default function TierNav() {
             className={'pt-square pt-square-timesheets' + (page === 'timesheets' ? ' pt-square-on' : '')}
             aria-label="Timesheets" title="Timesheets: hours by week or month" onClick={goTimesheets}>
             <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true"><circle cx="12" cy="12" r="9" /><path d="M12 7v5l3 2" /></svg>
+          </button>
+        )}
+        {hasFeature('dept-meetings') && (
+          <button type="button" role="tab" aria-selected={page === 'meetings'}
+            className={'pt-square pt-square-meetings' + (page === 'meetings' ? ' pt-square-on' : '')}
+            aria-label="Meetings" title="Meetings: the department’s Agenda and your meetings" onClick={goMeetings}>
+            <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true"><rect x="3" y="4" width="18" height="17" rx="2" /><path d="M8 2v4M16 2v4M3 10h18M8 14h3M8 17h6" /></svg>
           </button>
         )}
       </div>
