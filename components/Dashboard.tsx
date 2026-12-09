@@ -440,11 +440,11 @@ export default function Dashboard({ userbar, userEmail, userName }: { userbar?: 
           ) : page === 'people' ? (
             <PeopleView />
           ) : page === 'sanad' ? (
-            hasFeature('sanad') ? <SanadView /> : <p className="pt-empty">The Sanad view isn&rsquo;t switched on for you yet.</p>
+            hasFeature('sanad') ? <SanadView /> : <p className="pt-empty">The Meetings page isn&rsquo;t switched on for you yet.</p>
           ) : page === 'timesheets' ? (
             hasFeature('timesheets') ? <TimesheetsView /> : <p className="pt-empty">Timesheets aren&rsquo;t switched on for you yet.</p>
           ) : page === 'meetings' ? (
-            hasFeature('dept-meetings') ? <DeptMeetingsView /> : <p className="pt-empty">The Meetings page isn&rsquo;t switched on for you yet.</p>
+            hasFeature('dept-meetings') ? <DeptMeetingsView /> : <p className="pt-empty">The Agenda page isn&rsquo;t switched on for you yet.</p>
           ) : page === 'settings' ? (
             <SettingsView onBack={closeAux} />
           ) : (

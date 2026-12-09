@@ -2,10 +2,11 @@
 
 import { useEffect, useLayoutEffect, useMemo, useRef, useState, type CSSProperties, type DragEvent } from 'react';
 import useSWR from 'swr';
-import { SANAD_DOT, sanadHubCode } from '@/lib/rules';
+import { SANAD_DOT, primaryDept, sanadHubCode } from '@/lib/rules';
 import { TIER1_DEPTS, sanadHubDepts, tier1Info } from '@/lib/departments';
 import type { SanadMeeting, SanadPending, SanadPendingItem, SanadProject, SanadSentItem } from '@/lib/types';
 import { useDashboard } from '../DashboardContext';
+import { MeetingsWeek } from './DeptMeetingsView';
 
 // Sanad view (Tier 3, Dec 8, 2026): meeting next steps are approved here
 // instead of in Sanad's Chat card. The page starts with one row of
@@ -26,7 +27,7 @@ const SENT_TYPE = 'application/x-sanad-sent';
 async function fetchPending(url: string): Promise<SanadPending> {
   const res = await fetch(url);
   const body = await res.json().catch(() => ({}));
-  if (!res.ok) throw new Error((body as { error?: string }).error || 'Could not load the Sanad view.');
+  if (!res.ok) throw new Error((body as { error?: string }).error || 'Could not load the meeting notes.');
   return body as SanadPending;
 }
 
@@ -96,7 +97,42 @@ function setGhost(e: DragEvent, n: number, label: string) {
   window.setTimeout(() => wrap.remove(), 0);
 }
 
+// Meetings page (Dec 9, 2026, Aldeeri: "rename sanad to meetings", and the
+// calendar moved here from the department page, now called Agenda). Two tabs:
+// Notes (the Sanad board below) and Calendar (your Google Calendar week).
+type MeetingsTab = 'notes' | 'calendar';
+const MEETINGS_TAB_KEY = 'pt-meetings-tab';
+
 export default function SanadView() {
+  const { dept, projects, preview } = useDashboard();
+  const [tab, setTab] = useState<MeetingsTab>('notes');
+  useEffect(() => { try { if (localStorage.getItem(MEETINGS_TAB_KEY) === 'calendar') setTab('calendar'); } catch { /* storage off */ } }, []);
+  const pickTab = (t: MeetingsTab) => { setTab(t); try { localStorage.setItem(MEETINGS_TAB_KEY, t); } catch { /* storage off */ } };
+  const t1 = tier1Info(primaryDept(dept)) || TIER1_DEPTS[0];
+  return (
+    <>
+      <div className="pt-dm-head pt-mt-head" style={cssVars({ '--hub': '#0f766e' })}>
+        <div className="pt-dm-title">
+          <span className="pt-dm-name">Meetings</span>
+          <span className="pt-sn-meta">{tab === 'notes' ? 'Meeting notes from Sanad: route them to departments and projects' : 'Your Google Calendar, a week at a time'}</span>
+        </div>
+        <div className="pt-dm-tabs" role="tablist" aria-label="Meetings page">
+          <button type="button" role="tab" aria-selected={tab === 'notes'} className={'pt-dm-tab' + (tab === 'notes' ? ' pt-dm-tab-on' : '')} onClick={() => pickTab('notes')}>Notes</button>
+          <button type="button" role="tab" aria-selected={tab === 'calendar'} className={'pt-dm-tab' + (tab === 'calendar' ? ' pt-dm-tab-on' : '')} onClick={() => pickTab('calendar')}>Calendar</button>
+        </div>
+      </div>
+      {tab === 'notes' ? (
+        <SanadBoard />
+      ) : (
+        <section className="pt-card pt-dm" style={cssVars({ '--hub': t1.color })}>
+          <MeetingsWeek code={t1.code} allProjects={projects.status === 'ok' ? projects.data : []} previewing={!!preview} />
+        </section>
+      )}
+    </>
+  );
+}
+
+function SanadBoard() {
   const { canEdit } = useDashboard();
   const { data, error, isLoading, mutate } = useSWR<SanadPending>('/api/sanad/pending', fetchPending, { revalidateOnFocus: false });
   const [open, setOpen] = useState<string | null>(null);
@@ -621,8 +657,8 @@ export default function SanadView() {
           <button type="button" className="pt-sn-x" aria-label="Close" onClick={() => setMsg(null)}>×</button>
         </div>
       )}
-      {error && <p className="pt-empty">{error instanceof Error ? error.message : 'Could not load the Sanad view.'}</p>}
-      {isLoading && <p className="pt-empty">Loading Sanad…</p>}
+      {error && <p className="pt-empty">{error instanceof Error ? error.message : 'Could not load the meeting notes.'}</p>}
+      {isLoading && <p className="pt-empty">Loading meeting notes…</p>}
 
       {/* The bin: top right of the page, only while something is in the air. */}
       <div

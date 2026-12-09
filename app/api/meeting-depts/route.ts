@@ -9,7 +9,7 @@ import { badInput, rowsResponse } from '@/lib/server/respond';
 // "Meeting Departments" tab of the Project Roles Matrix sheet (lib/server/meetingDepts.ts).
 
 export async function GET() {
-  const off = await requireFeature('dept-meetings');
+  const off = await requireFeature('sanad', 'dept-meetings');
   if (off) return off;
   return rowsResponse('meeting departments from Google Sheets', loadMeetingDepts, 'no-store');
 }
@@ -17,7 +17,7 @@ export async function GET() {
 const str = (v: unknown, max: number): v is string => typeof v === 'string' && v.length <= max;
 
 export async function POST(req: NextRequest) {
-  const off = await requireFeature('dept-meetings');
+  const off = await requireFeature('sanad', 'dept-meetings');
   if (off) return off;
   const session = await auth();
   const email = session?.user?.email || '';

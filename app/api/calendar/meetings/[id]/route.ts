@@ -15,7 +15,7 @@ function fail(err: unknown): NextResponse {
 
 /** PATCH { summary?, start?, end?, description?, guests?, response? }. */
 export async function PATCH(req: NextRequest, ctx: { params: Promise<{ id: string }> }) {
-  const denied = await requireFeature('dept-meetings');
+  const denied = await requireFeature('sanad', 'dept-meetings');
   if (denied) return denied;
   const { id } = await ctx.params;
   if (!ID.test(id)) return NextResponse.json({ error: 'Unknown event.' }, { status: 400 });
@@ -30,7 +30,7 @@ export async function PATCH(req: NextRequest, ctx: { params: Promise<{ id: strin
 }
 
 export async function DELETE(_req: NextRequest, ctx: { params: Promise<{ id: string }> }) {
-  const denied = await requireFeature('dept-meetings');
+  const denied = await requireFeature('sanad', 'dept-meetings');
   if (denied) return denied;
   const { id } = await ctx.params;
   if (!ID.test(id)) return NextResponse.json({ error: 'Unknown event.' }, { status: 400 });

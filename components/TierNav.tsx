@@ -108,8 +108,8 @@ export default function TierNav() {
         {hasFeature('sanad') ? (
           <button type="button" role="tab" aria-selected={page === 'sanad'}
             className={'pt-square pt-square-sanad' + (page === 'sanad' ? ' pt-square-on' : '')}
-            aria-label="Sanad" title="Sanad: approve meeting tasks" onClick={goSanad}>
-            <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true"><circle cx="5" cy="6" r="2.2" /><circle cx="19" cy="6" r="2.2" /><circle cx="12" cy="18" r="2.2" /><path d="M7 7l3.6 9M17 7l-3.6 9M7.2 6h9.6" /></svg>
+            aria-label="Meetings" title="Meetings: meeting notes (Sanad) and your calendar" onClick={goSanad}>
+            <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true"><rect x="3" y="4" width="18" height="17" rx="2" /><path d="M8 2v4M16 2v4M3 10h18M8 14h3M8 17h6" /></svg>
           </button>
         ) : (
           <span className="pt-square pt-square-blank" aria-hidden="true" />
@@ -124,8 +124,8 @@ export default function TierNav() {
         {hasFeature('dept-meetings') && (
           <button type="button" role="tab" aria-selected={page === 'meetings'}
             className={'pt-square pt-square-meetings' + (page === 'meetings' ? ' pt-square-on' : '')}
-            aria-label="Meetings" title="Meetings: the department’s Agenda and your meetings" onClick={goMeetings}>
-            <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true"><rect x="3" y="4" width="18" height="17" rx="2" /><path d="M8 2v4M16 2v4M3 10h18M8 14h3M8 17h6" /></svg>
+            aria-label="Agenda" title="Agenda: the department’s project agendas" onClick={goMeetings}>
+            <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true"><path d="M9 6h11M9 12h11M9 18h11" /><path d="M4 5.5l1 1 2-2M4 11.5l1 1 2-2M4 17.5l1 1 2-2" /></svg>
           </button>
         )}
       </div>

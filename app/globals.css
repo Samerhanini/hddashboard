@@ -1195,3 +1195,6 @@ body{padding:12px 24px 24px}
 .pt-sn-meet .pt-dm-tick-on{background:var(--hub);border-color:var(--hub);color:#fff}
 .pt-sn-meet .pt-dm-tick-guess{border:1px dashed var(--hub);color:var(--hub)}
 .pt-sn-open-head .pt-sn-ticks{margin:0;padding:0}
+
+/* Meetings page (was Sanad): Notes / Calendar tabs above the board (Dec 9, 2026). */
+.pt-mt-head{margin:0 0 12px}
