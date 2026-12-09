@@ -4,6 +4,7 @@ import type {
   AgendaMarkRow, AgendaNoteRow, AppfolioIncomeStatementRow, AppfolioLeaseExpirationRow, AppfolioLoanRow, AppfolioRentRollRow, AppfolioSpendRow, AppfolioWorkOrderRow, CrmContactRow, HoursRow, LegalDocRow, ManualTaskNote, MeetingRow,
   MeetingDeptRow, MyMeetingEvent, MyTaskRow, PhaseRow, ProformaSection, ProjectRateRow, ProjectRow, PropertyPortfolioRow, QbArRow, QbSalesRow, RosterRow, SanadTaskRow, SavedLegalDocRow, TaskRow, TimeEntryRow, TodayEvent,
 } from './types';
+import type { AgendaSetupRow } from './agendaTopics';
 import { useDataset } from './useDataset';
 import { RULES } from './validate';
 
@@ -99,5 +100,7 @@ export const useSanadTasks = (on = true) => useDataset<SanadTaskRow>(on ? '/api/
 export const useMySanadTasks = (on = true) => useDataset<SanadTaskRow>(on ? '/api/sanad/mine' : null);
 
 /** Agenda choices for one project (Sanad items placed on topics, starred tasks), from the Agenda Topics tab. */
+/** The Agenda's topic cards per department (Agenda Setup tab). */
+export const useAgendaSetup = (on: boolean) => useDataset<AgendaSetupRow>(on ? '/api/agenda-setup' : null);
 export const useAgendaMarks = (projectId: string | null) =>
   useDataset<AgendaMarkRow>(projectId ? `/api/agenda-topics?project=${encodeURIComponent(projectId)}` : null);
