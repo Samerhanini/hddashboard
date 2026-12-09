@@ -1,7 +1,8 @@
 'use client';
 
+import { TIER1_CODES, tier1Of } from '@/lib/departments';
 import { useEffect, useRef, useState } from 'react';
-import { ACCESS_LEVELS, DEPTS, FEATURE_ACCESS, FEATURES, featurePeople, type AccessLevel, type AccessRule, type Feature, type FeatureAccess, type FeatureRule } from '@/lib/types';
+import { ACCESS_LEVELS, FEATURE_ACCESS, FEATURES, featurePeople, type AccessLevel, type AccessRule, type Feature, type FeatureAccess, type FeatureRule } from '@/lib/types';
 import { useDataset } from '@/lib/useDataset';
 import { useDashboard } from '../DashboardContext';
 import Avatar from '../Avatar';
@@ -11,7 +12,8 @@ type Draft = { email: string; name: string; depts: Set<string>; projects: string
 const toDraft = (r: AccessRule): Draft => ({
   email: r.email,
   name: r.name,
-  depts: new Set(r.departments.split(',').map((d) => d.trim().toUpperCase()).filter(Boolean)),
+  // Older rows may hold Zoho codes (HDO, BSO, HC): they show and save as their Tier 1 department.
+  depts: new Set(r.departments.split(',').map((d) => d.trim().toUpperCase()).filter(Boolean).map((d) => tier1Of(d) || d)),
   projects: r.projects,
   role: r.role,
 });
@@ -188,7 +190,7 @@ export default function SettingsView({ onBack }: { onBack: () => void }) {
                   </td>
                   <td>
                     <div className="pt-acc-depts">
-                      {DEPTS.map((dept) => (
+                      {TIER1_CODES.map((dept) => (
                         <label key={dept} className="pt-acc-check">
                           <input type="checkbox" checked={d.depts.has(dept)} disabled={rowLocked} onChange={() => toggleDept(i, dept)} /> {dept}
                         </label>

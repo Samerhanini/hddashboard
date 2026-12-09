@@ -6,6 +6,7 @@ import { bldgOf, deptFamilyProjects, portfolioMatches, primaryDept } from '@/lib
 import type { Dept, MyMeetingEvent, ProjectRow } from '@/lib/types';
 import { useDashboard } from '../DashboardContext';
 import AgendaBoard, { squareLabel } from './AgendaBoard';
+import { TIER1_DEPTS, tier1Info } from '@/lib/departments';
 
 // The Tier 3 Meetings page (Dec 9, 2026, Aldeeri): a department dashboard. The
 // department is the one picked in Tier 1. Two tabs at the top:
@@ -18,13 +19,6 @@ type Tab = 'agenda' | 'meetings';
 const TAB_KEY = 'pt-dept-meetings-tab';
 const cssVars = (v: Record<string, string>) => v as CSSProperties;
 
-const DEPT_INFO: Record<string, { code: string; color: string; name: string }> = {
-  HD: { code: 'HD', color: 'var(--dept-hd)', name: 'Development' },
-  BS: { code: 'BS', color: 'var(--dept-bs)', name: 'Brick Studios (design)' },
-  UC: { code: 'UC', color: 'var(--dept-uc)', name: 'UrbanCore (construction)' },
-  HC: { code: 'VN', color: '#5b7083', name: 'Ventures' },
-  OP: { code: 'OP', color: 'var(--dept-op)', name: 'Operations' },
-};
 
 const localDay = (d: Date) => `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`;
 const addDays = (d: Date, n: number) => new Date(d.getFullYear(), d.getMonth(), d.getDate() + n);
@@ -37,7 +31,8 @@ const fmtTime = (d: Date) => d.toLocaleTimeString([], { hour: 'numeric', minute:
 export default function DeptMeetingsView() {
   const { dept, section, projects, hidden, portfolio, preview } = useDashboard();
   const d: Dept = primaryDept(dept);
-  const info = DEPT_INFO[d] || DEPT_INFO.HD;
+  const t1 = tier1Info(d) || TIER1_DEPTS[0];
+  const info = { code: t1.code, color: t1.color, name: t1.name };
   const [tab, setTab] = useState<Tab>('agenda');
   useEffect(() => { try { if (localStorage.getItem(TAB_KEY) === 'meetings') setTab('meetings'); } catch { /* storage off */ } }, []);
   const pickTab = (t: Tab) => { setTab(t); try { localStorage.setItem(TAB_KEY, t); } catch { /* storage off */ } };

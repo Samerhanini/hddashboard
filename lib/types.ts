@@ -438,8 +438,9 @@ export interface AccessRule {
 export type AccessLevel = 'super-admin' | 'admin' | 'manager' | 'associate' | 'intern';
 
 /** Legal page departments: the five 20px toggles on each document card (Dec 5, 2026). */
-export type LegalDocDept = 'HD' | 'BS' | 'UC' | 'SK' | 'VN';
-export const LEGAL_DOC_DEPTS: LegalDocDept[] = ['HD', 'BS', 'UC', 'SK', 'VN'];
+/** Legal document departments: the Tier 1 departments (lib/departments.ts). */
+export type LegalDocDept = 'HD' | 'BS' | 'UC' | 'SK' | 'VN' | 'OP';
+export const LEGAL_DOC_DEPTS: LegalDocDept[] = ['HD', 'BS', 'UC', 'SK', 'VN', 'OP'];
 
 /** Legal document ids (master Legal page cards + project Legal tab). */
 export type LegalDocId = 'nda' | 'psa' | 'jv' | 'lease' | 'dev';
