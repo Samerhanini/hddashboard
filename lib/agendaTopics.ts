@@ -15,7 +15,7 @@ const DC: AgendaTopic = { code: 'DC', title: 'Decisions' };
 
 export const AGENDA_TOPICS: Record<TopicFamily, AgendaTopic[]> = {
   HD: [FU, { code: 'SA', title: 'Site & acquisition' }, { code: 'AP', title: 'Approvals' }, { code: 'DS', title: 'Design' }, { code: 'CP', title: 'Capital' }, { code: 'IN', title: 'Incentives' }, { code: 'CC', title: 'Cost & construction' }, { code: 'OP', title: 'Operations' }, DC],
-  BS: [FU, { code: 'DL', title: 'Deliverables' }, { code: 'CL', title: 'Client & decision makers' }, { code: 'CN', title: 'Consultants' }, { code: 'PM', title: 'PM & fees' }, { code: 'CO', title: 'Closeout' }, DC],
+  BS: [FU, { code: 'DL', title: 'Deliverables' }, { code: 'CL', title: 'Client & decision makers' }, { code: 'CN', title: 'Consultants' }, { code: 'PM', title: 'PM & fees' }, { code: 'CO', title: 'CA & closeout' }, DC],
   UC: [FU, { code: 'LA', title: 'Two-week look-ahead' }, { code: 'SS', title: 'Site & safety' }, { code: 'SB', title: 'Subs & procurement' }, { code: 'RF', title: 'RFIs & submittals' }, { code: 'CO', title: 'Change orders & billing' }, { code: 'IC', title: 'Inspections & closeout' }, DC],
   VN: [FU, { code: 'DE', title: 'Deals' }, { code: 'CP', title: 'Capital' }, { code: 'LG', title: 'Legal' }, DC],
   OTHER: [FU, DC],
@@ -24,20 +24,20 @@ export const AGENDA_TOPICS: Record<TopicFamily, AgendaTopic[]> = {
 /** Task list name -> topic, checked in this order (first match wins). Anything else is a Follow-up. */
 const LIST_RULES: Record<TopicFamily, [string, RegExp][]> = {
   HD: [
-    ['DS', /schematic|design|construction doc|\bcds?\b|\bmep\b|structural|feasibility|architect/i],
-    ['IN', /lihtc|historic|hprp|pilot|abatement|aspire|c-pace|smart move|incentive|njeda|\beda\b|tax credit|njhmfa/i],
-    ['CP', /equity|debt|financ|partnership|corporate|loan|capital|investor/i],
-    ['AP', /planning|landmark|zoning|city|legal|community|entitle|council|resolution|approval/i],
+    ['DS', /schematic|\bdesign(?!ation)|construction doc|\bcds?\b|\bmep\b|structural|feasibility|architect|civil|energy model/i],
+    ['IN', /lihtc|historic|\bhtcs?\b|hprp|pilot|abatement|aspire|c-pace|smart move|incentive|subsid|njeda|\beda\b|tax credit|njhmfa/i],
+    ['CP', /equity|debt|financ|fund|partnership|corporate|loan|capital|investor|development fee|operator agreement/i],
+    ['AP', /planning|landmark|zoning|city|legal|community|\bcba\b|entitle|council|resolution|approval|designation/i],
     ['OP', /property management|lease|leasing|sales|stabili|disposition|operations/i],
-    ['SA', /site|psa|diligence|deposit|phase i\b|oil tank|asbestos|relocat|acquisition|shortfall|closing|survey|title/i],
+    ['SA', /site|psa|\bloi\b|diligence|deposit|phase i\b|oil tank|asbestos|environmental|relocat|acquisition|shortfall|closing|survey|title|underwriting|pre-?development|leads|pipeline/i],
     ['CC', /estimat|schedule|demolition|executing|closeout|construction|budget|cost|inspection|gmp|bid/i],
   ],
   BS: [
     ['CL', /decision|resolution|client|owner/i],
-    ['CN', /3rd party|third party|consultant/i],
-    ['PM', /\bpm\b|weekly|review|fee|invoice|billing/i],
-    ['CO', /project end|closeout|close-out/i],
-    ['DL', /\bsd\b|\bdd\b|\bcds?\b|\bent\b|milestone|initiation|deliverable|design|permit|drawing/i],
+    ['CN', /3rd party|third party|consultant|coordination/i],
+    ['PM', /\bpm\b|\bapm\b|weekly|review|project revision|fee|invoice|billing|management|time tracking/i],
+    ['CO', /project end|closeout|close-out|construction administration|\bca\b|rfi|bulletin|addend|ifc set|site visit/i],
+    ['DL', /\bsd\b|\bdd\b|\bcds?\b|\bent\b|milestone|initiation|deliverable|design|permit|drawing|sheets?\b|\bsets?\b|schematic|\bmeps?\b|electrical|mechanical|plumbing|fire alarm|security|low voltage|\basr|visuali|render|spec|model|revit|\bbim\b|existing condition|code analysis|zoning|planning board|\bpb\b|shpo|landmark|approval|submission|boma|boq|take-?off|markup|elevation|plans\b|envelope|standard|interior|\bph-?\d|phas|\b[a-z]{1,2}-\d{3}|qa\/qc|egc|construction doc|feasib/i],
   ],
   UC: [
     ['RF', /rfi|submittal/i],
