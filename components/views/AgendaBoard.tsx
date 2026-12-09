@@ -222,9 +222,7 @@ export default function AgendaBoard({ onByPhase, hasPhaseView = false, project: 
     try {
       const res = await fetch('/api/task-notes', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ project_id: projectId, task_id: t.id, task: t.task, note: editNote.text.trim() }) });
       if (!res.ok) { const b = await res.json().catch(() => ({})); throw new Error((b as { message?: string }).message || 'Couldn’t save the note.'); }
-      const b = await res.json().catch(() => ({})) as { zoho?: string; zohoMessage?: string };
       tn.refresh();
-      if (b.zoho === 'failed') { setNoteErr(b.zohoMessage || 'Note saved to the sheet, but the comment didn’t reach Zoho Projects. Try saving again.'); return; }
       setEditNote(null);
     } catch (e) { setNoteErr(e instanceof Error ? e.message : 'Couldn’t save the note.'); }
     finally { setNoteSaving(false); }
@@ -279,7 +277,7 @@ export default function AgendaBoard({ onByPhase, hasPhaseView = false, project: 
           <span className={'pt-ag2-who' + (x.owner ? '' : ' pt-ag2-none')} title={x.ownerFull || undefined}>{(full ? x.ownerFull : x.owner) || 'No owner'}</span>
           {full ? <span className={'pt-ag2-status' + (x.late ? ' pt-ag2-late' : '')}>{x.status || '—'}</span>
             : <span className={'pt-ag2-due' + (x.late ? ' pt-ag2-late' : '')}>{fmtDue(x.due, thisYear)}</span>}
-          {x.zoho && canEdit && <button type="button" className="pt-ag2-plus" title="Add or edit a note (also posts a comment on the Zoho task)" aria-label="Note" onClick={(e) => { e.stopPropagation(); setEditNote({ id: x.key, text: n || '' }); setNoteErr(''); }}>+</button>}
+          {x.zoho && canEdit && <button type="button" className="pt-ag2-plus" title="Add or edit a note" aria-label="Note" onClick={(e) => { e.stopPropagation(); setEditNote({ id: x.key, text: n || '' }); setNoteErr(''); }}>+</button>}
         </div>
         {editing && x.zoho && (
           <span className="pt-note-edit pt-ag2-edit">
