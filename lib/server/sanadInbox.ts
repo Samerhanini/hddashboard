@@ -481,7 +481,7 @@ export async function loadSanadPending(token: string | null, previewing: boolean
     // A tick on a repeating meeting is saved under the series id (or shares its iCal UID).
     const fromTags = ev ? tags.filter((r) => r.id === ev.id || (!!ev.series && r.id === ev.series) || (!!ev.ical && r.ical === ev.ical)).flatMap((r) => r.depts) : [];
     const depts = [...new Set([...fromTags, ...m.items.flatMap((i) => i.depts || [])])];
-    return { ...m, depts,
+    return { ...m, depts, ticked: [...new Set(fromTags)],
     // Saved under the series id for a repeating meeting, as the Meetings page does.
     event: ev ? { id: ev.series || ev.id, ical: ev.ical, title: ev.title, start: ev.start } : null };
   });

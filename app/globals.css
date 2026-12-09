@@ -1187,3 +1187,11 @@ body{padding:12px 24px 24px}
 /* Sanad department row (Dec 9, 2026): Tier 1 squares with no Sanad hub yet are outlines; AI / MK / AC sit after a gap. */
 .pt-sn-hub-tag.pt-sn-hub-tag-empty{background:transparent;color:var(--hub);box-shadow:inset 0 0 0 2px var(--hub)}
 .pt-sn-hub-tag:not(.pt-sn-hub-tag-extra) + .pt-sn-hub-tag-extra{margin-left:16px}
+
+/* Sanad Waiting: department ticks on each meeting card (Dec 9, 2026). */
+.pt-sn-meet{padding-bottom:20px}
+.pt-sn-meet .pt-sn-ticks{position:absolute;left:5px;right:5px;bottom:4px;gap:1px;margin:0;padding:0}
+.pt-sn-meet .pt-dm-tick{width:12.5px;height:12px;font-size:6.5px;line-height:10px;border-color:color-mix(in srgb, #7b4fd6 40%, var(--color-border-line));background:var(--color-panel);color:var(--color-fg-muted)}
+.pt-sn-meet .pt-dm-tick-on{background:var(--hub);border-color:var(--hub);color:#fff}
+.pt-sn-meet .pt-dm-tick-guess{border:1px dashed var(--hub);color:var(--hub)}
+.pt-sn-open-head .pt-sn-ticks{margin:0;padding:0}

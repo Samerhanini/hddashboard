@@ -177,17 +177,25 @@ export default function SanadView() {
   }, [hubs]);
   const square = squares.find((q) => q.key === dept) || null;
   /** In the picked square: its hub is under it, or its meeting has that department ticked on the Meetings page (so a BS Weekly ticked HD + BS shows under both). */
-  const inSquare = (x: { hub: string; depts?: string[] }) => !!square && (square.key === NO_DEPT
-    ? !sanadHubDepts(x.hub).length && !(x.depts || []).length
-    : square.hubs.includes(x.hub) || (x.depts || []).includes(square.code));
+  const inQ = (q: Square, x: { hub: string; depts?: string[] }): boolean => q.key === NO_DEPT
+    ? !routed(x)
+    : q.hubs.includes(x.hub) || (x.depts || []).includes(q.code);
+  /** Routed: the task sits under at least one department square (its hub, or a department ticked on its meeting). */
+  const routed = (x: { hub: string; depts?: string[] }) => squares.some((q) => q.key !== NO_DEPT && inQ(q, x));
+  const inSquare = (x: { hub: string; depts?: string[] }) => !!square && inQ(square, x);
   const deptProjects = square ? square.projects : [];
   /** Departments ticked here a moment ago (meeting key -> codes), shown before Sanad reloads. */
   const [tagged, setTagged] = useState<Map<string, string[]>>(() => new Map());
   // A meeting's ticked departments (Meetings page, or a drop on a square here) apply to every item in it.
   const meetings = useMemo(
     () => (data?.meetings || []).map((m) => {
-      const depts = [...new Set([...(m.depts || []), ...(tagged.get(m.key) || [])])];
-      return { ...m, depts, items: m.items.filter((i) => !gone.has(i.id)).map((i) => ({ ...i, depts: [...new Set([...(i.depts || []), ...depts])] })) };
+      // A tick or untick made here a moment ago replaces the saved ticks until Sanad reloads.
+      const was = m.ticked || [];
+      const ticked = tagged.get(m.key) ?? was;
+      const dropped = was.filter((c) => !ticked.includes(c));
+      const keep = (list: string[] = []) => list.filter((c) => !dropped.includes(c));
+      const depts = [...new Set([...keep(m.depts), ...ticked])];
+      return { ...m, ticked, depts, items: m.items.filter((i) => !gone.has(i.id)).map((i) => ({ ...i, depts: [...new Set([...keep(i.depts), ...ticked])] })) };
     }).filter((m) => m.items.length > 0),
     [data, gone, tagged],
   );
@@ -445,9 +453,14 @@ export default function SanadView() {
   /** Tick a department on a meeting's calendar event (the Meetings page ticks), keeping the ones it has. */
   const tagMeeting = async (m: SanadMeeting, code: string) => {
     if ((m.depts || []).includes(code)) { setMsg({ text: `${m.title} is already under ${code}.` }); return; }
+    await setMeetingDepts(m, [...(m.ticked || []), code]);
+  };
+  /** Save a meeting's department ticks (the Meetings page ticks, whole series): several allowed, untick too. */
+  const setMeetingDepts = async (m: SanadMeeting, want: string[]) => {
     if (!canEdit) { setMsg({ text: 'Your access level is read-only.', bad: true }); return; }
-    if (!m.event) { setMsg({ text: `${m.title} isn’t on your calendar, so it can’t be ticked ${code} on the Meetings page.`, bad: true }); return; }
-    const depts = TIER1_DEPTS.map((x) => x.code).filter((c) => c === code || (m.depts || []).includes(c));
+    if (!m.event) { setMsg({ text: `${m.title} isn’t on your calendar, so its departments can’t be ticked here.`, bad: true }); return; }
+    const depts = TIER1_DEPTS.map((x) => x.code).filter((c) => want.includes(c));
+    const before = tagged.get(m.key);
     setTagged((t) => new Map(t).set(m.key, depts));
     try {
       const res = await fetch('/api/meeting-depts', {
@@ -457,13 +470,30 @@ export default function SanadView() {
       });
       const body = (await res.json().catch(() => ({}))) as { message?: string; error?: string };
       if (!res.ok) throw new Error(body.message || body.error || 'The tick wasn’t saved.');
-      setMsg({ text: `${m.title} is now under ${depts.join(' + ')}, here and on the Meetings calendar.` });
+      setMsg({ text: depts.length ? `${m.title} is now under ${depts.join(' + ')}, here and on the Meetings calendar.` : `${m.title} has no department ticked now.` });
       void mutate();
     } catch (err) {
-      setTagged((t) => { const n = new Map(t); n.delete(m.key); return n; });
+      setTagged((t) => { const n = new Map(t); if (before) n.set(m.key, before); else n.delete(m.key); return n; });
       setMsg({ text: err instanceof Error ? err.message : 'The tick wasn’t saved.', bad: true });
     }
   };
+
+  /** Tiny Tier 1 boxes on a meeting (as on the Meetings page): tick several to route it to each; filled = ticked. */
+  const deptTicks = (m: SanadMeeting, big = false) => (
+    <span className={'pt-dm-ticks pt-sn-ticks' + (big ? ' pt-dm-ticks-big' : '')} onClick={(e) => e.stopPropagation()} onMouseDown={(e) => e.stopPropagation()}>
+      {TIER1_DEPTS.map((d) => {
+        const on = (m.ticked || []).includes(d.code);
+        const via = !on && (m.depts || []).includes(d.code);
+        return (
+          <button key={d.code} type="button" draggable={false} disabled={busy || !canEdit || !m.event} aria-pressed={on}
+            className={'pt-dm-tick' + (on ? ' pt-dm-tick-on' : via ? ' pt-dm-tick-guess' : '')}
+            style={cssVars({ '--hub': d.color })}
+            title={!m.event ? 'Not on your calendar, so it can’t be ticked here' : `${d.name}${on ? ' · ticked · click to untick' : via ? ' · from Sanad’s Dept · click to tick' : ' · click to tick'}`}
+            onClick={() => void setMeetingDepts(m, on ? (m.ticked || []).filter((c) => c !== d.code) : [...(m.ticked || []), d.code])}>{d.code}</button>
+        );
+      })}
+    </span>
+  );
 
   const pick = (ids: string[], sent = false, label = 'Send to…') => (
     <select
@@ -546,8 +576,12 @@ export default function SanadView() {
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [data, dept, sel, mineOnly, myNames, projects]);
   const currentCount = people.reduce((n, p) => n + p.items.length, 0);
-  // Waiting: every meeting of yours until a department is picked.
-  const shownMeetings = dept ? meetings.filter((m) => m.items.some((i) => inPlace(i) && (!mineOnly || isMine(i.owner)))) : meetings;
+  // Waiting (Dec 9, 2026): a routed meeting leaves the main list. With no department picked
+  // (or the "—" square), only notes not routed to any department show; a department shows
+  // only the notes routed to it (a meeting routed to several shows under each).
+  const shownMeetings = dept
+    ? meetings.filter((m) => m.items.some((i) => inPlace(i) && (!mineOnly || isMine(i.owner))))
+    : meetings.filter((m) => m.items.some((i) => !routed(i)));
   const noProjectCount = dept
     ? (data?.sent || []).filter((x) => inSquare(x) && !known(x.project)).length + meetings.flatMap((m) => m.items).filter((i) => inSquare(i) && !known(i.project)).length
     : 0;
@@ -575,7 +609,7 @@ export default function SanadView() {
 
   const hint = dept
     ? `${square?.name || deptCode} (${deptCode}): pick a project, or drag a meeting onto one.`
-    : 'Pick a department to see its projects. Drop a meeting on a department to file it there (it’s ticked on the Meetings calendar too).';
+    : 'Waiting shows notes not routed to a department yet. Tick the small department boxes on a meeting (several allowed) or drop it on a department to route it (saved on the Meetings calendar too); pick a department to see its notes.';
 
   return (
     <section className={'pt-card pt-sn' + (drag ? ' pt-sn-dragging' : '')}>
@@ -755,10 +789,12 @@ export default function SanadView() {
               {!calNote && shownMeetings.length === 0 && <p className="pt-empty">{meetings.length ? 'No meeting notes waiting here.' : 'No meeting notes waiting for you.'}</p>}
               <div className="pt-sn-row">
                 {shownMeetings.map((m) => (
-                  <button
+                  <div
                     key={m.key}
                     ref={(el) => { if (el) meetRefs.current.set(m.key, el); else meetRefs.current.delete(m.key); }}
-                    type="button"
+                    role="button"
+                    tabIndex={0}
+                    onKeyDown={(e) => { if (e.key === 'Enter' || e.key === ' ') { e.preventDefault(); setOpen((o) => (o === m.key ? null : m.key)); } }}
                     draggable={!busy}
                     onDragStart={(e) => { setHover(m.key); dragStart(m.items.map((i) => i.id), m.title)(e); }}
                     onMouseEnter={() => { if (!drag) setHover(m.key); }}
@@ -771,7 +807,8 @@ export default function SanadView() {
                     <span className="pt-sn-meet-date">{fmtShort(m.date)}</span>
                     <span className="pt-sn-meet-title">{m.title}</span>
                     <span className="pt-sn-badge pt-sn-badge-meet">{m.items.length}</span>
-                  </button>
+                    {deptTicks(m)}
+                  </div>
                 ))}
               </div>
             </div>
@@ -783,6 +820,7 @@ export default function SanadView() {
                 <strong>{openMeeting.title}</strong>
                 <span className="pt-sn-meta">{fmtDay(openMeeting.date)}</span>
                 {openMeeting.link && <a className="pt-sn-meta" href={openMeeting.link} target="_blank" rel="noreferrer">Open notes</a>}
+                {deptTicks(openMeeting, true)}
                 <span className="pt-sn-spacer" />
                 {pick(openMeeting.items.map((i) => i.id), false, 'Send all to…')}
                 <button type="button" className="pt-sn-chip" disabled={busy} onClick={() => void decide(openMeeting.items.map((i) => i.id), 'drop')}>Bin all</button>

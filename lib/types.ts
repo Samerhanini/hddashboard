@@ -391,6 +391,8 @@ export interface SanadMeeting {
   items: SanadPendingItem[];
   /** Tier 1 departments ticked on its calendar meeting (Meetings page). */
   depts?: string[];
+  /** Only the departments ticked on its calendar meeting (Meeting Departments tab), to show and untick the boxes. */
+  ticked?: string[];
   /** Its event on the person's calendar, null when none was found (then it can't be tagged from here). */
   event?: { id: string; ical: string; title: string; start: string } | null;
 }
