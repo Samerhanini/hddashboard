@@ -49,6 +49,7 @@ const EXTRA_COLORS: Record<string, string> = { AI: '#7b4fd6', MK: '#a44a8f', AC:
 const hubColor = (code: string) => tier1Info(code)?.color || EXTRA_COLORS[code] || 'var(--dept-none)';
 
 /** A department square: a Tier 1 department (the Sanad hubs that show under it) or one of the kept extra hubs. */
+const NO_DEPT = 'none';
 type Square = { key: string; code: string; name: string; color: string; hubs: string[]; projects: SanadProject[] };
 
 /** Short label for a 48px project square: the building number (744 / Broad) or initials (RM / Rust). */
@@ -166,15 +167,19 @@ export default function SanadView() {
       return { key: d.code, code: d.code, name: d.name, color: d.color, hubs: hs.map(([h]) => h), projects: hs.flatMap(([, list]) => list) };
     });
     for (const [h, list] of hubs) {
-      if (sanadHubDepts(h).length) continue;
+      if (!h || sanadHubDepts(h).length) continue;
       const code = hubCode(h);
       out.push({ key: `hub:${h}`, code, name: h, color: hubColor(code), hubs: [h], projects: list });
     }
+    // Last: tasks with no Tier 1 department (no hub department, no meeting ticks).
+    out.push({ key: NO_DEPT, code: '—', name: 'No department', color: 'var(--dept-none)', hubs: [], projects: [] });
     return out;
   }, [hubs]);
   const square = squares.find((q) => q.key === dept) || null;
   /** In the picked square: its hub is under it, or its meeting has that department ticked on the Meetings page (so a BS Weekly ticked HD + BS shows under both). */
-  const inSquare = (x: { hub: string; depts?: string[] }) => !!square && (square.hubs.includes(x.hub) || (x.depts || []).includes(square.code));
+  const inSquare = (x: { hub: string; depts?: string[] }) => !!square && (square.key === NO_DEPT
+    ? !sanadHubDepts(x.hub).length && !(x.depts || []).length
+    : square.hubs.includes(x.hub) || (x.depts || []).includes(square.code));
   const deptProjects = square ? square.projects : [];
   /** Departments ticked here a moment ago (meeting key -> codes), shown before Sanad reloads. */
   const [tagged, setTagged] = useState<Map<string, string[]>>(() => new Map());
@@ -617,7 +622,7 @@ export default function SanadView() {
             <div className={'pt-sn-row1' + (dept ? ' pt-sn-has-pick' : '')} role="tablist" aria-label="Departments">
               {squares.map((q, i) => {
                 const n = hubTargets.get(q.key) || 0;
-                const empty = q.hubs.length === 0;
+                const empty = q.hubs.length === 0 && q.key !== NO_DEPT;
                 return (
                   <button
                     key={q.key}
@@ -625,7 +630,7 @@ export default function SanadView() {
                     type="button"
                     role="tab"
                     style={cssVars({ '--hub': q.color, '--i': String(i) })}
-                    className={'pt-sn-hub-tag' + (q.code.length > 3 ? ' pt-sn-hub-tag-long' : '') + (dept === q.key ? ' pt-sn-hub-tag-on' : '') + (empty ? ' pt-sn-hub-tag-empty' : '') + (q.key.startsWith('hub:') ? ' pt-sn-hub-tag-extra' : '') + (n ? ' pt-sn-hit' : '') + (over === `hub:${q.key}` ? ' pt-sn-over' : '')}
+                    className={'pt-sn-hub-tag' + (q.code.length > 3 ? ' pt-sn-hub-tag-long' : '') + (dept === q.key ? ' pt-sn-hub-tag-on' : '') + (empty ? ' pt-sn-hub-tag-empty' : '') + (q.key.startsWith('hub:') || q.key === NO_DEPT ? ' pt-sn-hub-tag-extra' : '') + (n ? ' pt-sn-hit' : '') + (over === `hub:${q.key}` ? ' pt-sn-over' : '')}
                     title={empty ? `${q.name}: no Sanad hub yet` : q.name}
                     aria-selected={dept === q.key}
                     onClick={() => pickDept(q.key)}

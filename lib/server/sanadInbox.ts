@@ -239,19 +239,73 @@ async function loadMockTasks(projects: SanadProject[]): Promise<SanadSentItem[]>
   return out;
 }
 
+/**
+ * Sanad's own meeting-task tabs (Dec 9, 2026): "Meeting Tasks" (Sanad now writes every
+ * meeting's next steps there: Captured, Dept, Project, Task, Owner, Due, Meeting,
+ * Meeting date, Notes link, Approver, Status, ...) and the "Mock Meeting Inbox" test tab
+ * (Dept, Captured, Project, Suggested task, Suggested owner, Due, Source, Link, Action).
+ * Their open rows join Waiting, under the row's department (Dept, plus any meeting
+ * ticks), or "No department". Read-only for now: approving them here isn't wired yet.
+ */
+export const MEETING_TASK_TABS: { tab: string; prefix: string }[] = [
+  { tab: 'Meeting Tasks', prefix: 'MT' },
+  { tab: 'Mock Meeting Inbox', prefix: 'MI' },
+];
+export const isReadOnlyPendingId = (id: string) => MEETING_TASK_TABS.some((t) => id.startsWith(`${t.prefix}|`));
+const OPEN_STATUS = new Set(['', 'pending', 'waiting', 'new', 'open']);
+async function loadMeetingTaskTabs(projects: SanadProject[]): Promise<Raw[]> {
+  const out: Raw[] = [];
+  const got = await Promise.all(MEETING_TASK_TABS.map((t) =>
+    valuesBatchGet(sanadSpreadsheetId(), [`'${t.tab}'!A1:P3000`]).then(([v]) => v || []).catch(() => [] as unknown[][])));
+  MEETING_TASK_TABS.forEach((t, ti) => {
+    const rows = got[ti];
+    if (!rows.length) return;
+    const head = rows[0].map((x) => String(x ?? '').trim().toLowerCase());
+    const exact = (...names: string[]) => head.findIndex((x) => names.includes(x));
+    const c = {
+      dept: exact('dept', 'department'), project: exact('project'), task: exact('task', 'suggested task'), owner: exact('owner', 'suggested owner'),
+      due: exact('due'), meeting: exact('meeting'), mdate: exact('meeting date'), source: exact('source'), link: exact('notes link', 'link'),
+      status: exact('status'), action: exact('action'),
+    };
+    if (c.task < 0) return;
+    rows.slice(1).forEach((r, n) => {
+      const task = cell(r, c.task);
+      if (!task || cell(r, c.action) || !OPEN_STATUS.has(cell(r, c.status).toLowerCase())) return;
+      const code = cell(r, c.dept).toUpperCase().replace(/\s+/g, '');
+      const hub = MOCK_HUB[code] || '';
+      const mdate = isoDay(cell(r, c.mdate));
+      const source = c.source >= 0 ? cell(r, c.source) : `Meeting: ${cell(r, c.meeting)}${mdate ? `, ${mdate}` : ''}`;
+      const { title, date } = parseSource(source);
+      const pname = cell(r, c.project);
+      const own = projects.filter((p) => p.hub === hub);
+      const p = pname ? own.find((x) => x.name.toLowerCase() === pname.toLowerCase()) || projects.find((x) => x.name.toLowerCase() === pname.toLowerCase()) : undefined;
+      const depts = code.split('+').map((x) => tier1Of(x === 'PM' ? 'SK' : x === 'JT' ? '' : x)).filter((x): x is NonNullable<typeof x> => !!x);
+      out.push({
+        id: `${t.prefix}|${n + 2}`, hub, task, owner: cell(r, c.owner), due: isoDay(cell(r, c.due)), source,
+        project: p ? p.key : guessProject(task, own) || '', depts: code === 'JT' ? ['HD', 'BS'] : depts,
+        prefix: t.prefix, row: n + 2, link: cell(r, c.link), title, date, cols: { task: c.task, owner: c.owner, due: c.due, action: c.action },
+      });
+    });
+  });
+  return out;
+}
+
 /** Titles and attached doc ids of the person's calendar events around each date (and the events, to tag a meeting's departments). */
 async function calendarFor(token: string, dates: string[]): Promise<{ titles: Set<string>; docs: Set<string>; events: CalEvent[] } | { error: string }> {
   const titles = new Set<string>();
   const docs = new Set<string>();
   const events: CalEvent[] = [];
   const headers = { Authorization: `Bearer ${token}` };
-  for (const d of dates) {
-    const [y, m, day] = d.split('-').map(Number);
+  // One request over the whole span (Meeting Tasks can hold weeks of meetings), not one per date.
+  const sorted = [...dates].sort();
+  for (const [lo, hi] of sorted.length ? [[sorted[0], sorted[sorted.length - 1]]] : []) {
+    const [y, m, day] = lo.split('-').map(Number);
+    const [y2, m2, day2] = hi.split('-').map(Number);
     const q = new URLSearchParams({
       timeMin: new Date(Date.UTC(y, m - 1, day - 1)).toISOString(),
-      timeMax: new Date(Date.UTC(y, m - 1, day + 2)).toISOString(),
+      timeMax: new Date(Date.UTC(y2, m2 - 1, day2 + 2)).toISOString(),
       singleEvents: 'true',
-      maxResults: '250',
+      maxResults: '2500',
       fields: 'items(id,recurringEventId,iCalUID,summary,start(dateTime,date),attachments(fileId,fileUrl))',
     });
     const res = await fetch(`${CAL_API}/calendars/primary/events?${q.toString()}`, { headers });
@@ -339,7 +393,12 @@ export async function loadSanadPending(token: string | null, previewing: boolean
   ]);
   const deptsOf = meetingDeptsFinder(tags);
   const items = rawItems.map((it) => ({ ...it, depts: deptsOf(it.source) }));
-  const mock = await loadMockTasks(projects);
+  const [mock, tabItems] = await Promise.all([loadMockTasks(projects), loadMeetingTaskTabs(projects)]);
+  // Meeting Tasks rows: skip any already in a hub Inbox (same task + meeting); add meeting ticks.
+  const seenTask = new Set(items.map((it) => approvedKey(it.task, it.source)));
+  const extra = tabItems
+    .filter((it) => !seenTask.has(approvedKey(it.task, it.source)))
+    .map((it) => ({ ...it, depts: [...new Set([...(it.depts || []), ...deptsOf(it.source)])] }));
   const sent: SanadSentItem[] = [
     ...sentRaw.map((x) => ({ id: x.id, hub: x.hub, project: x.project, projectName: x.projectName, task: x.task, owner: x.owner, due: x.due, status: x.status, source: x.source, depts: deptsOf(x.source) })),
     ...mock.map((x) => ({ ...x, depts: [...new Set([...(x.depts || []), ...deptsOf(x.source)])] })),
@@ -358,20 +417,21 @@ export async function loadSanadPending(token: string | null, previewing: boolean
   const base = { projects, people, sent, sentRaw, myNames };
   if (previewing) return { ...base, meetings: [], calendar: 'preview', raw: [] };
   if (!token) return { ...base, meetings: [], calendar: 'unavailable', calendarReason: 'no-token', raw: [] };
-  const dates = [...new Set(items.map((i) => i.date).filter((d): d is string => !!d))];
+  const dates = [...new Set([...items, ...extra].map((i) => i.date).filter((d): d is string => !!d))];
   // With nothing pending, still look at today's calendar so a missing permission shows up at once.
   const cal = await calendarFor(token, dates.length ? dates : [new Date().toISOString().slice(0, 10)]);
   if ('error' in cal) return { ...base, meetings: [], calendar: 'unavailable', calendarReason: cal.error, raw: [] };
-  const mine = items.filter((it) => {
+  const isMine = (it: Raw) => {
     if (!it.date) return false;
     const d = docId(it.link);
     if (d && cal.docs.has(d)) return true;
     const t = norm(it.title);
     return !!t && [...cal.titles].some((x) => x === t || (x.length >= 8 && t.length >= 8 && (x.includes(t) || t.includes(x))));
-  });
+  };
+  const mine = items.filter(isMine);
   // Each meeting's calendar event (its notes doc attached, else same date and title), so a
   // drop on a department square can tick that department on the Meetings calendar.
-  const meetings = groupMeetings(mine).map((m) => {
+  const meetings = groupMeetings([...mine, ...extra.filter(isMine)]).map((m) => {
     const d = docId(m.link);
     const t = norm(m.title);
     const ev = (d && cal.events.find((e) => e.docs.includes(d)))
@@ -411,6 +471,7 @@ export async function decideSanadItems(opts: {
   action: 'approve' | 'drop';
   projectKey?: string;
 }): Promise<{ done: number; project?: string }> {
+  if (opts.ids.some(isReadOnlyPendingId)) throw Object.assign(new Error('Tasks from Sanad’s Meeting Tasks tab can’t be approved from the dashboard yet, so nothing was changed.'), { status: 400 });
   const { projects, raw } = await pendingForWrite(opts.token);
   const byId = new Map(raw.map((r) => [r.id, r]));
   const picked = opts.ids.map((id) => byId.get(id));
@@ -464,6 +525,7 @@ export async function decideSanadItems(opts: {
  * Due), so the edit sticks and approval sends the corrected task.
  */
 export async function editSanadItem(opts: { token: string | null; id: string; task: string; owner: string; due: string | null }): Promise<void> {
+  if (isReadOnlyPendingId(opts.id)) throw Object.assign(new Error('Tasks from Sanad’s Meeting Tasks tab can’t be edited from the dashboard yet.'), { status: 400 });
   const { raw } = await pendingForWrite(opts.token);
   const it = raw.find((r) => r.id === opts.id);
   if (!it) throw Object.assign(new Error('This task was already handled by someone else. The list is refreshed now.'), { status: 409 });
