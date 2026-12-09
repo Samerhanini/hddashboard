@@ -127,7 +127,9 @@ Proforma nightly pull does nothing without it).
   only exception, for now: the Sanad page keeps AI, MK and AC squares after the
   six; Sanad's HD + BS Joint hub shows under both HD and BS. A Sanad task or
   meeting also shows under every department ticked on its calendar meeting
-  (Meetings page ticks, "Meeting Departments" tab; matched by title + date).
+  (Meetings page ticks, "Meeting Departments" tab; matched by the calendar event,
+  else title + date). Dropping a whole meeting on a Tier 1 square on the Sanad page
+  ticks that department on the meeting's calendar event too (two-way).
 - **Tier 2** — portfolio squares: **All, HG, AX, HR** on project pages;
   **All, HG, HR, 3D** in SK (from the Properties tab on the Roles Matrix sheet).
   The 2 Kirk/JK projects show only under All.

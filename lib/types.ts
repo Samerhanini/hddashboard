@@ -387,6 +387,10 @@ export interface SanadMeeting {
   /** The Gemini notes doc. */
   link: string;
   items: SanadPendingItem[];
+  /** Tier 1 departments ticked on its calendar meeting (Meetings page). */
+  depts?: string[];
+  /** Its event on the person's calendar, null when none was found (then it can't be tagged from here). */
+  event?: { id: string; ical: string; title: string; start: string } | null;
 }
 
 /** An open task already on a hub's Tasks tab (sent to a project), for the project filter. */
