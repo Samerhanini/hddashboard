@@ -1,3 +1,4 @@
+import { tier1Of } from '../departments';
 import { loadMeetingDepts } from './meetingDepts';
 import type { MeetingDeptRow, SanadMeeting, SanadPending, SanadPendingItem, SanadProject, SanadSentItem } from '../types';
 import { bust } from './cache';
@@ -202,6 +203,42 @@ async function loadRaw(): Promise<{ projects: SanadProject[]; people: { hub: str
 
 type CalEvent = { id: string; series: string; ical: string; title: string; start: string; docs: string[] };
 
+/**
+ * Test tab (Dec 9, 2026): "Mock Meeting Tasks" on Sanad's sheet holds approved-task rows
+ * (Dept, Project, Task, Owner, Due, Priority, Status, Next step / notes, Source, Added,
+ * Approved by) for trying the Sanad page. They show as current tasks under their
+ * department, read-only (they are not on a hub's Tasks tab, so moves refuse them).
+ * SANAD_MOCK_TAB names the tab; set it to "off" to hide them.
+ */
+const MOCK_HUB: Record<string, string> = {
+  HD: 'Development', 'HD+BS': 'HD + BS Joint', JT: 'HD + BS Joint', BS: 'Brick Studios', UC: 'Urban Core',
+  SK: 'Property Management', PM: 'Property Management', AI: 'AI', MK: 'Marketing', AC: 'Accounting',
+};
+async function loadMockTasks(projects: SanadProject[]): Promise<SanadSentItem[]> {
+  const tab = (process.env.SANAD_MOCK_TAB ?? 'Mock Meeting Tasks').trim();
+  if (!tab || tab.toLowerCase() === 'off') return [];
+  let rows: unknown[][] = [];
+  try { [rows = []] = await valuesBatchGet(sanadSpreadsheetId(), [`'${tab}'!A1:K1000`]); } catch { return []; }
+  if (!rows.length) return [];
+  const head = rows[0].map((x) => String(x ?? '').trim().toLowerCase());
+  const col = (name: string) => head.findIndex((x) => x === name || x.startsWith(name));
+  const c = { dept: col('dept'), project: col('project'), task: col('task'), owner: col('owner'), due: col('due'), status: col('status'), source: col('source') };
+  if (c.task < 0 || c.dept < 0) return [];
+  const out: SanadSentItem[] = [];
+  rows.slice(1).forEach((r, n) => {
+    const task = cell(r, c.task);
+    const status = cell(r, c.status);
+    const code = cell(r, c.dept).toUpperCase().replace(/\s+/g, '');
+    const hub = MOCK_HUB[code];
+    if (!task || !hub || CLOSED_STATUS.has(status.toLowerCase())) return;
+    const pname = cell(r, c.project);
+    const p = pname ? projects.find((x) => x.hub === hub && x.name.toLowerCase() === pname.toLowerCase()) : undefined;
+    const depts = code.split('+').map((x) => tier1Of(x === 'PM' ? 'SK' : x)).filter((x): x is NonNullable<typeof x> => !!x);
+    out.push({ id: `MOCK|${n + 2}`, hub, project: p ? p.key : '', projectName: pname, task, owner: cell(r, c.owner), due: isoDay(cell(r, c.due)), status: status || 'Not started', source: cell(r, c.source), depts });
+  });
+  return out;
+}
+
 /** Titles and attached doc ids of the person's calendar events around each date (and the events, to tag a meeting's departments). */
 async function calendarFor(token: string, dates: string[]): Promise<{ titles: Set<string>; docs: Set<string>; events: CalEvent[] } | { error: string }> {
   const titles = new Set<string>();
@@ -302,7 +339,11 @@ export async function loadSanadPending(token: string | null, previewing: boolean
   ]);
   const deptsOf = meetingDeptsFinder(tags);
   const items = rawItems.map((it) => ({ ...it, depts: deptsOf(it.source) }));
-  const sent: SanadSentItem[] = sentRaw.map((x) => ({ id: x.id, hub: x.hub, project: x.project, projectName: x.projectName, task: x.task, owner: x.owner, due: x.due, status: x.status, source: x.source, depts: deptsOf(x.source) }));
+  const mock = await loadMockTasks(projects);
+  const sent: SanadSentItem[] = [
+    ...sentRaw.map((x) => ({ id: x.id, hub: x.hub, project: x.project, projectName: x.projectName, task: x.task, owner: x.owner, due: x.due, status: x.status, source: x.source, depts: deptsOf(x.source) })),
+    ...mock.map((x) => ({ ...x, depts: [...new Set([...(x.depts || []), ...deptsOf(x.source)])] })),
+  ];
   // The names this person goes by on Sanad's Team tabs (matched by email), for "My tasks only".
   const myNames = (() => {
     if (!me) return [];
@@ -466,6 +507,7 @@ export async function restoreSanadItems(opts: { ids: string[]; name: string }): 
  * Any Admin with the Sanad view can do this (not limited to their meetings).
  */
 export async function moveSentTasks(opts: { ids: string[]; projectKey: string | null; name: string }): Promise<{ done: number; project?: string; removed: { prefix: string; values: unknown[] }[] }> {
+  if (opts.ids.some((id) => id.startsWith('MOCK|'))) throw Object.assign(new Error('Test tasks from the Mock Meeting Tasks tab are read-only, so nothing was changed.'), { status: 400 });
   const { projects, sent } = await loadRaw();
   const byId = new Map(sent.map((r) => [r.id, r]));
   const picked = opts.ids.map((id) => byId.get(id));
