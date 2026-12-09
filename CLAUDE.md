@@ -247,9 +247,9 @@ Proforma nightly pull does nothing without it).
   sheet, keeps the built-in defaults.
 - **Agenda notes**: auto-matched from the latest 5 meeting notes (closest line
   per task, threshold 2 matched tokens, first names only, each line used once).
-  Manual notes (the `+` button) save to the Task Notes tab **and** post as a
-  comment on the Zoho Projects task (posted as Samer); sheet save wins if
-  Zoho fails. Clearing a note posts nothing.
+  Manual notes (the `+` button) save to the Task Notes tab only. Since Dec 9
+  (Aldeeri: "i dont want writing access to zoho project") they no longer post a
+  comment on the Zoho task; the dashboard writes nothing to Zoho Projects.
 - **Proforma tab**: reads the HDFM master model (Client Input tab). The service
   account is Editor on the HDFM (shared Dec 3); dashboard writes are limited to
   the 'Active in model' tick and New scenario. Snapshots live in the roster
@@ -323,8 +323,10 @@ Proforma nightly pull does nothing without it).
 - **Never print, repeat, or log any token, client secret, or key.** (Samer's
   rule, Nov 26, 2026.)
 - **No writes to Zoho CRM or Zoho Projects without Samer's explicit go-ahead
-  each time** — no merges, deletes, department pushes, or task edits. The only
-  Zoho write path built is Agenda-note comments (above). Read-only is fine.
+  each time** — no merges, deletes, department pushes, or task edits. Zoho
+  Projects is read-only for the dashboard (Aldeeri, Dec 9, 2026; the old
+  Agenda-note comment write was removed). Sanad tasks stay in the dashboard and
+  Sanad's sheet, in their own colour.
 - **Never show `budget.cost_per_hour`** (internal staff cost). Billable rates
   only (`invoice` field, falling back to `budget.rate_per_hour`).
 - Verify every change live on production before reporting it done. Treat
