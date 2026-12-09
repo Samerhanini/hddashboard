@@ -177,9 +177,12 @@ export default function SanadView() {
   }, [hubs]);
   const square = squares.find((q) => q.key === dept) || null;
   /** In the picked square: its hub is under it, or its meeting has that department ticked on the Meetings page (so a BS Weekly ticked HD + BS shows under both). */
-  const inSquare = (x: { hub: string; depts?: string[] }) => !!square && (square.key === NO_DEPT
-    ? !sanadHubDepts(x.hub).length && !(x.depts || []).length
-    : square.hubs.includes(x.hub) || (x.depts || []).includes(square.code));
+  const inQ = (q: Square, x: { hub: string; depts?: string[] }): boolean => q.key === NO_DEPT
+    ? !routed(x)
+    : q.hubs.includes(x.hub) || (x.depts || []).includes(q.code);
+  /** Routed: the task sits under at least one department square (its hub, or a department ticked on its meeting). */
+  const routed = (x: { hub: string; depts?: string[] }) => squares.some((q) => q.key !== NO_DEPT && inQ(q, x));
+  const inSquare = (x: { hub: string; depts?: string[] }) => !!square && inQ(square, x);
   const deptProjects = square ? square.projects : [];
   /** Departments ticked here a moment ago (meeting key -> codes), shown before Sanad reloads. */
   const [tagged, setTagged] = useState<Map<string, string[]>>(() => new Map());
@@ -546,8 +549,12 @@ export default function SanadView() {
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [data, dept, sel, mineOnly, myNames, projects]);
   const currentCount = people.reduce((n, p) => n + p.items.length, 0);
-  // Waiting: every meeting of yours until a department is picked.
-  const shownMeetings = dept ? meetings.filter((m) => m.items.some((i) => inPlace(i) && (!mineOnly || isMine(i.owner)))) : meetings;
+  // Waiting (Dec 9, 2026): a routed meeting leaves the main list. With no department picked
+  // (or the "—" square), only notes not routed to any department show; a department shows
+  // only the notes routed to it (a meeting routed to several shows under each).
+  const shownMeetings = dept
+    ? meetings.filter((m) => m.items.some((i) => inPlace(i) && (!mineOnly || isMine(i.owner))))
+    : meetings.filter((m) => m.items.some((i) => !routed(i)));
   const noProjectCount = dept
     ? (data?.sent || []).filter((x) => inSquare(x) && !known(x.project)).length + meetings.flatMap((m) => m.items).filter((i) => inSquare(i) && !known(i.project)).length
     : 0;
@@ -575,7 +582,7 @@ export default function SanadView() {
 
   const hint = dept
     ? `${square?.name || deptCode} (${deptCode}): pick a project, or drag a meeting onto one.`
-    : 'Pick a department to see its projects. Drop a meeting on a department to file it there (it’s ticked on the Meetings calendar too).';
+    : 'Waiting shows notes not routed to a department yet. Drop a meeting on a department to route it there (it’s ticked on the Meetings calendar too); pick a department to see its notes.';
 
   return (
     <section className={'pt-card pt-sn' + (drag ? ' pt-sn-dragging' : '')}>

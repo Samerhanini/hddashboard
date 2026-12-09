@@ -133,7 +133,9 @@ Proforma nightly pull does nothing without it).
   Sanad's "Meeting Tasks" tab (every meeting's next steps, written by Sanad) and the
   "Mock Meeting Inbox" test tab join Waiting under their Dept (PM = SK) plus meeting
   ticks; tasks with no Tier 1 department sit under the "—" (No department) square at
-  the end of the row. The tab holds every task and the dashboard decides them in place:
+  the end of the row. Waiting with no department picked shows only meetings not routed
+  to any department (same as "—"); a routed meeting (its hub, or a ticked department)
+  leaves that list and shows under each department it is routed to. The tab holds every task and the dashboard decides them in place:
   approve writes Status "Approved", Decided by / at, Project and Dept on the row (nothing
   is copied to a hub Tasks tab); drop writes "Dropped" (Undo puts back "Pending"); edit
   writes Task / Owner / Due. Approved rows show as current tasks (move = new Project/Dept,
