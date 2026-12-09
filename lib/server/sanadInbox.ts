@@ -1,4 +1,5 @@
-import type { SanadMeeting, SanadPending, SanadPendingItem, SanadProject, SanadSentItem } from '../types';
+import { loadMeetingDepts } from './meetingDepts';
+import type { MeetingDeptRow, SanadMeeting, SanadPending, SanadPendingItem, SanadProject, SanadSentItem } from '../types';
 import { bust } from './cache';
 import { deleteRowsFor, sheetIdsFor, sheetsReady, valuesAppendFor, valuesBatchGet, valuesBatchUpdateFor } from './googleSheets';
 import { HUBS, sanadSpreadsheetId } from './sanad';
@@ -199,10 +200,13 @@ async function loadRaw(): Promise<{ projects: SanadProject[]; people: { hub: str
   return { projects, people, items, sent };
 }
 
-/** Titles and attached doc ids of the person's calendar events around each date. */
-async function calendarFor(token: string, dates: string[]): Promise<{ titles: Set<string>; docs: Set<string> } | { error: string }> {
+type CalEvent = { id: string; series: string; ical: string; title: string; start: string; docs: string[] };
+
+/** Titles and attached doc ids of the person's calendar events around each date (and the events, to tag a meeting's departments). */
+async function calendarFor(token: string, dates: string[]): Promise<{ titles: Set<string>; docs: Set<string>; events: CalEvent[] } | { error: string }> {
   const titles = new Set<string>();
   const docs = new Set<string>();
+  const events: CalEvent[] = [];
   const headers = { Authorization: `Bearer ${token}` };
   for (const d of dates) {
     const [y, m, day] = d.split('-').map(Number);
@@ -211,7 +215,7 @@ async function calendarFor(token: string, dates: string[]): Promise<{ titles: Se
       timeMax: new Date(Date.UTC(y, m - 1, day + 2)).toISOString(),
       singleEvents: 'true',
       maxResults: '250',
-      fields: 'items(summary,attachments(fileId,fileUrl))',
+      fields: 'items(id,recurringEventId,iCalUID,summary,start(dateTime,date),attachments(fileId,fileUrl))',
     });
     const res = await fetch(`${CAL_API}/calendars/primary/events?${q.toString()}`, { headers });
     if (!res.ok) {
@@ -223,17 +227,47 @@ async function calendarFor(token: string, dates: string[]): Promise<{ titles: Se
       console.error('sanad calendar lookup failed', res.status, why);
       return { error: why };
     }
-    const body = (await res.json().catch(() => ({}))) as { items?: { summary?: string; attachments?: { fileId?: string; fileUrl?: string }[] }[] };
+    const body = (await res.json().catch(() => ({}))) as { items?: { id?: string; recurringEventId?: string; iCalUID?: string; summary?: string; start?: { dateTime?: string; date?: string }; attachments?: { fileId?: string; fileUrl?: string }[] }[] };
     for (const ev of body.items || []) {
       if (ev.summary) titles.add(norm(ev.summary));
+      const evDocs: string[] = [];
       for (const a of ev.attachments || []) {
-        if (a.fileId) docs.add(a.fileId);
+        if (a.fileId) evDocs.push(a.fileId);
         const m = (a.fileUrl || '').match(/\/d\/([\w-]{20,})/);
-        if (m) docs.add(m[1]);
+        if (m) evDocs.push(m[1]);
       }
+      evDocs.forEach((x) => docs.add(x));
+      const start = ev.start?.dateTime || ev.start?.date || '';
+      if (ev.id && start && !events.some((x) => x.id === ev.id)) events.push({ id: ev.id, series: ev.recurringEventId || '', ical: ev.iCalUID || '', title: ev.summary || '', start, docs: evDocs });
     }
   }
-  return { titles, docs };
+  return { titles, docs, events };
+}
+
+/**
+ * Departments ticked on the calendar meeting a Sanad item came from (Meetings page,
+ * "Meeting Departments" tab): same date (the event's start) and the same title, or
+ * one title holding the other once both are 8+ characters, as the calendar check does.
+ */
+function meetingDeptsFinder(rows: MeetingDeptRow[]) {
+  const byDate = new Map<string, MeetingDeptRow[]>();
+  for (const r of rows) {
+    if (!r.depts.length) continue;
+    const d = r.start.slice(0, 10);
+    if (!byDate.has(d)) byDate.set(d, []);
+    byDate.get(d)!.push(r);
+  }
+  return (source: string): string[] => {
+    const { title, date } = parseSource(source);
+    const t = norm(title);
+    if (!date || !t) return [];
+    const out = new Set<string>();
+    for (const r of byDate.get(date) || []) {
+      const x = norm(r.title);
+      if (x === t || (x.length >= 8 && t.length >= 8 && (x.includes(t) || t.includes(x)))) r.depts.forEach((d) => out.add(d));
+    }
+    return [...out];
+  };
 }
 
 const docId = (link: string) => (link.match(/\/d\/([\w-]{20,})/) || [])[1] || '';
@@ -248,7 +282,7 @@ function groupMeetings(items: Raw[]): SanadMeeting[] {
       out.set(key, m);
     }
     if (!m.link && it.link) m.link = it.link;
-    m.items.push({ id: it.id, hub: it.hub, task: it.task, owner: it.owner, due: it.due, source: it.source, project: it.project });
+    m.items.push({ id: it.id, hub: it.hub, task: it.task, owner: it.owner, due: it.due, source: it.source, project: it.project, depts: it.depts || [] });
   }
   return [...out.values()].sort((a, b) => (b.date || '').localeCompare(a.date || '') || a.title.localeCompare(b.title));
 }
@@ -261,8 +295,14 @@ function groupMeetings(items: Raw[]): SanadMeeting[] {
  */
 export async function loadSanadPending(token: string | null, previewing: boolean, me?: { email: string; name: string }): Promise<SanadPending & { raw: Raw[]; sentRaw: SentRaw[] }> {
   if (!sheetsReady()) return { projects: [], people: [], meetings: [], sent: [], myNames: [], calendar: 'sample', raw: [], sentRaw: [] };
-  const { projects, people: team, items, sent: sentRaw } = await loadRaw();
-  const sent: SanadSentItem[] = sentRaw.map((x) => ({ id: x.id, hub: x.hub, project: x.project, projectName: x.projectName, task: x.task, owner: x.owner, due: x.due, status: x.status, source: x.source }));
+  const [{ projects, people: team, items: rawItems, sent: sentRaw }, tags] = await Promise.all([
+    loadRaw(),
+    // Meeting department ticks are extra: if the tab can't be read, Sanad still loads.
+    loadMeetingDepts().then((r) => r.rows).catch(() => [] as MeetingDeptRow[]),
+  ]);
+  const deptsOf = meetingDeptsFinder(tags);
+  const items = rawItems.map((it) => ({ ...it, depts: deptsOf(it.source) }));
+  const sent: SanadSentItem[] = sentRaw.map((x) => ({ id: x.id, hub: x.hub, project: x.project, projectName: x.projectName, task: x.task, owner: x.owner, due: x.due, status: x.status, source: x.source, depts: deptsOf(x.source) }));
   // The names this person goes by on Sanad's Team tabs (matched by email), for "My tasks only".
   const myNames = (() => {
     if (!me) return [];
@@ -288,7 +328,25 @@ export async function loadSanadPending(token: string | null, previewing: boolean
     const t = norm(it.title);
     return !!t && [...cal.titles].some((x) => x === t || (x.length >= 8 && t.length >= 8 && (x.includes(t) || t.includes(x))));
   });
-  return { ...base, meetings: groupMeetings(mine), calendar: 'ok', raw: mine };
+  // Each meeting's calendar event (its notes doc attached, else same date and title), so a
+  // drop on a department square can tick that department on the Meetings calendar.
+  const meetings = groupMeetings(mine).map((m) => {
+    const d = docId(m.link);
+    const t = norm(m.title);
+    const ev = (d && cal.events.find((e) => e.docs.includes(d)))
+      || cal.events.find((e) => {
+        if (e.start.slice(0, 10) !== m.date) return false;
+        const x = norm(e.title);
+        return !!x && !!t && (x === t || (x.length >= 8 && t.length >= 8 && (x.includes(t) || t.includes(x))));
+      });
+    // A tick on a repeating meeting is saved under the series id (or shares its iCal UID).
+    const fromTags = ev ? tags.filter((r) => r.id === ev.id || (!!ev.series && r.id === ev.series) || (!!ev.ical && r.ical === ev.ical)).flatMap((r) => r.depts) : [];
+    const depts = [...new Set([...fromTags, ...m.items.flatMap((i) => i.depts || [])])];
+    return { ...m, depts,
+    // Saved under the series id for a repeating meeting, as the Meetings page does.
+    event: ev ? { id: ev.series || ev.id, ical: ev.ical, title: ev.title, start: ev.start } : null };
+  });
+  return { ...base, meetings, calendar: 'ok', raw: mine };
 }
 
 /** The person's pending items for a write; a calendar failure is its own error, not "already handled". */
