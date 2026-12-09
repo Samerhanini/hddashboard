@@ -131,9 +131,13 @@ Proforma nightly pull does nothing without it).
   else title + date). Dropping a whole meeting on a Tier 1 square on the Sanad page
   ticks that department on the meeting's calendar event too (two-way).
   Sanad's "Meeting Tasks" tab (every meeting's next steps, written by Sanad) and the
-  "Mock Meeting Inbox" test tab join Waiting, read-only for now, under their Dept
-  (PM = SK) plus meeting ticks; tasks with no Tier 1 department sit under the "—"
-  (No department) square at the end of the row.
+  "Mock Meeting Inbox" test tab join Waiting under their Dept (PM = SK) plus meeting
+  ticks; tasks with no Tier 1 department sit under the "—" (No department) square at
+  the end of the row. The tab holds every task and the dashboard decides them in place:
+  approve writes Status "Approved", Decided by / at, Project and Dept on the row (nothing
+  is copied to a hub Tasks tab); drop writes "Dropped" (Undo puts back "Pending"); edit
+  writes Task / Owner / Due. Approved rows show as current tasks (move = new Project/Dept,
+  bin = Status "Removed"), skipped if the same task + meeting is already on a hub Tasks tab.
 - **Tier 2** — portfolio squares: **All, HG, AX, HR** on project pages;
   **All, HG, HR, 3D** in SK (from the Properties tab on the Roles Matrix sheet).
   The 2 Kirk/JK projects show only under All.
