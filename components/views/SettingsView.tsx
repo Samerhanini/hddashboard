@@ -684,7 +684,7 @@ function AgendaPanel() {
                       onChange={(e) => edit(dept, { days: e.target.value.replace(/\D/g, '').slice(0, 2) }, 800)} onBlur={() => flush(dept)} />
                   </label>
                   <label className="pt-set-field">
-                    <span className="pt-set-label">Tasks per card</span>
+                    <span className="pt-set-label">Unstarred tasks shown</span>
                     <input className="pt-acc-input pt-ag-set-num" inputMode="numeric" value={d.per_card}
                       placeholder={String(isAll ? AGENDA_DEFAULTS.perCard : def.perCard)}
                       onChange={(e) => edit(dept, { per_card: e.target.value.replace(/\D/g, '').slice(0, 2) }, 800)} onBlur={() => flush(dept)} />

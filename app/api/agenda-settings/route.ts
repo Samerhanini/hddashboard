@@ -45,7 +45,7 @@ export async function POST(req: NextRequest) {
     const was = (k: keyof typeof next) => (old ? String(old[k] || '') : '');
     const entries: string[] = [];
     if (was('days') !== next.days) entries.push(next.days ? `set ${where} to look ${next.days} days ahead` : `set ${where} back to the usual look-ahead`);
-    if (was('per_card') !== next.per_card) entries.push(next.per_card ? `set ${where} to show ${next.per_card} task${next.per_card === '1' ? '' : 's'} per card` : `set ${where} back to the usual tasks per card`);
+    if (was('per_card') !== next.per_card) entries.push(next.per_card ? `set ${where} to show ${next.per_card} unstarred task${next.per_card === "1" ? "" : "s"} on each card` : `set ${where} back to showing only starred tasks on each card`);
     if (was('starred_only') !== next.starred_only) entries.push(next.starred_only === 'yes' ? `made ${where} open on Starred only` : next.starred_only === 'no' ? `made ${where} open showing every task` : `set ${where} back to the usual Starred only`);
     if (was('hide') !== next.hide) entries.push(next.hide ? `hid “${next.hide}” task lists on ${where}` : `stopped hiding task lists on ${where}`);
     if (was('first') !== next.first) entries.push(next.first ? `put “${next.first}” task lists first on ${where}` : `put ${where} back in Zoho’s order`);

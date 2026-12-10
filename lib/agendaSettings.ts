@@ -10,7 +10,7 @@ export interface AgendaSettingsRow {
   dept: string;
   /** Days ahead counted as "this week"; later tasks fold under Later. '' = default. */
   days: string;
-  /** Other tasks shown on a card before "+ more". '' = default. */
+  /** Unstarred tasks shown on a card before the fold (Dec 10: the board folds everything unstarred by default). '' = default. */
   per_card: string;
   /** 'yes' / 'no' / '' (default): the board opens with Starred only on. */
   starred_only: string;
@@ -24,7 +24,7 @@ export interface AgendaSettingsRow {
 
 export interface AgendaSettings { days: number; perCard: number; starredOnly: boolean; hide: string[]; first: string[] }
 
-export const AGENDA_DEFAULTS: AgendaSettings = { days: 14, perCard: 3, starredOnly: false, hide: [], first: [] };
+export const AGENDA_DEFAULTS: AgendaSettings = { days: 14, perCard: 0, starredOnly: false, hide: [], first: [] };
 
 export const words = (s: string): string[] => String(s || '').split(',').map((w) => w.trim().toLowerCase()).filter(Boolean);
 

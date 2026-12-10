@@ -36,6 +36,8 @@ export interface DashboardState {
   canManageAccess: boolean;
   /** True when the user may open the Properties (SK) page: no rule, Super Admin / Admin, or an SK tick. */
   canSeeProperties: boolean;
+  /** Whether this person's sidebar shows a Tier 1 square (only departments they can access). */
+  canSeeSection: (key: SectionKey) => boolean;
   /** Feature rollout (Settings → Features): may the user use this project view? Super Admins and Admins always may. */
   hasFeature: (f: Feature) => boolean;
   /** Settings → Preview as: who the admin is viewing as (null = themselves). Admins only. */
