@@ -1217,3 +1217,19 @@ body{padding:12px 24px 24px}
 .pt-sn-week-label{font-size:12px;font-weight:600;text-transform:none;letter-spacing:0;color:var(--color-fg)}
 .pt-sn-undated{display:flex;flex-wrap:wrap;gap:6px;align-items:center;margin-top:8px}
 .pt-sn-inbox .pt-sn-inbox-head{flex-wrap:wrap}
+/* Meetings page, one view (Dec 10, 2026): compact Transcripts week lined up over the calendar's day columns. */
+.pt-sn-tweek{grid-template-columns:108px repeat(7,minmax(0,1fr));gap:0}
+.pt-sn-tweek::before{content:"";grid-column:1}
+.pt-sn-tweek .pt-sn-day{min-height:64px;margin:0 2px;padding:3px}
+.pt-sn-tweek .pt-sn-day-cards{gap:4px}
+.pt-sn-tweek .pt-sn-meet{min-height:52px;padding:5px 6px 18px;font-size:11.5px}
+.pt-sn-tweek .pt-sn-meet-title{display:-webkit-box;-webkit-line-clamp:2;-webkit-box-orient:vertical;overflow:hidden}
+.pt-sn-tweek .pt-sn-meet:not(.pt-sn-meet-done){box-shadow:0 0 0 2px color-mix(in srgb, #7b4fd6 35%, transparent);border-color:#7b4fd6}
+.pt-sn-tweek .pt-sn-meet-on:not(.pt-sn-meet-done){box-shadow:inset 0 0 0 2px #7b4fd6, 0 0 0 2px color-mix(in srgb, #7b4fd6 35%, transparent)}
+.pt-sn-meet-done{opacity:.5;cursor:pointer;min-height:40px!important;padding-bottom:5px!important;background:var(--color-panel);border-style:dashed}
+.pt-sn-meet-done:hover,.pt-sn-meet-done.pt-sn-meet-on{opacity:.9}
+.pt-sn-badge-done{background:var(--color-fg-muted)}
+.pt-sn-cal{margin-top:14px}
+.pt-sn-cal .pt-ag2-bar{margin-bottom:4px}
+.pt-dm-ev.pt-dm-linked,.pt-dm-adev.pt-dm-linked{outline:2px dashed #7b4fd6;outline-offset:1px;z-index:4}
+.pt-sn-task-done{opacity:.85;cursor:default}

@@ -113,7 +113,9 @@ function guessDepts(title: string, projects: ProjectRow[]): { depts: string[]; p
 /** Where a meeting's department ticks are saved: the series id for a repeating meeting, else the event id. */
 const tagKey = (e: { id: string; series?: string }) => e.series || e.id;
 
-export function MeetingsWeek({ code, allProjects, previewing }: { code: string; allProjects: ProjectRow[]; previewing: boolean }) {
+/** week / onWeek: the Meetings page drives the week from its Transcripts row (one arrow for both);
+ *  embedded hides this calendar's own arrows then. */
+export function MeetingsWeek({ code, allProjects, previewing, week, onWeek, embedded = false }: { code: string; allProjects: ProjectRow[]; previewing: boolean; week?: Date; onWeek?: (d: Date) => void; embedded?: boolean }) {
   const { canEdit } = useDashboard();
   const tags = useMeetingDepts();
   /** Ticks saved (or being saved) since the last load: event id -> departments. */
@@ -125,7 +127,9 @@ export function MeetingsWeek({ code, allProjects, previewing }: { code: string; 
     if (tags.status === 'ok') for (const r of tags.data) { byId.set(r.id, r.depts); if (r.ical) byIcal.set(r.ical, r.depts); }
     return { byId, byIcal };
   }, [tags.status, tags.data]);
-  const [monday, setMonday] = useState(() => mondayOf(new Date()));
+  const [ownMonday, setOwnMonday] = useState(() => mondayOf(new Date()));
+  const monday = week || ownMonday;
+  const setMonday = (f: (m: Date) => Date) => { const next = f(monday); if (onWeek) onWeek(next); else setOwnMonday(next); };
   const [deptOnly, setDeptOnly] = useState(false);
   const [edit, setEdit] = useState<EditState | null>(null);
   // One day either side, so meetings near midnight in another time zone still land on the right local day.
@@ -176,10 +180,10 @@ export function MeetingsWeek({ code, allProjects, previewing }: { code: string; 
   return (
     <div className="pt-dm-week">
       <div className="pt-ag2-bar">
-        <button type="button" className="pt-print-btn" aria-label="Previous week" onClick={() => setMonday((m) => addDays(m, -7))}>‹</button>
-        <span className="pt-ag2-h">{range}</span>
-        <button type="button" className="pt-print-btn" aria-label="Next week" onClick={() => setMonday((m) => addDays(m, 7))}>›</button>
-        {!thisWeek && <button type="button" className="pt-print-btn" onClick={() => setMonday(mondayOf(new Date()))}>This week</button>}
+        {!embedded && <button type="button" className="pt-print-btn" aria-label="Previous week" onClick={() => setMonday((m) => addDays(m, -7))}>‹</button>}
+        <span className="pt-ag2-h">{embedded ? 'Calendar · ' : ''}{range}</span>
+        {!embedded && <button type="button" className="pt-print-btn" aria-label="Next week" onClick={() => setMonday((m) => addDays(m, 7))}>›</button>}
+        {!embedded && !thisWeek && <button type="button" className="pt-print-btn" onClick={() => setMonday(() => mondayOf(new Date()))}>This week</button>}
         <span className="pt-ag2-cnt" style={{ background: 'var(--hub)' }}>{shown.length}</span>
         <span className="pt-sn-spacer" style={{ flex: 1 }} />
         <button type="button" className="pt-print-btn" aria-pressed={!deptOnly} onClick={() => setDeptOnly(false)}>My calendar</button>
@@ -309,7 +313,7 @@ function WeekGrid({ days, items, loading, today, now, onOpen, onCreate, onTag }:
           <div className="pt-dm-zone" style={{ gridColumn: `span ${ZONES.length}` }}>All day</div>
           {days.map((d) => (
             <div key={localDay(d)} className="pt-dm-adcell">
-              {allDay.filter((x) => x.day === localDay(d)).map((x) => <button type="button" key={x.e.id} className={'pt-dm-adev' + (x.hit ? ' pt-dm-hit' : '') + (x.e.response === 'declined' ? ' pt-dm-ev-declined' : '')} title={x.e.summary} onClick={() => onOpen(x)}>{x.e.summary}</button>)}
+              {allDay.filter((x) => x.day === localDay(d)).map((x) => <button type="button" key={x.e.id} data-ev-id={x.e.id} data-ev-day={x.day} data-ev-title={x.e.summary} className={'pt-dm-adev' + (x.hit ? ' pt-dm-hit' : '') + (x.e.response === 'declined' ? ' pt-dm-ev-declined' : '')} title={x.e.summary} onClick={() => onOpen(x)}>{x.e.summary}</button>)}
             </div>
           ))}
         </div>
@@ -357,7 +361,7 @@ function MeetingBlock({ x, onTag, over, style, onOpen }: { x: GridItem; onTag: T
   const tip = [e.summary, `${fmtTime(start)} – ${fmtTime(end)} (yours) · NJ ${hourIn(start, ZONES[0].tz)}–${hourIn(end, ZONES[0].tz)} · Amman ${hourIn(start, ZONES[1].tz)}–${hourIn(end, ZONES[1].tz)}`,
     `${e.attendees} ${e.attendees === 1 ? 'person' : 'people'}${e.organizer ? ' · organizer ' + e.organizer : ''}${answer ? ' · ' + answer : ''}`, e.location].filter(Boolean).join('\n');
   return (
-    <div className={'pt-dm-ev' + (hit ? ' pt-dm-hit' : '') + (over ? ' pt-dm-over' : '') + (short ? ' pt-dm-ev-short' : '') + (e.response === 'needsAction' || e.response === 'tentative' ? ' pt-dm-ev-tent' : '') + (e.response === 'declined' ? ' pt-dm-ev-declined' : '') + (e.kind ? ' pt-dm-ev-' + e.kind : '') + (x.depts.length ? '' : ' pt-dm-untagged') + (ticks ? ' pt-dm-ev-ticks' : '') + (mins < 75 ? ' pt-dm-ev-1line' : '')} style={style} title={tip} role="button" tabIndex={0}
+    <div className={'pt-dm-ev' + (hit ? ' pt-dm-hit' : '') + (over ? ' pt-dm-over' : '') + (short ? ' pt-dm-ev-short' : '') + (e.response === 'needsAction' || e.response === 'tentative' ? ' pt-dm-ev-tent' : '') + (e.response === 'declined' ? ' pt-dm-ev-declined' : '') + (e.kind ? ' pt-dm-ev-' + e.kind : '') + (x.depts.length ? '' : ' pt-dm-untagged') + (ticks ? ' pt-dm-ev-ticks' : '') + (mins < 75 ? ' pt-dm-ev-1line' : '')} style={style} title={tip} role="button" tabIndex={0} data-ev-id={e.id} data-ev-day={x.day} data-ev-title={e.summary}
       onClick={(ev) => { if ((ev.target as HTMLElement).closest('a')) return; onOpen(); }}
       onKeyDown={(ev) => { if (ev.key === 'Enter') onOpen(); }}>
       <span className="pt-dm-mt">{e.summary}</span>

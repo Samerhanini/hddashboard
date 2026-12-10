@@ -160,6 +160,12 @@ Proforma nightly pull does nothing without it).
   meetings), "This week", and a "No date" strip. Approved Meeting Tasks rows now reach the Agenda and
   "my tasks": `loadSanadTasks` adds them (`loadApprovedMeetingTasks` in `lib/server/sanadInbox.ts`), and a
   Zoho project name written as Project ("HD24COMM-Main") matches that project exactly or by building.
+  Later Dec 10 (Aldeeri): the Meetings page is ONE view, no Notes / Calendar tabs: department + project squares,
+  then **Transcripts** (every meeting's notes in a compact week lined up over the calendar's day columns; cards
+  with notes still waiting are highlighted, mapped ones are faded and dashed, rebuilt from the approved tasks'
+  Source "Meeting: title, date"), then the Google Calendar week (`MeetingsWeek` with `week` / `onWeek` /
+  `embedded`, so the Transcripts arrows move both). Hovering a transcript draws dashed curved lines to its
+  departments, its projects and its calendar meeting (`data-ev-id`, else same title on the same day).
 - **Tier 2** — portfolio squares: **All, HG, AX, HR** on project pages;
   **All, HG, HR, 3D** in SK (from the Properties tab on the Roles Matrix sheet).
   The 2 Kirk/JK projects show only under All.
