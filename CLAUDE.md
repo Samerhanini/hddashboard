@@ -95,7 +95,7 @@ Env vars (names only — get values from Samer or Vercel, never invent them):
 `ZOHO_PORTAL_ID`, `GOOGLE_SERVICE_ACCOUNT_JSON`, `ROSTER_SPREADSHEET_ID`,
 `ROSTER_SHEET_TAB_ID`, `QBO_CLIENT_ID`, `QBO_CLIENT_SECRET`,
 `QBO_REFRESH_TOKEN`, `QBO_REALM_ID`, `QBO_ENVIRONMENT`, `KV_REST_API_URL`,
-`KV_REST_API_TOKEN`, `CRM_SHEET_API_KEY`, `CRON_SECRET` (signs Vercel Cron calls; the
+`KV_REST_API_TOKEN` (or Upstash's `UPSTASH_REDIS_REST_URL` / `UPSTASH_REDIS_REST_TOKEN`), `CRM_SHEET_API_KEY`, `CRON_SECRET` (signs Vercel Cron calls; the
 Proforma nightly pull does nothing without it).
 
 ## Shipping a change

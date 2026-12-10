@@ -1,6 +1,6 @@
 import { CALENDAR_EVENTS_SCOPE, DRIVE_SCOPE } from '@/auth';
 import { cached } from './cache';
-import { hasEnv } from './env';
+import { hasEnv, kvConfigured } from './env';
 import { loadAfSpend } from './finance';
 import { hdfmValuesGet, matrixValuesGet, sheetsReady, sheetsValuesGet, valuesBatchGet, rosterTab } from './googleSheets';
 import { sanadSpreadsheetId } from './sanad';
@@ -64,7 +64,7 @@ async function serviceChecks(): Promise<Connection[]> {
         return 'Working normally';
       }),
     probe('zoho-shared-token', 'Zoho token sharing', 'One Zoho sign-in shared by every server, so deploys don’t trip Zoho’s limit',
-      hasEnv('KV_REST_API_URL', 'KV_REST_API_TOKEN'),
+      kvConfigured(),
       'Off: several quick updates in a row can hit Zoho’s sign-in limit for a few minutes.',
       async () => 'On: quick updates won’t hit Zoho’s sign-in limit'),
     probe('roles-matrix', 'Roles Matrix sheet', 'Access, Features, Project overrides, Agenda topics, Legal index', sheetsReady(), noSheets,
