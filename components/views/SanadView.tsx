@@ -40,7 +40,8 @@ const fmtDay = (iso: string | null) => {
 const pad2 = (n: number) => String(n).padStart(2, '0');
 const localIso = (d: Date) => `${d.getFullYear()}-${pad2(d.getMonth() + 1)}-${pad2(d.getDate())}`;
 const addDays = (iso: string, n: number) => { const [y, m, d] = iso.split('-').map(Number); return localIso(new Date(y, m - 1, d + n)); };
-const mondayOf = (iso: string) => { const [y, m, d] = iso.split('-').map(Number); const dow = (new Date(y, m - 1, d).getDay() + 6) % 7; return addDays(iso, -dow); };
+/** Start of the week (Sunday, Dec 10, 2026, Aldeeri). */
+const mondayOf = (iso: string) => { const [y, m, d] = iso.split('-').map(Number); return addDays(iso, -new Date(y, m - 1, d).getDay()); };
 const dayHead = (iso: string) => { const [y, m, d] = iso.split('-').map(Number); return new Date(y, m - 1, d).toLocaleDateString('en-US', { weekday: 'short', month: 'short', day: 'numeric' }); };
 const fmtShort = (iso: string | null) => {
   if (!iso) return '';
@@ -138,6 +139,12 @@ const HUB_BY_CODE: Record<string, { name: string; prefix: string }> = {
   HD: { name: 'Development', prefix: '' }, BS: { name: 'Brick Studios', prefix: 'BS ' },
   UC: { name: 'Urban Core', prefix: 'UC ' }, SK: { name: 'Property Management', prefix: 'PM ' },
 };
+/** Department tasks (Dec 10, 2026, Aldeeri: "map to no project, so it becomes a department task"):
+ *  one pseudo project per Tier 1 department, key `dept:HD`; the server writes Dept and no Project. */
+const DEPT_TASKS: SanadProject[] = TIER1_DEPTS.map((d) => {
+  const hub = HUB_BY_CODE[d.code] || HUB_BY_CODE.HD;
+  return { key: `dept:${d.code}`, hub: hub.name, prefix: hub.prefix, name: `${d.code} · no project`, dept: d.code };
+});
 function projectDept(p: ProjectRow): Dept | null {
   for (const d of ['OP', 'HDO', 'BSO', 'HD', 'BS', 'UC', 'HC', 'SK'] as Dept[]) if (rowInDept(p, d)) return d;
   return null;
@@ -184,17 +191,7 @@ function remapToZoho(d: SanadPending, zoho: ZohoSquare[]): SanadPending {
 }
 
 export default function SanadView() {
-  return (
-    <>
-      <div className="pt-dm-head pt-mt-head" style={cssVars({ '--hub': '#0f766e' })}>
-        <div className="pt-dm-title">
-          <span className="pt-dm-name">Meetings</span>
-          <span className="pt-sn-meta">Transcripts and your calendar, side by side with departments and projects</span>
-        </div>
-      </div>
-      <SanadBoard />
-    </>
-  );
+  return <SanadBoard />;
 }
 
 function SanadBoard() {
@@ -256,7 +253,7 @@ function SanadBoard() {
   /** Every project a task can point at: the Zoho projects, then Sanad's own (AI, MK, AC hubs and unmatched names). */
   const projects = useMemo<SanadProject[]>(() => {
     const zk = new Set(zoho.map((z) => z.key));
-    return [...zoho, ...(data?.projects || []).filter((p) => !zk.has(p.key))];
+    return [...zoho, ...(data?.projects || []).filter((p) => !zk.has(p.key)), ...DEPT_TASKS];
   }, [data, zoho]);
   const hubs = useMemo(() => {
     const m = new Map<string, SanadProject[]>();
@@ -310,6 +307,13 @@ function SanadBoard() {
     [data, gone, tagged],
   );
   const openMeeting = meetings.find((m) => m.key === open) || null;
+  // The open transcript is a popup over the page (Dec 10, Aldeeri): Escape closes it.
+  useEffect(() => {
+    if (!open) return;
+    const esc = (e: KeyboardEvent) => { if (e.key === 'Escape') setOpen(null); };
+    document.addEventListener('keydown', esc);
+    return () => document.removeEventListener('keydown', esc);
+  }, [open]);
 
   // The "network": while a meeting is hovered, dragged or open, wires run from
   // it to the project squares its tasks are headed for (Sanad's project guess);
@@ -448,7 +452,7 @@ function SanadBoard() {
       const body = await post({ ids, action, project: project?.key });
       setGone((g) => new Set([...g, ...ids]));
       const n = body.done ?? ids.length;
-      setMsg({ text: action === 'approve' ? `${n} task${n === 1 ? '' : 's'} sent to ${project!.name} (${hubCode(project!.hub)}).` : `${n} task${n === 1 ? '' : 's'} moved to the bin.` });
+      setMsg({ text: action === 'approve' ? (project!.dept ? `${n} task${n === 1 ? '' : 's'} added to ${project!.dept} as department task${n === 1 ? '' : 's'} (no project).` : `${n} task${n === 1 ? '' : 's'} sent to ${project!.name} (${hubCode(project!.hub)}).`) : `${n} task${n === 1 ? '' : 's'} moved to the bin.` });
       if (action === 'drop') setUndo(ids);
       void mutate();
     } catch (e) {
@@ -690,8 +694,9 @@ function SanadBoard() {
       onChange={(e) => { const p = projects.find((x) => x.key === e.target.value); if (p) void (sent ? moveSent(ids, p) : decide(ids, 'approve', p)); }}
     >
       <option value="">{label}</option>
-      {squares.filter((q) => q.projects.length).map((q) => (
+      {squares.filter((q) => q.projects.length || tier1Info(q.code)?.code === q.code).map((q) => (
         <optgroup key={q.key} label={`${q.code} · ${q.name}`}>
+          {tier1Info(q.code)?.code === q.code && <option value={`dept:${q.code}`}>{q.code}: no project (department task)</option>}
           {q.projects.map((p) => <option key={p.key} value={p.key}>{p.name}</option>)}
         </optgroup>
       ))}
@@ -751,6 +756,8 @@ function SanadBoard() {
   const taskInScope = (x: { hub: string; project: string; owner: string; depts?: string[] }) =>
     dept ? inPlace(x) && (!mineOnly || isMine(x.owner)) : isMine(x.owner);
   const deptCode = square ? square.code : '';
+  /** The picked Tier 1 department's "no project" target (a department task). */
+  const deptTask = square ? DEPT_TASKS.find((d) => d.dept === square.code) || null : null;
   const scopeLabel = !dept
     ? 'Your tasks, every department'
     : sel === NONE ? `${deptCode} · no project` : selProject ? `${selProject.name} · ${deptCode}` : `${deptCode} · all projects`;
@@ -805,7 +812,21 @@ function SanadBoard() {
   const calCode = (square && tier1Info(square.code)?.code) || (tier1Info(primaryDept(dashDept)) || TIER1_DEPTS[0]).code;
   const calColor = (tier1Info(calCode) || TIER1_DEPTS[0]).color;
   const undated = shownMeetings.filter((m) => !m.date);
-  const weekLabel = `${fmtShort(monday)} – ${fmtShort(weekEnd)}`;
+  const weekLabel = `${fmtShort(monday)} – ${fmtShort(weekEnd)}, ${weekEnd.slice(0, 4)}`;
+  const weeksBack = Math.round((Date.parse(thisMonday) - Date.parse(monday)) / (7 * 864e5));
+  const weekRel = weeksBack === 0 ? 'This week' : weeksBack === 1 ? 'Last week' : weeksBack === -1 ? 'Next week' : weeksBack > 0 ? `${weeksBack} weeks ago` : `In ${-weeksBack} weeks`;
+  // ← / → move a week (not while typing, or while a transcript popup is open).
+  useEffect(() => {
+    const key = (e: KeyboardEvent) => {
+      if (open || e.altKey || e.ctrlKey || e.metaKey) return;
+      const t = e.target as HTMLElement | null;
+      if (t && (t.tagName === 'INPUT' || t.tagName === 'TEXTAREA' || t.tagName === 'SELECT' || t.isContentEditable)) return;
+      if (e.key === 'ArrowLeft') setWeekOf(addDays(monday, -7));
+      else if (e.key === 'ArrowRight') setWeekOf(addDays(monday, 7));
+    };
+    document.addEventListener('keydown', key);
+    return () => document.removeEventListener('keydown', key);
+  }, [monday, open]);
   const noProjectCount = dept
     ? (data?.sent || []).filter((x) => inSquare(x) && !known(x.project)).length + meetings.flatMap((m) => m.items).filter((i) => inSquare(i) && !known(i.project)).length
     : 0;
@@ -833,7 +854,7 @@ function SanadBoard() {
 
   const hint = dept
     ? `${square?.name || deptCode} (${deptCode}): pick a project, or drag a meeting onto one.`
-    : 'Transcripts: highlighted cards still have notes waiting, faded ones are mapped. Hover a card to see its department, project and calendar meeting; tick the small boxes or drop it on a department or project to map it.';
+    : 'Hover a transcript to see where it goes, click it to open, or drop it on a department or project to map it.';
 
   return (
     <section className={'pt-card pt-sn' + (drag ? ' pt-sn-dragging' : '')}>
@@ -930,16 +951,18 @@ function SanadBoard() {
                   );
                 })}
                 <div
-                  className={'pt-sn-proj pt-sn-proj-none' + (sel === NONE ? ' pt-sn-sel' : '')}
+                  ref={(el) => { if (deptTask) { if (el) projRefs.current.set(deptTask.key, el); else projRefs.current.delete(deptTask.key); } }}
+                  className={'pt-sn-proj pt-sn-proj-none' + (sel === NONE ? ' pt-sn-sel' : '') + (deptTask && over === deptTask.key ? ' pt-sn-over' : '') + (deptTask && landed === deptTask.key ? ' pt-sn-land' : '')}
                   style={cssVars({ '--i': String(deptProjects.length) })}
                   role="tab"
                   tabIndex={0}
                   aria-selected={sel === NONE}
                   onClick={() => pickProject(NONE)}
                   onKeyDown={(e) => { if (e.key === 'Enter' || e.key === ' ') { e.preventDefault(); pickProject(NONE); } }}
-                  title={`${deptCode}: tasks with no project`}
-                  onMouseEnter={() => setStatus(`${deptCode}: tasks with no project`)}
+                  title={`${deptCode}: tasks with no project. Drop a meeting or task here to make it a ${deptCode} department task.`}
+                  onMouseEnter={() => setStatus(`${deptCode}: tasks with no project (drop here for a department task)`)}
                   onMouseLeave={() => setStatus(null)}
+                  {...(deptTask ? dropOn(deptTask) : {})}
                 >
                   <span className="pt-sn-proj-code">—</span>
                   <span className="pt-sn-proj-sub">No project</span>
@@ -954,15 +977,22 @@ function SanadBoard() {
             </div>
 
             <div className="pt-sn-inbox">
+              {/* One week bar drives the Transcripts row and the calendar below (Dec 10, Aldeeri). ← / → keys work too. */}
+              <div className="pt-sn-weekbar">
+                <button type="button" className="pt-sn-weekarrow" aria-label="Previous week" title="Previous week (←)" onClick={() => setWeekOf(addDays(monday, -7))}>‹</button>
+                <div className="pt-sn-weekmid">
+                  <span className="pt-sn-weekrel">{weekRel}</span>
+                  <span className="pt-sn-weekrange">{weekLabel}</span>
+                </div>
+                <button type="button" className="pt-sn-weekarrow" aria-label="Next week" title="Next week (→)" onClick={() => setWeekOf(addDays(monday, 7))}>›</button>
+                <button type="button" className="pt-print-btn pt-sn-weektoday" disabled={monday === thisMonday} onClick={() => setWeekOf(null)}>This week</button>
+                <span className="pt-sn-meta pt-sn-weekmore">{older ? `${older} older transcript${older === 1 ? '' : 's'}` : ''}{older && newer ? ' · ' : ''}{newer ? `${newer} newer` : ''}</span>
+              </div>
               <div className="pt-sn-inbox-head">
                 Transcripts {shownMeetings.length > 0 && <span className="pt-sn-count" title="Waiting">{shownMeetings.length} waiting</span>}
                 {shownDone.length > 0 && <span className="pt-sn-meta" style={{ textTransform: 'none', letterSpacing: 0 }}>{shownDone.length} mapped</span>}
                 {dept && <span className="pt-sn-meta" style={{ textTransform: 'none', letterSpacing: 0 }}>{scopeLabel}{mineOnly ? ' · mine' : ''}</span>}
                 <span className="pt-sn-spacer" />
-                <button type="button" className="pt-sn-chip" title="Previous week" aria-label="Previous week" onClick={() => setWeekOf(addDays(monday, -7))}>‹{older ? ` ${older} older` : ''}</button>
-                <span className="pt-sn-week-label">{weekLabel}</span>
-                <button type="button" className="pt-sn-chip" title="Next week" aria-label="Next week" onClick={() => setWeekOf(addDays(monday, 7))}>{newer ? `${newer} newer ` : ''}›</button>
-                {monday !== thisMonday && <button type="button" className="pt-sn-chip" onClick={() => setWeekOf(null)}>This week</button>}
                 {dept && (
                   <button type="button" className={'pt-sn-chip' + (mineOnly ? ' pt-sn-chip-go' : '')} aria-pressed={mineOnly} onClick={() => setMineOnly((v) => !v)}>
                     {mineOnly ? '✓ ' : ''}My items only
@@ -1038,6 +1068,9 @@ function SanadBoard() {
             </div>
           </div>
 
+          {(openMeeting || openDone) && (
+            <div className={'pt-sn-pop-back' + (drag ? ' pt-sn-pop-drag' : '')} onClick={() => setOpen(null)}>
+            <div className="pt-sn-pop" role="dialog" aria-modal="true" onClick={(e) => e.stopPropagation()}>
           {openDone && !openMeeting && (
             <div className="pt-sn-open pt-sn-open-done">
               <div className="pt-sn-open-head">
@@ -1066,6 +1099,7 @@ function SanadBoard() {
                 <span className="pt-sn-spacer" />
                 {pick(openMeeting.items.map((i) => i.id), false, 'Send all to…')}
                 <button type="button" className="pt-sn-chip" disabled={busy} onClick={() => void decide(openMeeting.items.map((i) => i.id), 'drop')}>Bin all</button>
+                <button type="button" className="pt-sn-x" aria-label="Close" onClick={() => setOpen(null)}>×</button>
               </div>
               {groupsOf(openMeeting, projects).map((g) => (
                 <div key={g.key || 'none'} className={'pt-sn-group' + lifted(g.items.map((i) => i.id))} draggable={!busy} onDragStart={dragStart(g.items.map((i) => i.id), g.label)}>
@@ -1085,6 +1119,9 @@ function SanadBoard() {
                   {g.items.map(pendingLine)}
                 </div>
               ))}
+            </div>
+          )}
+            </div>
             </div>
           )}
         </>
