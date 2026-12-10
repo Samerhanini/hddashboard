@@ -10,7 +10,8 @@ import { formatLinks, formatTopics, listKey, parseAgendaMap, type AgendaSettings
 
 // Settings → Agenda: each department's topics and which Zoho task list goes
 // under which topic (Roles Matrix "Agenda Topic Map" tab). Everyone signed in can read them (the board needs
-// them); only Super Admins and Admins can change them.
+// them); only Super Admins and Admins can change them. Also the per-department
+// "weekly forum updates" switch ({ dept, forum: true | false }).
 
 export async function GET() {
   return rowsResponse('agenda settings from Google Sheets', loadAgendaSettings, 'private, max-age=60');
@@ -28,6 +29,21 @@ export async function POST(req: NextRequest) {
   let b: Record<string, unknown> | null = null;
   try { const j = await req.json(); b = j && typeof j === 'object' ? j : null; } catch { b = null; }
   const dept = b && typeof b.dept === 'string' ? b.dept.trim().toUpperCase() : '';
+  // The forum switch saves on its own: { dept, forum: true | false }.
+  if (b && typeof b.forum === 'boolean' && (TIER1_CODES as string[]).includes(dept)) {
+    try {
+      const { rows } = await loadAccessRules();
+      if (!canManageAccessRole(roleFor(email, rows))) {
+        return NextResponse.json({ error: 'forbidden', message: 'Only Super Admins and Admins can change agenda settings.' }, { status: 403 });
+      }
+      await saveAgendaSettings({ dept, forum: b.forum ? 'On' : '', by: email });
+      await logActivity(email, 'Agenda', [{ target: dept, change: `${b.forum ? 'turned on' : 'turned off'} weekly forum updates on ${dept} agendas` }]);
+      return NextResponse.json({ ok: true });
+    } catch (err) {
+      console.error('agenda forum switch save failed', err);
+      return NextResponse.json({ error: 'failed', message: 'Google Sheets didn’t answer, so the change wasn’t saved. Try again.' }, { status: 502 });
+    }
+  }
   const topics = b && Array.isArray(b.topics) ? b.topics : null;
   const links = b && Array.isArray(b.links) ? b.links : null;
   if (!b || !(TIER1_CODES as string[]).includes(dept) || !topics || !links || topics.length > 40 || links.length > 500

@@ -284,6 +284,16 @@ Proforma nightly pull does nothing without it).
   must be visible to the person. Needs Zoho token scopes ZohoProjects.tasks.UPDATE + ZohoProjects.tasks.DELETE; without
   them the route answers "The dashboard's Zoho connection can only read tasks so far". Dragging a Sanad item onto a task list card works again: `/api/agenda-topics` had only accepted
   two-letter topic codes (the "Invalid agenda change" error); it now takes the task list name, saved as plain text.
+  Weekly forum updates (Dec 10, Mohammad: "some of our departments write weekly updates on projects in forums ...
+  mapped 2 ways"): Settings → Agenda has a per-department Hide / Show switch (column F "Forum updates" = On on the
+  Agenda Topic Map tab). When on, a green "Forum update" card above the Sanad items shows the project's newest Zoho
+  forum post from the last 7 days with its replies (`components/views/AgendaForum.tsx`, `/api/agenda/forums`,
+  `lib/server/zohoForums.ts`, Zoho REST v2 `/restapi/portal/{portal}/projects/{id}/forums/`, cached 5 min). Manager+
+  can Reply or Post a new update; it goes into the project's Zoho forum signed "— Name (from Hanini Hub)" (new posts go
+  into a category named like "update"/"weekly", else the first, else a new "Weekly updates" category). Mohammad allowed
+  these two forum writes. No post this week: editors see one line with "Post this week's update", others see nothing.
+  Needs `ZohoProjects.forums.READ` + `ZohoProjects.forums.CREATE` on the Zoho refresh token; without them the card says
+  the Zoho login lacks forum permission.
   The Agenda Setup sheet below is kept in place but not read by the board.
   Since Dec 9 (Aldeeri) the topics per department are set on the **Hanini Hub — Agenda Setup**
   Google Sheet (`1ovQlolRdSnLB18rppHJkClnghyY28FGT-n_RSJRnsek`, owned by Aldeeri, service

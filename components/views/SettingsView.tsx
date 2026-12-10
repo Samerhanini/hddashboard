@@ -2,7 +2,7 @@
 
 import { TIER1_CODES, TIER1_DEPTS, tier1Of, type Tier1Code } from '@/lib/departments';
 import { legalDeptForProject } from '@/lib/rules';
-import { parseAgendaMap, type AgendaMap, type AgendaSettingsRow } from '@/lib/agendaSettings';
+import { forumOn, parseAgendaMap, type AgendaMap, type AgendaSettingsRow } from '@/lib/agendaSettings';
 import AgendaTopicMapper, { type TaskListInfo } from './AgendaTopicMapper';
 import { useEffect, useRef, useState } from 'react';
 import { ACCESS_LEVELS, FEATURE_ACCESS, FEATURES, featurePeople, type AccessLevel, type AccessRule, type Feature, type FeatureAccess, type FeatureRule, type ProjectRow } from '@/lib/types';
@@ -679,6 +679,7 @@ function AgendaPanel() {
               </span>
             )}
           </div>
+          <ForumSwitch dept={dept} rows={ag.data} />
           {lists.status === 'error' ? (
             <p className="pt-subpage-err">{lists.message} <button type="button" className="pt-acc-retry" onClick={lists.refresh}>Try again</button></p>
           ) : lists.status !== 'ok' ? (
@@ -689,6 +690,46 @@ function AgendaPanel() {
         </div>
       )}
     </>
+  );
+}
+
+/**
+ * Settings → Agenda: "Show weekly forum updates" for one department (Dec 10, 2026, Mohammad).
+ * On = each project's newest Zoho forum post shows at the top of its Agenda. Saves on click.
+ */
+function ForumSwitch({ dept, rows }: { dept: string; rows: AgendaSettingsRow[] }) {
+  const [over, setOver] = useState<Record<string, boolean>>({});
+  const [err, setErr] = useState('');
+  const on = dept in over ? over[dept] : forumOn(rows, dept);
+  const set = async (v: boolean) => {
+    if (v === on) return;
+    setOver((o) => ({ ...o, [dept]: v }));
+    setErr('');
+    try {
+      const res = await fetch('/api/agenda-settings', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ dept, forum: v }) });
+      if (!res.ok) {
+        const b = (await res.json().catch(() => ({}))) as { message?: string };
+        throw new Error(b.message || 'Couldn’t save.');
+      }
+    } catch (e) {
+      setOver((o) => ({ ...o, [dept]: !v }));
+      setErr(e instanceof Error ? e.message : 'Couldn’t save.');
+    }
+  };
+  return (
+    <div className="pt-set-forum">
+      <div className="pt-set-card-title">
+        <div className="pt-acc-name">Weekly forum updates</div>
+        <div className="pt-feat-note">Shows each project’s latest Zoho forum update at the top of its Agenda, above the Sanad items. People can reply or post this week’s update from there.</div>
+      </div>
+      <div className="pt-set-seg" role="radiogroup" aria-label={`Weekly forum updates on ${dept} agendas`}>
+        {[false, true].map((v) => (
+          <button key={String(v)} type="button" role="radio" aria-checked={on === v}
+            className={'pt-set-seg-btn' + (on === v ? ' pt-set-seg-on' : '')} onClick={() => void set(v)}>{v ? 'Show' : 'Hide'}</button>
+        ))}
+      </div>
+      {err && <span className="pt-acc-status pt-acc-status-err" title={err}>Not saved · <button type="button" className="pt-acc-retry" onClick={() => void set(!on)}>Retry</button></span>}
+    </div>
   );
 }
 

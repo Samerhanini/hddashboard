@@ -14,6 +14,8 @@ export interface AgendaSettingsRow {
   topics: string;
   /** One connection per line: "Task list → Topic". */
   links: string;
+  /** "On" when the department's Agenda shows the project's Zoho forum updates (Dec 10, 2026, Mohammad). */
+  forum?: string;
   by?: string;
   updated?: string;
 }
@@ -62,4 +64,10 @@ export function topicOfList(map: AgendaMap, list: string): string {
   const k = listKey(list);
   const hit = map.links.find(([l]) => listKey(l) === k);
   return hit ? hit[1] : '';
+}
+
+/** Whether a department's Agendas show the projects' weekly Zoho forum updates (off unless switched on). */
+export function forumOn(rows: AgendaSettingsRow[], dept: string | null): boolean {
+  if (!dept) return false;
+  return /^(on|yes|true|1)$/i.test(String(rows.find((r) => r.dept === dept)?.forum || '').trim());
 }
