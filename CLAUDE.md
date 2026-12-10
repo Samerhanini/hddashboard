@@ -243,8 +243,11 @@ Proforma nightly pull does nothing without it).
   stars save to the **Agenda Topics** tab of the Roles Matrix sheet (`/api/agenda-topics`,
   Manager+ only) — never to Zoho or Sanad's sheet. "By phase" switches to the old view.
   **For now (Dec 9, Aldeeri: "just show task lists from Zoho per project, we can unify later") each card is one of
-  the project's own Zoho task lists** (ordered by Zoho phase order, then first seen; "No task list" last; Sanad items
-  are dragged onto a task list card). The Agenda Setup sheet below is kept in place but not read by the board.
+  the project's own Zoho task lists** (in the order Zoho returns the tasks, soonest due first; "No task list" last; phases are not fetched; Sanad items
+  are dragged onto a task list card). Dec 10 (Aldeeri): task lists with no tasks (this week or later)
+  are left off; "Starred only" (was "Key only") shows just starred tasks; Run meeting moves the current task list
+  into a highlighted, expanded "Now discussing" slot above the board (all its tasks shown), and Next / Previous
+  move the next card into the slot. The Agenda Setup sheet below is kept in place but not read by the board.
   Since Dec 9 (Aldeeri) the topics per department are set on the **Hanini Hub — Agenda Setup**
   Google Sheet (`1ovQlolRdSnLB18rppHJkClnghyY28FGT-n_RSJRnsek`, owned by Aldeeri, service
   account = viewer; `AGENDA_SETUP_SHEET_ID` overrides; first tab is read;

@@ -1217,3 +1217,8 @@ body{padding:12px 24px 24px}
 .pt-sn-week-label{font-size:12px;font-weight:600;text-transform:none;letter-spacing:0;color:var(--color-fg)}
 .pt-sn-undated{display:flex;flex-wrap:wrap;gap:6px;align-items:center;margin-top:8px}
 .pt-sn-inbox .pt-sn-inbox-head{flex-wrap:wrap}
+/* Agenda Run meeting slot (Dec 10, 2026): the current task list moves into one highlighted, expanded slot above the board */
+.pt-ag2-slot{margin:10px 0 14px;padding:10px;border:2px solid var(--hub, #2f6fbd);border-radius:var(--cds-radius);background:color-mix(in srgb, #2f6fbd 8%, var(--color-panel));box-shadow:0 0 0 4px color-mix(in srgb, #2f6fbd 12%, transparent)}
+.pt-ag2-slot-h{font-size:11px;font-weight:700;letter-spacing:.06em;text-transform:uppercase;color:#2f6fbd;margin-bottom:6px}
+.pt-ag2-slot .pt-ag2-card{width:auto;max-width:none;grid-column:auto;margin:0}
+.pt-ag2-slot .pt-ag2-rows{max-height:none;overflow:visible}
