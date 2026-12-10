@@ -1,9 +1,9 @@
 import { tier1Of } from '../departments';
 import { loadMeetingDepts } from './meetingDepts';
-import type { MeetingDeptRow, SanadMeeting, SanadPending, SanadPendingItem, SanadProject, SanadSentItem } from '../types';
+import type { MeetingDeptRow, SanadMeeting, SanadPending, SanadPendingItem, SanadProject, SanadSentItem, SanadTaskRow } from '../types';
 import { bust } from './cache';
 import { deleteRowsFor, sheetIdsFor, sheetsReady, valuesAppendFor, valuesBatchGet, valuesBatchUpdateFor } from './googleSheets';
-import { HUBS, sanadSpreadsheetId } from './sanad';
+import { HUBS, sanadBldg, sanadSpreadsheetId } from './sanad';
 
 // The Sanad view (Dec 8, 2026): meeting next steps are approved on the
 // dashboard instead of in a Google Chat card. Sanad (with its "Meeting
@@ -453,6 +453,16 @@ function groupMeetings(items: Raw[]): SanadMeeting[] {
  * token: the person's own Google token; null in a preview or before the
  * calendar scope was granted, and then no meetings are shown.
  */
+/** Approved Meeting Tasks rows as Sanad task rows (for the Agenda and "my tasks"); mock rows left out. */
+export async function loadApprovedMeetingTasks(): Promise<SanadTaskRow[]> {
+  if (!sheetsReady()) return [];
+  const { approved } = await loadMeetingTaskTabs([]);
+  return approved.filter((r) => !r.id.startsWith('MOCK|')).map((r) => ({
+    id: r.id, hub: r.hub, depts: r.depts || [], project: r.projectName, bldg: sanadBldg(r.projectName), task: r.task,
+    owner: r.owner, owner_email: '', due: r.due, status: 'Approved', priority: '', source: r.source, added: '',
+  }));
+}
+
 export async function loadSanadPending(token: string | null, previewing: boolean, me?: { email: string; name: string }): Promise<SanadPending & { raw: Raw[]; sentRaw: SentRaw[]; tabSent: TabSent[] }> {
   if (!sheetsReady()) return { projects: [], people: [], meetings: [], sent: [], myNames: [], calendar: 'sample', raw: [], sentRaw: [], tabSent: [] };
   const [{ projects, people: team, items: rawItems, sent: sentRaw, approved: onTasks }, tags] = await Promise.all([

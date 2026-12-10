@@ -1,5 +1,6 @@
 import type { ApiRows, SanadTaskRow } from '../types';
 import { cached } from './cache';
+import { bldgOf } from '../rules';
 import { sheetsReady, valuesBatchGet } from './googleSheets';
 
 // Sanad, the Google Chat task bot, keeps its tasks in the "Hanini Group Master
@@ -34,6 +35,8 @@ const CLOSED = new Set(['done', 'cancelled', 'canceled', 'dropped', 'closed', 'r
 export function sanadBldg(project: string): string {
   const s = String(project || '').trim();
   if (!s) return '';
+  // A Zoho project name ("HD24COMM-Main"), written by the Notes view since Dec 9: same key as bldgOf().
+  if (/^[A-Z]{2,3}\d/.test(s) || /^[A-Z]{2}-/.test(s)) return bldgOf(s);
   const m = s.match(/^(\d+)\s*([A-Za-z]*)/);
   if (m && m[1].length >= 3) return m[1];
   if (m) return m[1] + ' ' + (m[2].charAt(0).toUpperCase() + m[2].slice(1, 4).toLowerCase());
@@ -117,6 +120,17 @@ export async function loadSanadTasks(): Promise<ApiRows<SanadTaskRow>> {
         });
       });
     });
+    // Approved rows on the Meeting Tasks tab stay there (nothing is copied to a hub Tasks tab,
+    // Dec 9, 2026), so the Agenda and "my tasks" read them from there too.
+    const { loadApprovedMeetingTasks } = await import('./sanadInbox');
+    const have = new Set(rows.map((r) => [r.project, r.task, r.owner].join('|').toLowerCase()));
+    for (const r of await loadApprovedMeetingTasks().catch(() => [] as SanadTaskRow[])) {
+      const k = [r.project, r.task, r.owner].join('|').toLowerCase();
+      if (have.has(k)) continue;
+      have.add(k);
+      const byName = allPeople.find((p) => p.keys.includes(r.owner.trim().toLowerCase()));
+      rows.push({ ...r, owner_email: byName ? byName.email : '' });
+    }
     rows.sort((a, b) => (a.due || '9999').localeCompare(b.due || '9999') || a.hub.localeCompare(b.hub) || a.task.localeCompare(b.task));
     return { rows, source: 'live' as const };
   });
