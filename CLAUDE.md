@@ -311,7 +311,13 @@ Proforma nightly pull does nothing without it).
 - Read-only levels are enforced server-side on `/api/task-notes` and
   `/api/roster`, and the UI hides editors for them. The Tier 1 Settings square
   shows only for Super Admins and Admins.
-- **Features** (Settings page, below the access list; Dec 7, 2026): each
+- **Settings tabs** (Dec 10, 2026): People (access list, grouped under Admins / All / each
+  Tier 1 department by the first one ticked / No department; groups are fixed when Settings
+  opens so a row doesn't jump while editing), Departments (read-only cards: active project
+  count, Zoho codes covered, who has it ticked), Features. Everything autosaves; success shows
+  nothing, only "Not saved · Retry" on failure. The Features Save button (#126) is gone: each
+  change writes the whole table 600 ms after the last click. Tab remembered per browser session.
+- **Features** (Settings page, Features tab; Dec 7, 2026): each
   project view (People, Agenda, Meetings, Schedule, Finance, Resources,
   Proforma, Documents, Media) is set to Everyone / Selected people / Admins
   only, saved to the **Features** tab of the Roles Matrix sheet
