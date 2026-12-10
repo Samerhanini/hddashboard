@@ -11,6 +11,7 @@ import { SANAD_DOT, ZOHO_DOT, isoWeek, primaryDept, rowInDept, sanadInProject } 
 import { useAgendaMarks, useAgendaSettings, useProjectTasks, useSanadTasks, useTaskNotes } from '@/lib/hooks';
 import type { AgendaMarkRow, Dept, ProjectRow, SanadTaskRow, TaskRow } from '@/lib/types';
 import { useDashboard } from '../DashboardContext';
+import ProjectMeetings from './ProjectMeetings';
 
 // The Agenda (Dec 8, 2026, Aldeeri's design): the Sanad page's interface with a
 // fixed board of topic cards. Department squares, then the department's project
@@ -100,6 +101,8 @@ export default function AgendaBoard({ onByPhase, hasPhaseView = false, project: 
   const projTier1 = tier1Of(projDept);
   const cfg = useMemo(() => agendaSettingsFor(agSet.status === 'ok' ? agSet.data : [], projTier1), [agSet.status, agSet.data, projTier1]);
 
+  /** Agenda | Meetings tabs inside a project's Agenda (Dec 10, 2026). */
+  const [tab, setTab] = useState<'agenda' | 'meetings'>('agenda');
   const [mineOnly, setMineOnly] = useState(false);
   const [keyOnly, setKeyOnly] = useState(false);
   const [more, setMore] = useState<Set<string>>(new Set());
@@ -123,6 +126,7 @@ export default function AgendaBoard({ onByPhase, hasPhaseView = false, project: 
 
   useEffect(() => {
     setKeyOnly(cfg.starredOnly);
+    setTab('agenda');
     setRunning(false); setCur(0); setTicked(new Set()); setMore(new Set()); setWide(null); setLater(new Set()); setLocal(new Map()); setPicked(null); setEditNote(null); setErr('');
   // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [projectId]);
@@ -398,8 +402,24 @@ export default function AgendaBoard({ onByPhase, hasPhaseView = false, project: 
           );
   };
 
+  const tabRow = (
+    <div className="pt-tabs pt-ag2-tabs" role="tablist" aria-label="Agenda or meetings">
+      <button type="button" role="tab" aria-selected={tab === 'agenda'} className={'pt-tab' + (tab === 'agenda' ? ' pt-tab-on' : '')} onClick={() => setTab('agenda')}>Agenda</button>
+      <button type="button" role="tab" aria-selected={tab === 'meetings'} className={'pt-tab' + (tab === 'meetings' ? ' pt-tab-on' : '')} onClick={() => { setTab('meetings'); setRunning(false); }}>Meetings</button>
+    </div>
+  );
+  if (tab === 'meetings' && project) {
+    return (
+      <section className="pt-card pt-ag2" id="project-agenda">
+        {tabRow}
+        <ProjectMeetings project={project as ProjectRow} dept={projTier1} />
+      </section>
+    );
+  }
+
   return (
     <section className={'pt-card pt-ag2' + (running ? ' pt-ag2-running' : '') + (dragging ? ' pt-ag2-dragging' : '')} id="project-agenda">
+      {tabRow}
       <div className={'pt-ag2-bar' + (embedded ? '' : ' pt-ag2-bar-top')}>
         <span className="pt-ag2-h">Week {isoWeek(now)} agenda</span>
         <span className="pt-ag2-cnt">{thisWeekN}</span>
@@ -409,7 +429,6 @@ export default function AgendaBoard({ onByPhase, hasPhaseView = false, project: 
         <button type="button" className="pt-print-btn" aria-pressed={keyOnly} onClick={() => setKeyOnly((v) => !v)} title="Show only starred tasks">Starred only</button>
         {hasPhaseView && onByPhase && <button type="button" className="pt-print-btn" onClick={onByPhase}>By phase</button>}
         <button type="button" className="pt-print-btn" onClick={copy}>{copyLabel}</button>
-        {!embedded && hasFeature('meetings') && <button type="button" className="pt-print-btn" onClick={() => selectView('meetings')}>Meetings</button>}
         {!running && <button type="button" className="pt-print-btn pt-ag2-go" onClick={() => { setRunning(true); setCur(0); setTicked(new Set()); setMineOnly(false); }}>Run meeting</button>}
       </div>
       <p className="pt-ag2-legend">

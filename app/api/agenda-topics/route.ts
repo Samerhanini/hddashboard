@@ -33,9 +33,12 @@ export async function POST(req: NextRequest) {
   let b: Record<string, unknown> | null = null;
   try { const j = await req.json(); b = j && typeof j === 'object' ? j : null; } catch { b = null; }
   if (!b || !str(b.project_id, 40) || !b.project_id.trim() || (b.kind !== 'sanad' && b.kind !== 'star')
-    || !str(b.key, 400) || !b.key.trim() || !str(b.value, 8) || !str(b.task, 300)) return badInput('Invalid agenda change.');
+    || !str(b.key, 400) || !b.key.trim() || !str(b.value, 200) || !str(b.task, 300)) return badInput('That change couldn’t be saved. Reload the page and try again.');
   const value = (b.value as string).trim();
-  if (b.kind === 'sanad' && value && !/^[A-Z]{2}$/.test(value)) return badInput('Invalid topic.');
+  // Since Dec 9 the Agenda cards are the project's own Zoho task lists, so a Sanad item's
+  // value is a task list name ("Pre-construction", "No task list"), not a two-letter topic code.
+  // Plain text only (saved as text, see saveAgendaMark).
+  if (b.kind === 'sanad' && value && /[\u0000-\u001f]/.test(value)) return badInput('That card name can’t be saved.');
   if (b.kind === 'star' && value && value !== '1') return badInput('Invalid star.');
   try {
     await saveAgendaMark({ project_id: (b.project_id as string).trim(), kind: b.kind, key: (b.key as string).trim(), value, task: (b.task as string).trim(), by: email });
