@@ -39,7 +39,8 @@ export async function POST(req: NextRequest) {
   // value is a task list name ("Pre-construction", "No task list"), not a two-letter topic code.
   // Plain text only (saved as text, see saveAgendaMark).
   if (b.kind === 'sanad' && value && /[\u0000-\u001f]/.test(value)) return badInput('That card name can’t be saved.');
-  if (b.kind === 'star' && value && value !== '1') return badInput('Invalid star.');
+  // '0' = a Sanad item unstarred (Sanad items are starred unless someone unstars them, Dec 10, 2026).
+  if (b.kind === 'star' && value && value !== '1' && value !== '0') return badInput('Invalid star.');
   try {
     await saveAgendaMark({ project_id: (b.project_id as string).trim(), kind: b.kind, key: (b.key as string).trim(), value, task: (b.task as string).trim(), by: email });
     return NextResponse.json({ ok: true });

@@ -1019,6 +1019,14 @@ body{padding:12px 24px 24px}
 .pt-ag2-due.pt-ag2-late{color:var(--color-bad);font-weight:600}
 .pt-ag2-plus{flex:none;border:0;background:none;color:var(--color-fg-muted);font-size:15px;line-height:1;padding:0 2px;cursor:pointer}
 .pt-ag2-plus:hover{color:var(--dept-hd);color:oklch(from var(--dept-hd) max(l, var(--ink-l, 0)) c h)}
+.pt-ag2-acts{flex:none;display:inline-flex;gap:2px;opacity:.35;transition:opacity .12s}
+.pt-ag2-it:hover .pt-ag2-acts,.pt-ag2-acts:focus-within{opacity:1}
+.pt-ag2-act{border:0;background:none;color:var(--color-fg-muted);font-size:12px;line-height:1;padding:1px 3px;border-radius:4px;cursor:pointer}
+.pt-ag2-act:disabled{cursor:default;opacity:.5}
+.pt-ag2-done:hover{color:#3d9970;color:oklch(from #3d9970 max(l, var(--ink-l, 0)) c h);background:rgba(61,153,112,.12)}
+.pt-ag2-del:hover{color:#b3261e;color:oklch(from #b3261e max(l, var(--ink-l, 0)) c h);background:rgba(179,38,30,.1)}
+.pt-ag2-undo{display:flex;align-items:center;gap:10px;margin:6px 0 8px;padding:6px 10px;border:1px solid var(--color-border);border-radius:8px;background:var(--color-bg-subtle, rgba(0,0,0,.03));font-size:13px}
+.pt-ag2-undo > span{flex:1;min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
 .pt-ag2-edit{padding:4px 0 6px 22px}
 .pt-ag2-more{display:block;width:100%;text-align:left;border:0;background:none;color:var(--dept-hd);color:oklch(from var(--dept-hd) max(l, var(--ink-l, 0)) c h);font:inherit;font-size:12px;font-weight:600;min-height:26px;padding:0;cursor:pointer}
 .pt-ag2-later{margin-top:auto;display:block;width:100%;text-align:left;border:0;border-top:1px dashed var(--color-border-line);background:none;color:var(--color-fg-muted);font:inherit;font-size:12px;min-height:28px;padding:0 10px;cursor:pointer}
@@ -1397,24 +1405,5 @@ body{padding:12px 24px 24px}
 .pt-tm-rename{flex:1;min-width:0;height:24px}
 .pt-tm-add{display:flex;gap:6px;margin-top:4px}
 .pt-tm-add .pt-acc-input{flex:1;min-width:0}
-/* Project Agenda: Agenda | Meetings tabs, and the project's meetings list (Dec 10, 2026). */
+/* Project Agenda: Agenda | Meetings tabs (Dec 10, 2026). */
 .pt-ag2-tabs{margin:0 0 10px}
-.pt-pm-hint{font-size:12px;color:var(--color-fg-muted);margin:0 0 10px}
-.pt-pm-h{font-size:12px;font-weight:700;letter-spacing:.06em;text-transform:uppercase;color:var(--color-fg-muted);margin:14px 0 6px}
-.pt-pm-quiet{font-size:13px;color:var(--color-fg-muted);margin:0}
-.pt-pm-rows{display:flex;flex-direction:column;gap:6px}
-.pt-pm-row{border:1px solid var(--color-border-line);border-radius:var(--cds-radius);background:var(--color-panel)}
-.pt-pm-row.pt-pm-open{border-color:var(--color-fg-muted)}
-.pt-pm-head{display:flex;align-items:center;gap:12px;width:100%;text-align:left;font:inherit;color:var(--color-fg);background:none;border:0;padding:8px 10px;cursor:pointer}
-.pt-pm-date{flex:none;width:150px;font-size:12px;color:var(--color-fg-muted)}
-.pt-pm-title{flex:1;min-width:0;font-size:14px;font-weight:600;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
-.pt-pm-tags{flex:none;display:flex;gap:4px}
-.pt-pm-tag{font-size:11px;padding:1px 7px;border-radius:999px;border:1px solid var(--color-border-line);color:var(--color-fg-muted)}
-.pt-pm-tag-sn{color:#7b4fd6;color:oklch(from #7b4fd6 max(l, var(--ink-l, 0)) c h);border-color:currentColor}
-.pt-pm-tag-cal{color:#2f6fbd;color:oklch(from #2f6fbd max(l, var(--ink-l, 0)) c h);border-color:currentColor}
-.pt-pm-body{padding:0 10px 10px 172px;font-size:13px}
-.pt-pm-sum{margin:0 0 8px;line-height:1.45}
-.pt-pm-sub{font-size:11px;font-weight:700;letter-spacing:.05em;text-transform:uppercase;color:var(--color-fg-muted);margin:8px 0 4px}
-.pt-pm-list{margin:0;padding-left:18px;display:flex;flex-direction:column;gap:3px}
-.pt-pm-meta{margin-left:8px;font-size:12px;color:var(--color-fg-muted)}
-.pt-pm-links{display:flex;gap:14px;margin-top:8px;font-size:12px}

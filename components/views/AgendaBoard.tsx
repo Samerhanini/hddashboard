@@ -11,7 +11,7 @@ import { SANAD_DOT, ZOHO_DOT, isoWeek, primaryDept, projectDept, rowInDept, sana
 import { useAgendaMarks, useAgendaSettings, useProjectTasks, useSanadTasks, useTaskNotes } from '@/lib/hooks';
 import type { AgendaMarkRow, Dept, ProjectRow, SanadTaskRow, TaskRow } from '@/lib/types';
 import { useDashboard } from '../DashboardContext';
-import ProjectMeetings from './ProjectMeetings';
+import SanadView from './SanadView';
 
 // The Agenda (Dec 8, 2026, Aldeeri's design): the Sanad page's interface with a
 // fixed board of topic cards. Department squares, then the department's project
@@ -74,6 +74,9 @@ interface Item {
   topic: string;
   tip: string;
   zoho?: TaskRow;
+  /** Sanad items: the row id on Sanad's sheet ("HD-12", "MT|8") and the task as written there. */
+  sanadId?: string;
+  sanadTask?: string;
 }
 const isKey = (x: Item) => x.late || x.high || x.starred;
 
@@ -123,6 +126,10 @@ export default function AgendaBoard({ onByPhase, hasPhaseView = false, project: 
   const [editNote, setEditNote] = useState<{ id: string; text: string } | null>(null);
   const [noteSaving, setNoteSaving] = useState(false);
   const [noteErr, setNoteErr] = useState('');
+  // Sanad items completed or deleted here (Dec 10, 2026): hidden at once, with an Undo bar.
+  const [gone, setGone] = useState<Set<string>>(new Set());
+  const [undo, setUndo] = useState<{ label: string; items: { id: string; task: string; status: string }[] } | null>(null);
+  const [closing, setClosing] = useState(false);
 
   useEffect(() => {
     setKeyOnly(false);
@@ -193,21 +200,24 @@ export default function AgendaBoard({ onByPhase, hasPhaseView = false, project: 
     if (sn.status === 'ok' && project) {
       for (const t of sn.data as SanadTaskRow[]) {
         if (!sanadInProject(t, project as ProjectRow)) continue;
+        if (gone.has(t.id)) continue;
         const key = sanadKey(t.hub, t.task);
         const due = t.due || '';
         sanad.push({
           kind: 'sanad', key, text: t.task, owner: firstName(t.owner), due,
           status: t.status || '', ownerFull: t.owner || '',
-          late: !!due && due < today, high: false, starred: markOf.get(`star|${key}`) === '1',
+          // Sanad items are starred by default (Dec 10, 2026, Aldeeri); '0' = someone unstarred it.
+          late: !!due && due < today, high: false, starred: markOf.get(`star|${key}`) !== '0',
           mine: !!myEmail && sameStaff(t.owner_email || '', myEmail),
           inProgress: true, topic: markOf.get(`sanad|${key}`) || '',
           tip: `Sanad · ${t.status} · ${t.source}`,
+          sanadId: t.id, sanadTask: t.task,
         });
       }
     }
     return { zoho, sanad };
   // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [ts.status, ts.data, sn.status, sn.data, project, projectId, markOf, today, myEmail, topicMap]);
+  }, [ts.status, ts.data, sn.status, sn.data, project, projectId, markOf, today, myEmail, topicMap, gone]);
 
   const visible = (x: Item) => !mineOnly || x.mine;
   const codes = new Set(topics.map((t) => t.code));
@@ -257,7 +267,40 @@ export default function AgendaBoard({ onByPhase, hasPhaseView = false, project: 
     setTimeout(() => setLanded(null), 600);
     void save('sanad', key, topic, it.text);
   };
-  const toggleStar = (x: Item) => { if (canEdit) void save('star', x.key, x.starred ? '' : '1', x.text); };
+  /** Complete or delete a Sanad item: only its Status on Sanad's sheet changes (never Zoho). */
+  const closeSanad = async (x: Item, action: 'done' | 'delete') => {
+    if (!canEdit || !x.sanadId || !x.sanadTask || closing) return;
+    const id = x.sanadId;
+    setGone((g) => new Set(g).add(id));
+    setErr(''); setUndo(null); setClosing(true);
+    try {
+      const res = await fetch('/api/agenda/sanad-status', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ action, items: [{ id, task: x.sanadTask }] }) });
+      const b = (await res.json().catch(() => ({}))) as { message?: string; old?: { id: string; task: string; status: string }[] };
+      if (!res.ok) throw new Error(b.message || 'Couldn’t save.');
+      setUndo({ label: `${action === 'done' ? 'Marked done' : 'Deleted'}: “${x.text.length > 60 ? x.text.slice(0, 57) + '…' : x.text}”`, items: b.old || [] });
+      sn.refresh();
+    } catch (e) {
+      setGone((g) => { const n = new Set(g); n.delete(id); return n; });
+      setErr(e instanceof Error ? e.message : 'Couldn’t save.');
+      sn.refresh();
+    } finally { setClosing(false); }
+  };
+  const undoClose = async () => {
+    if (!undo) return;
+    const u = undo;
+    setUndo(null); setErr(''); setClosing(true);
+    try {
+      const res = await fetch('/api/agenda/sanad-status', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ action: 'undo', items: u.items }) });
+      const b = (await res.json().catch(() => ({}))) as { message?: string };
+      if (!res.ok) throw new Error(b.message || 'Couldn’t undo.');
+      setGone((g) => { const n = new Set(g); for (const it of u.items) n.delete(it.id); return n; });
+      sn.refresh();
+    } catch (e) {
+      setUndo(u);
+      setErr(e instanceof Error ? e.message : 'Couldn’t undo.');
+    } finally { setClosing(false); }
+  };
+  const toggleStar = (x: Item) => { if (canEdit) void save('star', x.key, x.kind === 'sanad' ? (x.starred ? '0' : '') : (x.starred ? '' : '1'), x.text); };
 
   const saveNote = async (t: TaskRow) => {
     if (!editNote) return;
@@ -321,6 +364,12 @@ export default function AgendaBoard({ onByPhase, hasPhaseView = false, project: 
           {full ? <span className={'pt-ag2-status' + (x.late ? ' pt-ag2-late' : '')}>{x.status || '—'}</span>
             : <span className={'pt-ag2-due' + (x.late ? ' pt-ag2-late' : '')}>{fmtDue(x.due, thisYear)}</span>}
           {x.zoho && canEdit && <button type="button" className="pt-ag2-plus" title="Add or edit a note" aria-label="Note" onClick={(e) => { e.stopPropagation(); setEditNote({ id: x.key, text: n || '' }); setNoteErr(''); }}>+</button>}
+          {x.kind === 'sanad' && canEdit && x.sanadId && (
+            <span className="pt-ag2-acts">
+              <button type="button" className="pt-ag2-act pt-ag2-done" disabled={closing} title="Mark done" aria-label="Mark done" onClick={(e) => { e.stopPropagation(); void closeSanad(x, 'done'); }} draggable={false}>✓</button>
+              <button type="button" className="pt-ag2-act pt-ag2-del" disabled={closing} title="Delete" aria-label="Delete" onClick={(e) => { e.stopPropagation(); void closeSanad(x, 'delete'); }} draggable={false}>✕</button>
+            </span>
+          )}
         </div>
         {editing && x.zoho && (
           <span className="pt-note-edit pt-ag2-edit">
@@ -410,7 +459,7 @@ export default function AgendaBoard({ onByPhase, hasPhaseView = false, project: 
     return (
       <section className="pt-card pt-ag2" id="project-agenda">
         {tabRow}
-        <ProjectMeetings project={project as ProjectRow} dept={projTier1} />
+        <SanadView project={project as ProjectRow} />
       </section>
     );
   }
@@ -441,6 +490,13 @@ export default function AgendaBoard({ onByPhase, hasPhaseView = false, project: 
         </div>
       )}
       {err && <p className="pt-note-err" role="alert">{err}</p>}
+      {undo && (
+        <div className="pt-ag2-undo" role="status">
+          <span>{undo.label}</span>
+          {undo.items.length > 0 && <button type="button" className="pt-sn-chip" disabled={closing} onClick={() => void undoClose()}>Undo</button>}
+          <button type="button" className="pt-ag2-act" aria-label="Close" onClick={() => setUndo(null)}>×</button>
+        </div>
+      )}
       {ts.status === 'error' && (
         <div className="pt-empty">
           Couldn’t load this project’s Zoho tasks{ts.message ? ` (${ts.message})` : ''}.{' '}

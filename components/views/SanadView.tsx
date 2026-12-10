@@ -126,7 +126,6 @@ const normT = (s: string) => s.toLowerCase().replace(/[^a-z0-9]+/g, ' ').trim();
 /** A transcript already mapped: its meeting's approved tasks (rows on Tasks tabs / Meeting Tasks). */
 type DoneMeeting = { key: string; title: string; date: string; items: SanadSentItem[] };
 
-
 // Project squares from Zoho (Dec 9, 2026, Aldeeri: "under dept.. show project boxes from
 // zoho projects not from sanad google sheet"). Each Tier 1 department's row lists its
 // active Zoho projects. A Zoho project travels as a SanadProject keyed `${hub prefix}|${Zoho
@@ -190,15 +189,34 @@ function remapToZoho(d: SanadPending, zoho: ZohoSquare[]): SanadPending {
   };
 }
 
-export default function SanadView() {
-  return <SanadBoard />;
+/**
+ * `project` given (Dec 10, 2026, Aldeeri: "meetings view inside project agendas should match the one in the
+ * meetings master view"): the same page inside a project's Agenda → Meetings tab, kept to that project.
+ * No department / project squares; transcripts whose tasks went (or are headed) to this project, or whose
+ * title names its building; the calendar starts on meetings whose title names it.
+ */
+export default function SanadView({ project }: { project?: ProjectRow } = {}) {
+  return <SanadBoard project={project} />;
 }
 
-function SanadBoard() {
+function SanadBoard({ project: lock }: { project?: ProjectRow }) {
   const { canEdit, projects: zohoRows, dept: dashDept, preview } = useDashboard();
   const { data: raw, error, isLoading, mutate } = useSWR<SanadPending>('/api/sanad/pending', fetchPending, { revalidateOnFocus: false });
   const zoho = useMemo(() => zohoSquares(zohoRows.status === 'ok' ? zohoRows.data : []), [zohoRows.status, zohoRows.data]);
   const data = useMemo(() => (raw ? remapToZoho(raw, zoho) : raw), [raw, zoho]);
+  /** Project mode: does a title name this project (its building, or its full name)? Does a task point at it? */
+  const lockMatch = useMemo(() => {
+    if (!lock) return null;
+    const b = bldgOf(lock.name);
+    const names = [b && b !== 'none' ? b : '', lock.name].filter(Boolean).map(normT);
+    const keys = new Set(zoho.filter((z) => z.name === lock.name).map((z) => z.key));
+    const pname = lock.name.trim().toLowerCase();
+    return {
+      label: b && b !== 'none' ? b : lock.name,
+      test: (title: string) => { const t = ` ${normT(title)} `; return names.some((n) => !!n && t.includes(` ${n} `)); },
+      item: (x: { project: string; projectName?: string }) => keys.has(x.project) || (!!x.projectName && x.projectName.trim().toLowerCase() === pname),
+    };
+  }, [lock, zoho]);
   const [open, setOpen] = useState<string | null>(null);
   const [over, setOver] = useState<string | null>(null);
   const [busy, setBusy] = useState(false);
@@ -790,11 +808,13 @@ function SanadBoard() {
   // (or the "—" square), only notes not routed to any department show; a department shows
   // only the notes routed to it (a meeting routed to several shows under each).
   // Dec 10 (Aldeeri): every transcript shows; waiting ones are highlighted, mapped ones faded.
-  const shownMeetings = dept
-    ? meetings.filter((m) => m.items.some((i) => inPlace(i) && (!mineOnly || isMine(i.owner))))
-    : meetings;
+  const shownMeetings = lockMatch
+    ? meetings.filter((m) => lockMatch.test(m.title) || m.items.some((i) => lockMatch.item(i)))
+    : dept
+      ? meetings.filter((m) => m.items.some((i) => inPlace(i) && (!mineOnly || isMine(i.owner))))
+      : meetings;
   const pendingKeys = new Set(meetings.map((m) => `done:${normT(m.title)}|${m.date || ''}`));
-  const shownDone = doneMeetings.filter((d) => !pendingKeys.has(d.key) && (dept ? d.items.some((i) => inPlace(i) && (!mineOnly || isMine(i.owner))) : true));
+  const shownDone = doneMeetings.filter((d) => !pendingKeys.has(d.key) && (lockMatch ? lockMatch.test(d.title) || d.items.some((i) => lockMatch.item(i)) : dept ? d.items.some((i) => inPlace(i) && (!mineOnly || isMine(i.owner))) : true));
   const openDone = doneMeetings.find((d) => d.key === open) || null;
   // Waiting as a week calendar (Dec 10, 2026, Aldeeri): Mon–Sun columns, one card per meeting on
   // its day; arrows move a week back or forward, so old notes can be left behind.
@@ -808,8 +828,15 @@ function SanadBoard() {
   const allDates = [...shownMeetings.map((m) => m.date), ...shownDone.map((d) => d.date)];
   const older = allDates.filter((d) => !!d && d < monday).length;
   const newer = allDates.filter((d) => !!d && d > weekEnd).length;
+  // Project mode: the calendar's "<project> meetings" are the ones naming it, plus the meetings its transcripts came from (same title, same day).
+  const tSig = lockMatch ? [...shownMeetings.map((m) => `${normT(m.title)}|${m.date || ''}`), ...shownDone.map((d) => `${normT(d.title)}|${d.date}`)].sort().join('\n') : '';
+  const calMatch = useMemo(() => {
+    if (!lockMatch) return undefined;
+    const keys = new Set(tSig.split('\n'));
+    return { label: lockMatch.label, test: (title: string, day: string) => lockMatch.test(title) || keys.has(`${normT(title)}|${day}`) };
+  }, [lockMatch, tSig]);
   const weekDate = useMemo(() => { const [y, mo, d] = monday.split('-').map(Number); return new Date(y, mo - 1, d); }, [monday]);
-  const calCode = (square && tier1Info(square.code)?.code) || (tier1Info(primaryDept(dashDept)) || TIER1_DEPTS[0]).code;
+  const calCode = (lock && tier1Of(projectDept(lock))) || (square && tier1Info(square.code)?.code) || (tier1Info(primaryDept(dashDept)) || TIER1_DEPTS[0]).code;
   const calColor = (tier1Info(calCode) || TIER1_DEPTS[0]).color;
   const undated = shownMeetings.filter((m) => !m.date);
   const weekLabel = `${fmtShort(monday)} – ${fmtShort(weekEnd)}, ${weekEnd.slice(0, 4)}`;
@@ -852,12 +879,14 @@ function SanadBoard() {
         ? 'A preview can’t see the other person’s calendar, so no meeting notes show here.'
         : null;
 
-  const hint = dept
+  const hint = lockMatch
+    ? 'Hover a transcript to see its meeting on the calendar, or click it to open.'
+    : dept
     ? `${square?.name || deptCode} (${deptCode}): pick a project, or drag a meeting onto one.`
     : 'Hover a transcript to see where it goes, click it to open, or drop it on a department or project to map it.';
 
   return (
-    <section className={'pt-card pt-sn' + (drag ? ' pt-sn-dragging' : '')}>
+    <section className={(lock ? 'pt-sn pt-sn-inproj' : 'pt-card pt-sn') + (drag ? ' pt-sn-dragging' : '')}>
       {msg && (
         <div className={'pt-sn-toast' + (msg.bad ? ' pt-sn-toast-bad' : '')} role="status">
           <span>{msg.text}</span>
@@ -898,7 +927,7 @@ function SanadBoard() {
               ))}
             </svg>
 
-            <div className={'pt-sn-row1' + (dept ? ' pt-sn-has-pick' : '')} role="tablist" aria-label="Departments">
+            {!lock && <div className={'pt-sn-row1' + (dept ? ' pt-sn-has-pick' : '')} role="tablist" aria-label="Departments">
               {squares.map((q, i) => {
                 const n = hubTargets.get(q.key) || 0;
                 const empty = q.hubs.length === 0 && q.projects.length === 0 && q.key !== NO_DEPT;
@@ -922,8 +951,8 @@ function SanadBoard() {
                   </button>
                 );
               })}
-            </div>
-            {dept && (
+            </div>}
+            {dept && !lock && (
               <div key={dept} className={'pt-sn-row2' + (popping ? ' pt-sn-row2-in' : '') + (sel ? ' pt-sn-has-pick' : '')} style={cssVars({ '--hub': square?.color || 'var(--dept-none)' })} role="tablist" aria-label={`${deptCode} projects`}>
                 {deptProjects.map((p, i) => {
                   const sc = shortCode(p.name);
@@ -1064,7 +1093,7 @@ function SanadBoard() {
 
             <div className="pt-dm pt-sn-cal" style={cssVars({ '--hub': calColor })}>
               <MeetingsWeek code={calCode} allProjects={zohoRows.status === 'ok' ? zohoRows.data : []} previewing={!!preview}
-                week={weekDate} onWeek={(d) => setWeekOf(localIso(d))} embedded />
+                week={weekDate} onWeek={(d) => setWeekOf(localIso(d))} embedded match={calMatch} />
             </div>
           </div>
 

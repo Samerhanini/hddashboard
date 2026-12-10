@@ -8,7 +8,8 @@ import { loadSanadPending } from '@/lib/server/sanadInbox';
 // approval in Sanad's Inbox tabs, limited to meetings on the person's own
 // Google Calendar (an admin preview has no calendar, so it shows none).
 export async function GET() {
-  const off = await requireFeature('sanad');
+  // The project Agenda's Meetings tab (Dec 10, 2026) reads it too.
+  const off = await requireFeature('sanad', 'agenda');
   if (off) return off;
   const who = await readIdentity().catch(() => null);
   if (who instanceof NextResponse) return who;

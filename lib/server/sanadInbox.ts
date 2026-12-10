@@ -918,3 +918,65 @@ export async function restoreSentTasks(rows: { prefix: string; values: unknown[]
   bust('sheets:sanad:');
   return ok.length + fromTabs;
 }
+
+/**
+ * Agenda (Dec 10, 2026, Aldeeri: "i need to be able to delete/complete tasks from the agenda view"):
+ * close a Sanad task in place. Complete writes Status "Done", delete writes Status "Removed", both on
+ * the task's own row (a hub's Tasks tab, or the Meeting Tasks tab for approved meeting tasks), so the
+ * Sheets history keeps it and Undo can put the old Status back. Sanad's sheet only; never Zoho.
+ * Each row's task text is checked first, so a row that moved in the meantime is never changed.
+ */
+type AgendaRef = { tab: string; row: number };
+function agendaRef(id: string): AgendaRef | null {
+  const tm = id.match(/^([A-Z]{2})\|(\d+)$/);
+  if (tm) {
+    const t = tabOfPrefix(tm[1]);
+    // Only the real Meeting Tasks tab: the Mock tab is a read-only test.
+    return t && t.prefix === 'MT' ? { tab: t.tab, row: Number(tm[2]) } : null;
+  }
+  const hm = id.match(/^([A-Z]{2})-(\d+)$/);
+  if (!hm) return null;
+  const hub = HUBS.find((h) => (h.prefix.trim() || 'HD') === hm[1]);
+  return hub ? { tab: `${hub.prefix}Tasks`, row: Number(hm[2]) } : null;
+}
+
+export async function setAgendaSanadStatus(opts: {
+  items: { id: string; task: string; status?: string }[];
+  action: 'done' | 'delete' | 'undo';
+}): Promise<{ done: number; old: { id: string; task: string; status: string }[] }> {
+  const sid = sanadSpreadsheetId();
+  const refs = opts.items.map((it) => ({ it, ref: agendaRef(it.id) }));
+  if (!refs.length || refs.some((r) => !r.ref || r.ref.row < 2)) {
+    throw Object.assign(new Error('This task can’t be changed from here.'), { status: 400 });
+  }
+  const ranges = refs.flatMap(({ ref }) => [`'${ref!.tab}'!A1:P1`, `'${ref!.tab}'!A${ref!.row}:P${ref!.row}`]);
+  const got = await valuesBatchGet(sid, ranges);
+  const data: { range: string; values: string[][] }[] = [];
+  const old: { id: string; task: string; status: string }[] = [];
+  refs.forEach(({ it, ref }, i) => {
+    const head = ((got[i * 2] || [])[0] || []).map((x) => String(x ?? '').trim().toLowerCase());
+    const row = (got[i * 2 + 1] || [])[0] || [];
+    const exact = (...names: string[]) => head.findIndex((x) => names.includes(x));
+    const tc = exact('task', 'suggested task');
+    const sc = exact('status');
+    if (tc < 0 || sc < 0) throw Object.assign(new Error('Sanad’s sheet has no Status column there, so nothing was changed.'), { status: 400 });
+    if (String(row[tc] ?? '').trim() !== it.task.trim()) {
+      throw Object.assign(new Error('That task changed in Sanad’s sheet meanwhile, so nothing was changed. The list is refreshed now.'), { status: 409 });
+    }
+    const cur = String(row[sc] ?? '').trim();
+    let next: string;
+    if (opts.action === 'undo') {
+      // Only a task closed here goes back, and only to an open status.
+      if (!/^(done|removed)$/i.test(cur)) return;
+      next = String(it.status ?? '').slice(0, 40);
+      if (CLOSED_STATUS.has(next.toLowerCase())) return;
+    } else {
+      next = opts.action === 'done' ? 'Done' : 'Removed';
+    }
+    old.push({ id: it.id, task: it.task, status: cur });
+    data.push({ range: `'${ref!.tab}'!${colLetter(sc)}${ref!.row}`, values: [[next]] });
+  });
+  if (data.length) await valuesBatchUpdateFor(sid, data);
+  bust('sheets:sanad:');
+  return { done: data.length, old };
+}

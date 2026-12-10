@@ -267,11 +267,17 @@ Proforma nightly pull does nothing without it).
   starred tasks; every other task folds under one "▸ N other tasks · L late" line (Later folds inside it); the Sanad items box
   shows only when something is waiting; one short legend line; one "My items only" toggle. While a meeting runs, every card stays
   on the board: the one in the slot is highlighted with a NOW tag, discussed ones get a green tick, and clicking a card jumps to it.
-  Dec 10 (Aldeeri): a project's Agenda has **Agenda | Meetings** tabs (`components/views/ProjectMeetings.tsx`; the old
-  Meetings button left the board). Meetings lists the project's meetings, Coming up then Past: Gemini notes whose title names the
-  building, the meetings this project's Sanad tasks came from (Source "Meeting: title, date"), and the viewer's calendar 3 weeks
-  back to 3 weeks ahead (title names the building or project); one row per meeting (same day, same title words), click for its
-  summary, next steps and tasks. Dragging a Sanad item onto a task list card works again: `/api/agenda-topics` had only accepted
+  Dec 10 (Aldeeri): a project's Agenda has **Agenda | Meetings** tabs (the old Meetings button left the board). The Meetings
+  tab is the Meetings page itself (`<SanadView project={…} />`, "should match the one in the meetings master view"): same week bar,
+  Transcripts row, popup and compact calendar, without the department / project squares. Transcripts = meetings whose title names
+  the building or project, or with a task sent to (or guessed for) this project; the calendar opens on "<building> meetings only"
+  (title names it, or a shown transcript has the same title that day; `MeetingsWeek` `match` prop), "My calendar" shows the rest.
+  `/api/sanad/pending`, `/api/calendar/meetings` GET and `/api/meeting-depts` GET also accept the `agenda` feature for this.
+  Dec 10 (Aldeeri: "delete/complete tasks from the agenda view"): Sanad items on the Agenda have ✓ (done) and ✕ (delete)
+  buttons (Manager+). They write only the row's Status on Sanad's sheet ("Done" / "Removed"; hub Tasks tabs and Meeting Tasks,
+  never the Mock tab), after checking the row still holds that task; an Undo bar puts the old Status back
+  (`/api/agenda/sanad-status`, `setAgendaSanadStatus` in `lib/server/sanadInbox.ts`).
+  Sanad items are starred by default (Aldeeri, Dec 10): unstarring saves star value "0" on the Agenda Topics tab. Zoho tasks get no buttons (read-only). Dragging a Sanad item onto a task list card works again: `/api/agenda-topics` had only accepted
   two-letter topic codes (the "Invalid agenda change" error); it now takes the task list name, saved as plain text.
   The Agenda Setup sheet below is kept in place but not read by the board.
   Since Dec 9 (Aldeeri) the topics per department are set on the **Hanini Hub — Agenda Setup**

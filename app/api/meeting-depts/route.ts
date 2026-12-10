@@ -9,7 +9,7 @@ import { badInput, rowsResponse } from '@/lib/server/respond';
 // "Meeting Departments" tab of the Project Roles Matrix sheet (lib/server/meetingDepts.ts).
 
 export async function GET() {
-  const off = await requireFeature('sanad', 'dept-meetings');
+  const off = await requireFeature('sanad', 'dept-meetings', 'agenda');
   if (off) return off;
   return rowsResponse('meeting departments from Google Sheets', loadMeetingDepts, 'no-store');
 }
