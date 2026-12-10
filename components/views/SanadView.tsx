@@ -40,7 +40,8 @@ const fmtDay = (iso: string | null) => {
 const pad2 = (n: number) => String(n).padStart(2, '0');
 const localIso = (d: Date) => `${d.getFullYear()}-${pad2(d.getMonth() + 1)}-${pad2(d.getDate())}`;
 const addDays = (iso: string, n: number) => { const [y, m, d] = iso.split('-').map(Number); return localIso(new Date(y, m - 1, d + n)); };
-const mondayOf = (iso: string) => { const [y, m, d] = iso.split('-').map(Number); const dow = (new Date(y, m - 1, d).getDay() + 6) % 7; return addDays(iso, -dow); };
+/** Start of the week (Sunday, Dec 10, 2026, Aldeeri). */
+const mondayOf = (iso: string) => { const [y, m, d] = iso.split('-').map(Number); return addDays(iso, -new Date(y, m - 1, d).getDay()); };
 const dayHead = (iso: string) => { const [y, m, d] = iso.split('-').map(Number); return new Date(y, m - 1, d).toLocaleDateString('en-US', { weekday: 'short', month: 'short', day: 'numeric' }); };
 const fmtShort = (iso: string | null) => {
   if (!iso) return '';
@@ -811,7 +812,21 @@ function SanadBoard() {
   const calCode = (square && tier1Info(square.code)?.code) || (tier1Info(primaryDept(dashDept)) || TIER1_DEPTS[0]).code;
   const calColor = (tier1Info(calCode) || TIER1_DEPTS[0]).color;
   const undated = shownMeetings.filter((m) => !m.date);
-  const weekLabel = `${fmtShort(monday)} – ${fmtShort(weekEnd)}`;
+  const weekLabel = `${fmtShort(monday)} – ${fmtShort(weekEnd)}, ${weekEnd.slice(0, 4)}`;
+  const weeksBack = Math.round((Date.parse(thisMonday) - Date.parse(monday)) / (7 * 864e5));
+  const weekRel = weeksBack === 0 ? 'This week' : weeksBack === 1 ? 'Last week' : weeksBack === -1 ? 'Next week' : weeksBack > 0 ? `${weeksBack} weeks ago` : `In ${-weeksBack} weeks`;
+  // ← / → move a week (not while typing, or while a transcript popup is open).
+  useEffect(() => {
+    const key = (e: KeyboardEvent) => {
+      if (open || e.altKey || e.ctrlKey || e.metaKey) return;
+      const t = e.target as HTMLElement | null;
+      if (t && (t.tagName === 'INPUT' || t.tagName === 'TEXTAREA' || t.tagName === 'SELECT' || t.isContentEditable)) return;
+      if (e.key === 'ArrowLeft') setWeekOf(addDays(monday, -7));
+      else if (e.key === 'ArrowRight') setWeekOf(addDays(monday, 7));
+    };
+    document.addEventListener('keydown', key);
+    return () => document.removeEventListener('keydown', key);
+  }, [monday, open]);
   const noProjectCount = dept
     ? (data?.sent || []).filter((x) => inSquare(x) && !known(x.project)).length + meetings.flatMap((m) => m.items).filter((i) => inSquare(i) && !known(i.project)).length
     : 0;
@@ -839,7 +854,7 @@ function SanadBoard() {
 
   const hint = dept
     ? `${square?.name || deptCode} (${deptCode}): pick a project, or drag a meeting onto one.`
-    : 'Transcripts: highlighted cards still have notes waiting, faded ones are mapped. Hover a card to see its department, project and calendar meeting; tick the small boxes or drop it on a department or project to map it.';
+    : 'Hover a transcript to see where it goes, click it to open, or drop it on a department or project to map it.';
 
   return (
     <section className={'pt-card pt-sn' + (drag ? ' pt-sn-dragging' : '')}>
@@ -962,15 +977,22 @@ function SanadBoard() {
             </div>
 
             <div className="pt-sn-inbox">
+              {/* One week bar drives the Transcripts row and the calendar below (Dec 10, Aldeeri). ← / → keys work too. */}
+              <div className="pt-sn-weekbar">
+                <button type="button" className="pt-sn-weekarrow" aria-label="Previous week" title="Previous week (←)" onClick={() => setWeekOf(addDays(monday, -7))}>‹</button>
+                <div className="pt-sn-weekmid">
+                  <span className="pt-sn-weekrel">{weekRel}</span>
+                  <span className="pt-sn-weekrange">{weekLabel}</span>
+                </div>
+                <button type="button" className="pt-sn-weekarrow" aria-label="Next week" title="Next week (→)" onClick={() => setWeekOf(addDays(monday, 7))}>›</button>
+                <button type="button" className="pt-print-btn pt-sn-weektoday" disabled={monday === thisMonday} onClick={() => setWeekOf(null)}>This week</button>
+                <span className="pt-sn-meta pt-sn-weekmore">{older ? `${older} older transcript${older === 1 ? '' : 's'}` : ''}{older && newer ? ' · ' : ''}{newer ? `${newer} newer` : ''}</span>
+              </div>
               <div className="pt-sn-inbox-head">
                 Transcripts {shownMeetings.length > 0 && <span className="pt-sn-count" title="Waiting">{shownMeetings.length} waiting</span>}
                 {shownDone.length > 0 && <span className="pt-sn-meta" style={{ textTransform: 'none', letterSpacing: 0 }}>{shownDone.length} mapped</span>}
                 {dept && <span className="pt-sn-meta" style={{ textTransform: 'none', letterSpacing: 0 }}>{scopeLabel}{mineOnly ? ' · mine' : ''}</span>}
                 <span className="pt-sn-spacer" />
-                <button type="button" className="pt-sn-chip" title="Previous week" aria-label="Previous week" onClick={() => setWeekOf(addDays(monday, -7))}>‹{older ? ` ${older} older` : ''}</button>
-                <span className="pt-sn-week-label">{weekLabel}</span>
-                <button type="button" className="pt-sn-chip" title="Next week" aria-label="Next week" onClick={() => setWeekOf(addDays(monday, 7))}>{newer ? `${newer} newer ` : ''}›</button>
-                {monday !== thisMonday && <button type="button" className="pt-sn-chip" onClick={() => setWeekOf(null)}>This week</button>}
                 {dept && (
                   <button type="button" className={'pt-sn-chip' + (mineOnly ? ' pt-sn-chip-go' : '')} aria-pressed={mineOnly} onClick={() => setMineOnly((v) => !v)}>
                     {mineOnly ? '✓ ' : ''}My items only

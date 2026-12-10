@@ -18,9 +18,10 @@ const cssVars = (v: Record<string, string>) => v as CSSProperties;
 const localDay = (d: Date) => `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`;
 const addDays = (d: Date, n: number) => new Date(d.getFullYear(), d.getMonth(), d.getDate() + n);
 /** Monday of the week holding d (local time). */
-const mondayOf = (d: Date) => addDays(d, -((d.getDay() + 6) % 7));
+/** Start of the week. Dec 10, 2026 (Aldeeri): weeks start on Sunday. */
+const mondayOf = (d: Date) => addDays(d, -d.getDay());
 const MO = ['Jan', 'Feb', 'Mar', 'Apr', 'May', 'Jun', 'Jul', 'Aug', 'Sep', 'Oct', 'Nov', 'Dec'];
-const DOW = ['Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat', 'Sun'];
+const DOW = ['Sun', 'Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat'];
 const fmtTime = (d: Date) => d.toLocaleTimeString([], { hour: 'numeric', minute: '2-digit' }).replace(/\s?([AP])M/i, (_, a: string) => a.toLowerCase() + 'm');
 
 export default function DeptMeetingsView() {
@@ -181,7 +182,7 @@ export function MeetingsWeek({ code, allProjects, previewing, week, onWeek, embe
     <div className="pt-dm-week">
       <div className="pt-ag2-bar">
         {!embedded && <button type="button" className="pt-print-btn" aria-label="Previous week" onClick={() => setMonday((m) => addDays(m, -7))}>‹</button>}
-        <span className="pt-ag2-h">{embedded ? 'Calendar · ' : ''}{range}</span>
+        <span className="pt-ag2-h">{embedded ? 'Calendar' : range}</span>
         {!embedded && <button type="button" className="pt-print-btn" aria-label="Next week" onClick={() => setMonday((m) => addDays(m, 7))}>›</button>}
         {!embedded && !thisWeek && <button type="button" className="pt-print-btn" onClick={() => setMonday(() => mondayOf(new Date()))}>This week</button>}
         <span className="pt-ag2-cnt" style={{ background: 'var(--hub)' }}>{shown.length}</span>
@@ -305,7 +306,7 @@ function WeekGrid({ days, items, loading, today, now, onOpen, onCreate, onTag, h
           const key = localDay(d);
           return (
             <div key={key} className={'pt-dm-gday' + (key === today ? ' pt-dm-today' : '')}>
-              <span>{DOW[i]}</span><b>{d.getDate()}</b>
+              <span>{DOW[d.getDay()]}</span><b>{d.getDate()}</b>
             </div>
           );
         })}

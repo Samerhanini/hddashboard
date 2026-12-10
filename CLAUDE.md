@@ -171,6 +171,8 @@ Proforma nightly pull does nothing without it).
   squares stay reachable). "Map to no project": every Send to… list offers "HD: no project (department task)", and a
   meeting or task dropped on a department's "— No project" square does the same; key `dept:HD` in `findProject` writes
   Dept (SK as PM) and an empty Project.
+  Weeks start on Sunday (Transcripts and calendar). One week bar above Transcripts drives both: round ‹ › arrows,
+  "This week / Last week / N weeks ago" + the date range, a This week button, older/newer counts; ← / → keys move a week.
 - **Tier 2** — portfolio squares: **All, HG, AX, HR** on project pages;
   **All, HG, HR, 3D** in SK (from the Properties tab on the Roles Matrix sheet).
   The 2 Kirk/JK projects show only under All.
