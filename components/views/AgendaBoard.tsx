@@ -7,7 +7,7 @@ import { AGENDA_WINDOW_DAYS, isTemplateTask, sameStaff, sanadKey } from '@/lib/a
 const NO_LIST = 'No task list';
 const listName = (tl: string | undefined) => (tl || '').trim() || NO_LIST;
 import { SANAD_DOT, ZOHO_DOT, isoWeek, primaryDept, rowInDept, sanadInProject } from '@/lib/rules';
-import { useAgendaMarks, useProjectPhases, useProjectTasks, useSanadTasks, useTaskNotes } from '@/lib/hooks';
+import { useAgendaMarks, useProjectTasks, useSanadTasks, useTaskNotes } from '@/lib/hooks';
 import type { AgendaMarkRow, Dept, ProjectRow, SanadTaskRow, TaskRow } from '@/lib/types';
 import { useDashboard } from '../DashboardContext';
 
@@ -90,7 +90,6 @@ export default function AgendaBoard({ onByPhase, hasPhaseView = false, project: 
   const projDept = deptOfProject(project);
 
   const ts = useProjectTasks(projectId);
-  const ph = useProjectPhases(projectId);
   const sn = useSanadTasks(!!projectId);
   const marks = useAgendaMarks(projectId);
   const tn = useTaskNotes(!!projectId);
@@ -125,25 +124,20 @@ export default function AgendaBoard({ onByPhase, hasPhaseView = false, project: 
   // then by first appearance; tasks with no task list go last. The Agenda Setup sheet
   // (lib/server/agendaSetup.ts) stays in the code but is not read for now.
   const topics = useMemo(() => {
-    const phaseAt = new Map<string, number>();
-    if (ph.status === 'ok') ph.data.forEach((r, i) => phaseAt.set(r.id, i));
-    const seen = new Map<string, { at: number; first: number }>();
+    const seen = new Map<string, { first: number }>();
     if (ts.status === 'ok') {
       let i = 0;
       for (const t of ts.data) {
         if (t.project_id && t.project_id !== projectId) continue;
         if (isTemplateTask(t.task)) continue;
         const name = listName(t.tasklist);
-        const at = phaseAt.get(t.milestone_id) ?? 1e6;
-        const cur = seen.get(name);
-        if (!cur) seen.set(name, { at, first: i++ });
-        else if (at < cur.at) cur.at = at;
+        if (!seen.has(name)) seen.set(name, { first: i++ });
       }
     }
     return [...seen.entries()]
-      .sort((a, b) => Number(a[0] === NO_LIST) - Number(b[0] === NO_LIST) || a[1].at - b[1].at || a[1].first - b[1].first)
+      .sort((a, b) => Number(a[0] === NO_LIST) - Number(b[0] === NO_LIST) || a[1].first - b[1].first)
       .map(([name]) => ({ code: name, title: name }));
-  }, [ts.status, ts.data, ph.status, ph.data, projectId]);
+  }, [ts.status, ts.data, projectId]);
   const now = new Date();
   const today = localDay(now);
   const horizon = localDay(new Date(now.getTime() + AGENDA_WINDOW_DAYS * 864e5));
@@ -216,6 +210,11 @@ export default function AgendaBoard({ onByPhase, hasPhaseView = false, project: 
       later: z.filter((x) => !all.includes(x)).sort(byDue),
     };
   });
+  // Dec 10 (Aldeeri): "Starred only" shows just the starred tasks, and task lists with
+  // nothing in them (this week or later) are left off the board.
+  const shownCards: Card[] = cards
+    .map((c) => (keyOnly ? { ...c, key: c.key.filter((x) => x.starred), rest: c.rest.filter((x) => x.starred), later: c.later.filter((x) => x.starred) } : c))
+    .filter((c) => c.key.length + c.rest.length + c.later.length > 0);
   const thisWeekN = cards.reduce((s, c) => s + c.key.length + c.rest.length, 0);
   const keyN = cards.reduce((s, c) => s + c.key.length, 0);
 
@@ -324,57 +323,17 @@ export default function AgendaBoard({ onByPhase, hasPhaseView = false, project: 
   const deptColor = (tier1Info(deptPick) || TIER1_DEPTS[0]).color;
   const loading = ts.status === 'loading' || ts.status === 'idle';
 
-  return (
-    <section className={'pt-card pt-ag2' + (running ? ' pt-ag2-running' : '') + (dragging ? ' pt-ag2-dragging' : '')} id="project-agenda">
-      <div className={'pt-ag2-bar' + (embedded ? '' : ' pt-ag2-bar-top')}>
-        <span className="pt-ag2-h">Week {isoWeek(now)} agenda</span>
-        <span className="pt-ag2-cnt">{thisWeekN}</span>
-        <span className="pt-sn-meta">{project ? project.name : ''}{keyN ? ` · ${keyN} key` : ''}</span>
-        <span className="pt-sn-spacer" style={{ flex: 1 }} />
-        <button type="button" className="pt-print-btn" aria-pressed={mineOnly} onClick={() => setMineOnly(true)}>My items only</button>
-        <button type="button" className="pt-print-btn" aria-pressed={!mineOnly} onClick={() => setMineOnly(false)}>Everyone</button>
-        <button type="button" className="pt-print-btn" aria-pressed={keyOnly} onClick={() => setKeyOnly((v) => !v)}>Key only</button>
-        {hasPhaseView && onByPhase && <button type="button" className="pt-print-btn" onClick={onByPhase}>By phase</button>}
-        <button type="button" className="pt-print-btn" onClick={copy}>{copyLabel}</button>
-        {!embedded && hasFeature('meetings') && <button type="button" className="pt-print-btn" onClick={() => selectView('meetings')}>Meetings</button>}
-        {!running && <button type="button" className="pt-print-btn pt-ag2-go" onClick={() => { setRunning(true); setCur(0); setTicked(new Set()); setMineOnly(false); }}>Run meeting</button>}
-      </div>
-      <p className="pt-ag2-legend">
-        <span className="pt-ag2-flag">LATE</span> overdue <span className="pt-ag2-flag pt-ag2-hi">HIGH</span> Zoho priority High <span className="pt-ag2-star pt-ag2-on" aria-hidden="true">★</span> starred · key tasks lead each card; the rest is grey, three shown · click a card’s title to open it full width · <span className="pt-task-dot" style={{ background: SANAD_DOT }} />Sanad <span className="pt-task-dot" style={{ background: ZOHO_DOT }} />Zoho
-      </p>
-      {running && (
-        <div className="pt-ag2-runbar">
-          <span><b>Task list {cur + 1} of {topics.length}</b>: {topics[cur].title}</span>
-          <button type="button" className="pt-print-btn" onClick={() => setCur((c) => Math.max(0, c - 1))} disabled={cur === 0}>Previous</button>
-          <button type="button" className="pt-print-btn pt-ag2-go" onClick={() => { setTicked((s) => new Set(s).add(topics[cur].code)); setCur((c) => Math.min(topics.length - 1, c + 1)); }}>Next task list</button>
-          <button type="button" className="pt-print-btn" onClick={() => setRunning(false)}>End meeting</button>
-        </div>
-      )}
-      {err && <p className="pt-note-err" role="alert">{err}</p>}
-      {ts.status === 'error' && <div className="pt-empty">Couldn’t load this project’s Zoho tasks.</div>}
-
-      <div className={'pt-ag2-sanad' + (over === 'sanad' ? ' pt-ag2-over' : '') + (landed === 'sanad' ? ' pt-ag2-land' : '')}
-        {...dropOn('sanad')} onClick={() => { if (picked) place(picked, ''); }}>
-        <div className="pt-ag2-sanad-h">
-          <span>Sanad items</span><span className="pt-ag2-cnt pt-ag2-cnt-s">{waiting.length}</span>
-          <span className="pt-sn-meta">
-            {sn.status === 'error' ? 'Couldn’t load Sanad.' : sn.status !== 'ok' ? 'Loading…' : waiting.length ? (canEdit ? 'from meetings and Chat · drag each onto a task list (or tap it, then tap a card)' : 'from meetings and Chat, not yet on a task list') : sanad.length ? 'all on a task list · drag one back here to take it off' : 'no open Sanad items for this project'}
-          </span>
-        </div>
-        {waiting.length > 0 && <div className="pt-ag2-sitems">{waiting.map((x) => row(x))}</div>}
-      </div>
-
-      <div className="pt-ag2-board">
-        {cards.map((c, i) => {
-          const isWide = wide === c.code;
+  /** One task-list card; slot = the expanded card in the Run meeting slot. */
+  const renderCard = (c: Card, slot = false) => {
+          const isWide = slot || wide === c.code;
           // Full width: key tasks only, the rest folded under one line until opened.
-          const shown = keyOnly ? [] : more.has(c.code) ? c.rest : c.rest.slice(0, isWide ? 0 : 3);
-          const folded = isWide ? c.rest.length : c.rest.length - 3;
+          const shown = slot || keyOnly || more.has(c.code) ? c.rest : c.rest.slice(0, isWide ? 0 : 3);
+          const folded = slot || keyOnly ? 0 : isWide ? c.rest.length : c.rest.length - 3;
           const n = c.key.length + c.rest.length;
           const r = (x: Item) => row(x, isWide);
           return (
             <div key={c.code}
-              className={'pt-ag2-card' + (isWide ? ' pt-ag2-card-wide' : '') + (n ? '' : ' pt-ag2-empty') + (running && i === cur ? ' pt-ag2-cur' : '') + (ticked.has(c.code) ? ' pt-ag2-ticked' : '') + (over === c.code ? ' pt-ag2-over' : '') + (landed === c.code ? ' pt-ag2-land' : '') + (picked ? ' pt-ag2-target' : '')}
+              className={'pt-ag2-card' + (isWide ? ' pt-ag2-card-wide' : '') + (n ? '' : ' pt-ag2-empty') + (slot ? ' pt-ag2-cur pt-ag2-slotcard' : '') + (ticked.has(c.code) ? ' pt-ag2-ticked' : '') + (over === c.code ? ' pt-ag2-over' : '') + (landed === c.code ? ' pt-ag2-land' : '') + (picked ? ' pt-ag2-target' : '')}
               style={cssVars({ '--hub': deptColor })}
               {...dropOn(c.code)}
               onClick={() => { if (picked) place(picked, c.code); }}>
@@ -394,10 +353,9 @@ export default function AgendaBoard({ onByPhase, hasPhaseView = false, project: 
                   : n === 0 ? <div className="pt-sn-none">Nothing this week</div>
                   : <>
                     {c.key.map(r)}
-                    {isWide && !c.key.length && !more.has(c.code) && <div className="pt-sn-none">No key tasks this week</div>}
+                    {isWide && !slot && !c.key.length && !more.has(c.code) && <div className="pt-sn-none">No key tasks this week</div>}
                     {shown.map(r)}
-                    {keyOnly && !c.key.length && <div className="pt-sn-none">Nothing key · {c.rest.length} other</div>}
-                    {!keyOnly && folded > 0 && (
+                                        {!keyOnly && folded > 0 && (
                       <button type="button" className="pt-ag2-more" onClick={(e) => { e.stopPropagation(); setMore((s) => { const t = new Set(s); if (t.has(c.code)) t.delete(c.code); else t.add(c.code); return t; }); }}>
                         {more.has(c.code) ? (isWide ? 'Hide other tasks' : 'Show less') : isWide ? `+ ${folded} other task${folded === 1 ? '' : 's'} this week` : `+ ${folded} more this week`}
                       </button>
@@ -414,7 +372,62 @@ export default function AgendaBoard({ onByPhase, hasPhaseView = false, project: 
               )}
             </div>
           );
-        })}
+  };
+
+  return (
+    <section className={'pt-card pt-ag2' + (running ? ' pt-ag2-running' : '') + (dragging ? ' pt-ag2-dragging' : '')} id="project-agenda">
+      <div className={'pt-ag2-bar' + (embedded ? '' : ' pt-ag2-bar-top')}>
+        <span className="pt-ag2-h">Week {isoWeek(now)} agenda</span>
+        <span className="pt-ag2-cnt">{thisWeekN}</span>
+        <span className="pt-sn-meta">{project ? project.name : ''}{keyN ? ` · ${keyN} key` : ''}</span>
+        <span className="pt-sn-spacer" style={{ flex: 1 }} />
+        <button type="button" className="pt-print-btn" aria-pressed={mineOnly} onClick={() => setMineOnly(true)}>My items only</button>
+        <button type="button" className="pt-print-btn" aria-pressed={!mineOnly} onClick={() => setMineOnly(false)}>Everyone</button>
+        <button type="button" className="pt-print-btn" aria-pressed={keyOnly} onClick={() => setKeyOnly((v) => !v)} title="Show only starred tasks">Starred only</button>
+        {hasPhaseView && onByPhase && <button type="button" className="pt-print-btn" onClick={onByPhase}>By phase</button>}
+        <button type="button" className="pt-print-btn" onClick={copy}>{copyLabel}</button>
+        {!embedded && hasFeature('meetings') && <button type="button" className="pt-print-btn" onClick={() => selectView('meetings')}>Meetings</button>}
+        {!running && <button type="button" className="pt-print-btn pt-ag2-go" onClick={() => { setRunning(true); setCur(0); setTicked(new Set()); setMineOnly(false); }}>Run meeting</button>}
+      </div>
+      <p className="pt-ag2-legend">
+        <span className="pt-ag2-flag">LATE</span> overdue <span className="pt-ag2-flag pt-ag2-hi">HIGH</span> Zoho priority High <span className="pt-ag2-star pt-ag2-on" aria-hidden="true">★</span> starred · key tasks lead each card; the rest is grey, three shown · click a card’s title to open it full width · <span className="pt-task-dot" style={{ background: SANAD_DOT }} />Sanad <span className="pt-task-dot" style={{ background: ZOHO_DOT }} />Zoho
+      </p>
+      {running && (
+        <div className="pt-ag2-runbar">
+          <span><b>Task list {Math.min(cur, shownCards.length - 1) + 1} of {shownCards.length}</b>{shownCards[cur] ? `: ${shownCards[cur].title}` : ''}</span>
+          <button type="button" className="pt-print-btn" onClick={() => setCur((c) => Math.max(0, c - 1))} disabled={cur === 0}>Previous</button>
+          <button type="button" className="pt-print-btn pt-ag2-go" disabled={cur >= shownCards.length - 1} onClick={() => { const c0 = shownCards[cur]; if (c0) setTicked((s) => new Set(s).add(c0.code)); setCur((c) => Math.min(shownCards.length - 1, c + 1)); }}>Next task list</button>
+          <button type="button" className="pt-print-btn" onClick={() => setRunning(false)}>End meeting</button>
+        </div>
+      )}
+      {err && <p className="pt-note-err" role="alert">{err}</p>}
+      {ts.status === 'error' && (
+        <div className="pt-empty">
+          Couldn’t load this project’s Zoho tasks{ts.message ? ` (${ts.message})` : ''}.{' '}
+          <button type="button" className="pt-sn-chip" onClick={() => ts.refresh()}>Try again</button>
+        </div>
+      )}
+
+      <div className={'pt-ag2-sanad' + (over === 'sanad' ? ' pt-ag2-over' : '') + (landed === 'sanad' ? ' pt-ag2-land' : '')}
+        {...dropOn('sanad')} onClick={() => { if (picked) place(picked, ''); }}>
+        <div className="pt-ag2-sanad-h">
+          <span>Sanad items</span><span className="pt-ag2-cnt pt-ag2-cnt-s">{waiting.length}</span>
+          <span className="pt-sn-meta">
+            {sn.status === 'error' ? 'Couldn’t load Sanad.' : sn.status !== 'ok' ? 'Loading…' : waiting.length ? (canEdit ? 'from meetings and Chat · drag each onto a task list (or tap it, then tap a card)' : 'from meetings and Chat, not yet on a task list') : sanad.length ? 'all on a task list · drag one back here to take it off' : 'no open Sanad items for this project'}
+          </span>
+        </div>
+        {waiting.length > 0 && <div className="pt-ag2-sitems">{waiting.map((x) => row(x))}</div>}
+      </div>
+
+      {running && (
+        <div className="pt-ag2-slot" aria-live="polite">
+          <div className="pt-ag2-slot-h">Now discussing</div>
+          {shownCards[cur] ? renderCard(shownCards[cur], true) : <div className="pt-sn-none">No task lists with tasks.</div>}
+        </div>
+      )}
+      <div className="pt-ag2-board">
+        {shownCards.map((c, i) => (running && i === cur ? null : renderCard(c)))}
+        {!loading && shownCards.length === 0 && <div className="pt-sn-none">{keyOnly ? 'No starred tasks in this project.' : 'No task lists with tasks in this project.'}</div>}
       </div>
       <p className="pt-sn-meta" style={{ marginTop: 10 }}>
         This week = overdue, due by {fmtDue(horizon, thisYear)}, in progress, or undated. Team template tasks (HD-01, HD-02) and closed tasks are hidden.
