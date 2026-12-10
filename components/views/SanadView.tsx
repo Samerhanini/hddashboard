@@ -111,10 +111,19 @@ function setGhost(e: DragEvent, n: number, label: string) {
 }
 
 // Meetings page (Dec 9, 2026, Aldeeri: "rename sanad to meetings", and the
-// calendar moved here from the department page, now called Agenda). Two tabs:
-// Notes (the Sanad board below) and Calendar (your Google Calendar week).
-type MeetingsTab = 'notes' | 'calendar';
-const MEETINGS_TAB_KEY = 'pt-meetings-tab';
+// calendar moved here from the department page, now called Agenda). Since Dec 10
+// (Aldeeri) one page: departments + projects on top, Transcripts (every meeting's
+// notes in a compact week: waiting ones highlighted, mapped ones faded), then the
+// Google Calendar week below, both moved by the same week arrows.
+
+/** "Meeting: HD-609 x 744 Project Meeting, 2026-12-01" -> title + date (as the server reads it). */
+function parseSrc(source: string): { title: string; date: string | null } {
+  const m = source.match(/^\s*meeting:\s*(.*?),\s*(\d{4}-\d{2}-\d{2})\s*$/i);
+  return m ? { title: m[1].trim(), date: m[2] } : { title: '', date: null };
+}
+const normT = (s: string) => s.toLowerCase().replace(/[^a-z0-9]+/g, ' ').trim();
+/** A transcript already mapped: its meeting's approved tasks (rows on Tasks tabs / Meeting Tasks). */
+type DoneMeeting = { key: string; title: string; date: string; items: SanadSentItem[] };
 
 
 // Project squares from Zoho (Dec 9, 2026, Aldeeri: "under dept.. show project boxes from
@@ -175,36 +184,21 @@ function remapToZoho(d: SanadPending, zoho: ZohoSquare[]): SanadPending {
 }
 
 export default function SanadView() {
-  const { dept, projects, preview } = useDashboard();
-  const [tab, setTab] = useState<MeetingsTab>('notes');
-  useEffect(() => { try { if (localStorage.getItem(MEETINGS_TAB_KEY) === 'calendar') setTab('calendar'); } catch { /* storage off */ } }, []);
-  const pickTab = (t: MeetingsTab) => { setTab(t); try { localStorage.setItem(MEETINGS_TAB_KEY, t); } catch { /* storage off */ } };
-  const t1 = tier1Info(primaryDept(dept)) || TIER1_DEPTS[0];
   return (
     <>
       <div className="pt-dm-head pt-mt-head" style={cssVars({ '--hub': '#0f766e' })}>
         <div className="pt-dm-title">
           <span className="pt-dm-name">Meetings</span>
-          <span className="pt-sn-meta">{tab === 'notes' ? 'Meeting notes from Sanad: route them to departments and projects' : 'Your Google Calendar, a week at a time'}</span>
-        </div>
-        <div className="pt-dm-tabs" role="tablist" aria-label="Meetings page">
-          <button type="button" role="tab" aria-selected={tab === 'notes'} className={'pt-dm-tab' + (tab === 'notes' ? ' pt-dm-tab-on' : '')} onClick={() => pickTab('notes')}>Notes</button>
-          <button type="button" role="tab" aria-selected={tab === 'calendar'} className={'pt-dm-tab' + (tab === 'calendar' ? ' pt-dm-tab-on' : '')} onClick={() => pickTab('calendar')}>Calendar</button>
+          <span className="pt-sn-meta">Transcripts and your calendar, side by side with departments and projects</span>
         </div>
       </div>
-      {tab === 'notes' ? (
-        <SanadBoard />
-      ) : (
-        <section className="pt-card pt-dm" style={cssVars({ '--hub': t1.color })}>
-          <MeetingsWeek code={t1.code} allProjects={projects.status === 'ok' ? projects.data : []} previewing={!!preview} />
-        </section>
-      )}
+      <SanadBoard />
     </>
   );
 }
 
 function SanadBoard() {
-  const { canEdit, projects: zohoRows } = useDashboard();
+  const { canEdit, projects: zohoRows, dept: dashDept, preview } = useDashboard();
   const { data: raw, error, isLoading, mutate } = useSWR<SanadPending>('/api/sanad/pending', fetchPending, { revalidateOnFocus: false });
   const zoho = useMemo(() => zohoSquares(zohoRows.status === 'ok' ? zohoRows.data : []), [zohoRows.status, zohoRows.data]);
   const data = useMemo(() => (raw ? remapToZoho(raw, zoho) : raw), [raw, zoho]);
@@ -322,12 +316,38 @@ function SanadBoard() {
   // a project in a closed department wires to its department square instead.
   const [hover, setHover] = useState<string | null>(null);
   const [status, setStatus] = useState<string | null>(null);
-  const activeMeeting = meetings.find((m) => m.key === (hover || open)) || null;
+  /** Mapped transcripts: approved tasks grouped by the meeting they came from. */
+  const doneMeetings = useMemo<DoneMeeting[]>(() => {
+    const by = new Map<string, DoneMeeting>();
+    for (const x of data?.sent || []) {
+      const { title, date } = parseSrc(x.source || '');
+      if (!title || !date) continue;
+      const key = `done:${normT(title)}|${date}`;
+      if (!by.has(key)) by.set(key, { key, title, date, items: [] });
+      by.get(key)!.items.push(x);
+    }
+    return [...by.values()];
+  }, [data]);
+  const doneFor = (title: string, date: string | null) => (date ? doneMeetings.find((d) => d.key === `done:${normT(title)}|${date}`) : undefined);
+  const activeKey = hover || open;
+  const activeMeeting = meetings.find((m) => m.key === activeKey) || null;
+  const activeDone = activeKey ? doneMeetings.find((d) => d.key === activeKey) || (activeMeeting ? doneFor(activeMeeting.title, activeMeeting.date) : undefined) : undefined;
+  /** What the hovered / open transcript points at: its tasks (waiting and mapped), departments and calendar event. */
+  const active = useMemo(() => {
+    if (!activeMeeting && !activeDone) return null;
+    const items: { project: string; hub: string; depts?: string[] }[] = [...(activeMeeting?.items || []), ...(activeDone?.items || [])];
+    const codes = new Set<string>([...(activeMeeting?.depts || [])]);
+    for (const i of items) { (i.depts || []).forEach((c) => codes.add(c)); sanadHubDepts(i.hub).forEach((c) => codes.add(c)); }
+    return {
+      key: activeKey!, title: activeMeeting?.title || activeDone!.title, date: activeMeeting?.date || activeDone?.date || null,
+      eventId: activeMeeting?.event?.id || '', items, codes: [...codes],
+    };
+  }, [activeMeeting, activeDone, activeKey]);
   const targets = useMemo(() => {
     const t = new Map<string, number>();
-    for (const it of activeMeeting?.items || []) if (it.project) t.set(it.project, (t.get(it.project) || 0) + 1);
+    for (const it of active?.items || []) if (it.project) t.set(it.project, (t.get(it.project) || 0) + 1);
     return t;
-  }, [activeMeeting]);
+  }, [active]);
   /** Tasks headed for a project in a department that isn't open: counted on the department square. */
   const hubTargets = useMemo(() => {
     const t = new Map<string, number>();
@@ -352,8 +372,8 @@ function SanadBoard() {
   }, []);
   useLayoutEffect(() => {
     const board = boardRef.current;
-    const from = activeMeeting ? meetRefs.current.get(activeMeeting.key) : null;
-    if (!board || !from || !targets.size) { setWires([]); return; }
+    const from = active ? meetRefs.current.get(active.key) : null;
+    if (!board || !from || !active) { setWires([]); return; }
     const b = board.getBoundingClientRect();
     const f = from.getBoundingClientRect();
     const x1 = f.left + f.width / 2 - b.left;
@@ -367,6 +387,12 @@ function SanadBoard() {
       const cur = ends.get(el);
       ends.set(el, { n: (cur?.n || 0) + n, color: hubColor(hubCode(p.hub)) });
     }
+    // Its departments (ticked on the meeting, or the hubs of its tasks).
+    for (const code of active.codes) {
+      const el = hubRefs.current.get(code);
+      const t1 = tier1Info(code);
+      if (el && t1 && !ends.has(el)) ends.set(el, { n: 1, color: t1.color });
+    }
     const out: { d: string; color: string; width: number }[] = [];
     for (const [el, { n, color }] of ends) {
       const r = el.getBoundingClientRect();
@@ -375,8 +401,30 @@ function SanadBoard() {
       const dy = Math.max(30, (y1 - y2) / 2);
       out.push({ d: `M${x1},${y1} C${x1},${y1 - dy} ${x2},${y2 + dy} ${x2},${y2}`, color, width: Math.min(6, 1.5 + n * 0.75) });
     }
+    // Down to its meeting on the calendar below (by event id, else same title on the same day).
+    let ev: HTMLElement | null = null;
+    if (active.eventId) ev = board.querySelector<HTMLElement>(`[data-ev-id="${CSS.escape(active.eventId)}"]`);
+    if (!ev && active.date) {
+      const t = normT(active.title);
+      const same = [...board.querySelectorAll<HTMLElement>(`[data-ev-day="${active.date}"]`)];
+      ev = same.find((e) => normT(e.dataset.evTitle || '') === t)
+        || same.find((e) => { const x = normT(e.dataset.evTitle || ''); return x.length >= 6 && t.length >= 6 && (x.includes(t) || t.includes(x)); }) || null;
+    }
+    if (ev) {
+      ev.classList.add('pt-dm-linked');
+      const r = ev.getBoundingClientRect();
+      // A meeting scrolled out of the hour grid: aim at the grid's visible edge.
+      const sc = ev.closest('.pt-dm-scroll')?.getBoundingClientRect();
+      const top = sc ? Math.min(Math.max(r.top, sc.top), sc.bottom - 4) : r.top;
+      const x2 = r.left + r.width / 2 - b.left;
+      const y2 = top - b.top;
+      const y0 = f.bottom - b.top;
+      const dy = Math.max(30, (y2 - y0) / 2);
+      out.push({ d: `M${x1},${y0} C${x1},${y0 + dy} ${x2},${y2 - dy} ${x2},${y2}`, color: '#7b4fd6', width: 2 });
+    }
     setWires(out);
-  }, [activeMeeting, targets, projects, squares, tick, open, dept]);
+    return () => { ev?.classList.remove('pt-dm-linked'); };
+  }, [active, targets, projects, squares, tick, open, dept]);
 
   const post = async (payload: Record<string, unknown>): Promise<{ done?: number }> => {
     const res = await fetch('/api/sanad/decide', {
@@ -734,9 +782,13 @@ function SanadBoard() {
   // Waiting (Dec 9, 2026): a routed meeting leaves the main list. With no department picked
   // (or the "—" square), only notes not routed to any department show; a department shows
   // only the notes routed to it (a meeting routed to several shows under each).
+  // Dec 10 (Aldeeri): every transcript shows; waiting ones are highlighted, mapped ones faded.
   const shownMeetings = dept
     ? meetings.filter((m) => m.items.some((i) => inPlace(i) && (!mineOnly || isMine(i.owner))))
-    : meetings.filter((m) => m.items.some((i) => !routed(i)));
+    : meetings;
+  const pendingKeys = new Set(meetings.map((m) => `done:${normT(m.title)}|${m.date || ''}`));
+  const shownDone = doneMeetings.filter((d) => !pendingKeys.has(d.key) && (dept ? d.items.some((i) => inPlace(i) && (!mineOnly || isMine(i.owner))) : true));
+  const openDone = doneMeetings.find((d) => d.key === open) || null;
   // Waiting as a week calendar (Dec 10, 2026, Aldeeri): Mon–Sun columns, one card per meeting on
   // its day; arrows move a week back or forward, so old notes can be left behind.
   const todayLocal = localIso(new Date());
@@ -745,8 +797,13 @@ function SanadBoard() {
   const weekDays = Array.from({ length: 7 }, (_, i) => addDays(monday, i));
   const weekEnd = weekDays[6];
   const weekMeetings = shownMeetings.filter((m) => !!m.date && m.date >= monday && m.date <= weekEnd);
-  const older = shownMeetings.filter((m) => !!m.date && m.date < monday).length;
-  const newer = shownMeetings.filter((m) => !!m.date && m.date > weekEnd).length;
+  const weekDone = shownDone.filter((d) => d.date >= monday && d.date <= weekEnd);
+  const allDates = [...shownMeetings.map((m) => m.date), ...shownDone.map((d) => d.date)];
+  const older = allDates.filter((d) => !!d && d < monday).length;
+  const newer = allDates.filter((d) => !!d && d > weekEnd).length;
+  const weekDate = useMemo(() => { const [y, mo, d] = monday.split('-').map(Number); return new Date(y, mo - 1, d); }, [monday]);
+  const calCode = (square && tier1Info(square.code)?.code) || (tier1Info(primaryDept(dashDept)) || TIER1_DEPTS[0]).code;
+  const calColor = (tier1Info(calCode) || TIER1_DEPTS[0]).color;
   const undated = shownMeetings.filter((m) => !m.date);
   const weekLabel = `${fmtShort(monday)} – ${fmtShort(weekEnd)}`;
   const noProjectCount = dept
@@ -776,7 +833,7 @@ function SanadBoard() {
 
   const hint = dept
     ? `${square?.name || deptCode} (${deptCode}): pick a project, or drag a meeting onto one.`
-    : 'Waiting shows notes not routed to a department yet. Tick the small department boxes on a meeting (several allowed) or drop it on a department to route it (saved on the Meetings calendar too); pick a department to see its notes.';
+    : 'Transcripts: highlighted cards still have notes waiting, faded ones are mapped. Hover a card to see its department, project and calendar meeting; tick the small boxes or drop it on a department or project to map it.';
 
   return (
     <section className={'pt-card pt-sn' + (drag ? ' pt-sn-dragging' : '')}>
@@ -892,18 +949,19 @@ function SanadBoard() {
             )}
             <div className="pt-sn-status" aria-live="polite">
               {status || (activeMeeting
-                ? `${activeMeeting.title}: ${activeMeeting.items.length} task${activeMeeting.items.length === 1 ? '' : 's'}${unsorted ? `, ${unsorted} with no project yet` : ''}`
-                : hint)}
+                ? `${activeMeeting.title}: ${activeMeeting.items.length} task${activeMeeting.items.length === 1 ? '' : 's'} waiting${unsorted ? `, ${unsorted} with no project yet` : ''}${activeDone ? `, ${activeDone.items.length} mapped` : ''}`
+                : activeDone ? `${activeDone.title}: mapped, ${activeDone.items.length} task${activeDone.items.length === 1 ? '' : 's'}` : hint)}
             </div>
 
             <div className="pt-sn-inbox">
               <div className="pt-sn-inbox-head">
-                Waiting {shownMeetings.length > 0 && <span className="pt-sn-count">{shownMeetings.length}</span>}
+                Transcripts {shownMeetings.length > 0 && <span className="pt-sn-count" title="Waiting">{shownMeetings.length} waiting</span>}
+                {shownDone.length > 0 && <span className="pt-sn-meta" style={{ textTransform: 'none', letterSpacing: 0 }}>{shownDone.length} mapped</span>}
                 {dept && <span className="pt-sn-meta" style={{ textTransform: 'none', letterSpacing: 0 }}>{scopeLabel}{mineOnly ? ' · mine' : ''}</span>}
                 <span className="pt-sn-spacer" />
                 <button type="button" className="pt-sn-chip" title="Previous week" aria-label="Previous week" onClick={() => setWeekOf(addDays(monday, -7))}>‹{older ? ` ${older} older` : ''}</button>
                 <span className="pt-sn-week-label">{weekLabel}</span>
-                <button type="button" className="pt-sn-chip" title="Next week" aria-label="Next week" disabled={monday >= thisMonday} onClick={() => setWeekOf(addDays(monday, 7))}>{newer ? `${newer} newer ` : ''}›</button>
+                <button type="button" className="pt-sn-chip" title="Next week" aria-label="Next week" onClick={() => setWeekOf(addDays(monday, 7))}>{newer ? `${newer} newer ` : ''}›</button>
                 {monday !== thisMonday && <button type="button" className="pt-sn-chip" onClick={() => setWeekOf(null)}>This week</button>}
                 {dept && (
                   <button type="button" className={'pt-sn-chip' + (mineOnly ? ' pt-sn-chip-go' : '')} aria-pressed={mineOnly} onClick={() => setMineOnly((v) => !v)}>
@@ -912,8 +970,8 @@ function SanadBoard() {
                 )}
               </div>
               {calNote && <p className="pt-empty">{calNote}</p>}
-              {!calNote && shownMeetings.length === 0 && <p className="pt-empty">{meetings.length ? 'No meeting notes waiting here.' : 'No meeting notes waiting for you.'}</p>}
-              <div className="pt-sn-week">
+              {!calNote && shownMeetings.length + shownDone.length === 0 && <p className="pt-empty">No meeting transcripts here.</p>}
+              <div className="pt-sn-week pt-sn-tweek">
                 {weekDays.map((day) => (
                   <div key={day} className={'pt-sn-day' + (day === todayLocal ? ' pt-sn-day-today' : '')}>
                     <div className="pt-sn-day-head">{dayHead(day)}</div>
@@ -940,6 +998,24 @@ function SanadBoard() {
                     {deptTicks(m)}
                   </div>
                 ))}
+                {weekDone.filter((d) => d.date === day).map((d) => (
+                  <div
+                    key={d.key}
+                    ref={(el) => { if (el) meetRefs.current.set(d.key, el); else meetRefs.current.delete(d.key); }}
+                    role="button"
+                    tabIndex={0}
+                    className={'pt-sn-meet pt-sn-meet-done' + (open === d.key ? ' pt-sn-meet-on' : '')}
+                    onKeyDown={(e) => { if (e.key === 'Enter' || e.key === ' ') { e.preventDefault(); setOpen((o) => (o === d.key ? null : d.key)); } }}
+                    onMouseEnter={() => { if (!drag) setHover(d.key); }}
+                    onMouseLeave={() => { if (!drag) setHover((h) => (h === d.key ? null : h)); }}
+                    onClick={() => setOpen((o) => (o === d.key ? null : d.key))}
+                    aria-expanded={open === d.key}
+                    title={`${d.title}: mapped (${d.items.length} task${d.items.length === 1 ? '' : 's'}). Click to see where they went.`}
+                  >
+                    <span className="pt-sn-meet-title">{d.title}</span>
+                    <span className="pt-sn-badge pt-sn-badge-meet pt-sn-badge-done">✓ {d.items.length}</span>
+                  </div>
+                ))}
                     </div>
                   </div>
                 ))}
@@ -955,7 +1031,30 @@ function SanadBoard() {
                 </div>
               )}
             </div>
+
+            <div className="pt-dm pt-sn-cal" style={cssVars({ '--hub': calColor })}>
+              <MeetingsWeek code={calCode} allProjects={zohoRows.status === 'ok' ? zohoRows.data : []} previewing={!!preview}
+                week={weekDate} onWeek={(d) => setWeekOf(localIso(d))} embedded />
+            </div>
           </div>
+
+          {openDone && !openMeeting && (
+            <div className="pt-sn-open pt-sn-open-done">
+              <div className="pt-sn-open-head">
+                <strong>{openDone.title}</strong>
+                <span className="pt-sn-meta">{fmtDay(openDone.date)} · mapped</span>
+                <span className="pt-sn-spacer" />
+                <button type="button" className="pt-sn-x" aria-label="Close" onClick={() => setOpen(null)}>×</button>
+              </div>
+              {openDone.items.map((x) => (
+                <div key={x.id} className="pt-sn-task pt-sn-task-done">
+                  <span className="pt-task-dot" style={{ background: SANAD_DOT }} />
+                  <span className="pt-sn-task-text">{x.task}</span>
+                  <span className="pt-sn-task-meta">{projName(x.project, x.projectName) || hubCode(x.hub)}{x.owner ? ` · ${x.owner}` : ''}{x.due ? ` · ${fmtShort(x.due)}` : ''}</span>
+                </div>
+              ))}
+            </div>
+          )}
 
           {openMeeting && (
             <div className="pt-sn-open">
