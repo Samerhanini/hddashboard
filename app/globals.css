@@ -1205,3 +1205,8 @@ body{padding:12px 24px 24px}
 .pt-sn-repeat-text{flex:1;min-width:0;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;color:var(--color-fg-muted)}
 .pt-sn-repeat-text b{font-weight:600;color:var(--color-fg)}
 .pt-sn-repeat-go{font-weight:600}
+/* Agenda Run meeting slot (Dec 10, 2026): the current task list moves into one highlighted, expanded slot above the board */
+.pt-ag2-slot{margin:10px 0 14px;padding:10px;border:2px solid var(--hub, #2f6fbd);border-radius:var(--cds-radius);background:color-mix(in srgb, #2f6fbd 8%, var(--color-panel));box-shadow:0 0 0 4px color-mix(in srgb, #2f6fbd 12%, transparent)}
+.pt-ag2-slot-h{font-size:11px;font-weight:700;letter-spacing:.06em;text-transform:uppercase;color:#2f6fbd;margin-bottom:6px}
+.pt-ag2-slot .pt-ag2-card{width:auto;max-width:none;grid-column:auto;margin:0}
+.pt-ag2-slot .pt-ag2-rows{max-height:none;overflow:visible}
