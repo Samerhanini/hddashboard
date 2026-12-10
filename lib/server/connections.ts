@@ -1,0 +1,94 @@
+import { CALENDAR_EVENTS_SCOPE, DRIVE_SCOPE } from '@/auth';
+import { cached } from './cache';
+import { hasEnv } from './env';
+import { loadAfSpend } from './finance';
+import { hdfmValuesGet, matrixValuesGet, sheetsReady, sheetsValuesGet, valuesBatchGet, rosterTab } from './googleSheets';
+import { sanadSpreadsheetId } from './sanad';
+import { hasScope, userGoogleAccess } from './userGoogle';
+import { projectsBase, zohoApiDomain, zohoGet, zohoReady } from './zoho';
+
+// Settings → Connections (Dec 10, 2026): is each outside service answering
+// right now? One tiny read per service, never a write, and never a secret in
+// the answer. The service checks are cached for 2 minutes per server instance,
+// so opening the tab again doesn't add Zoho calls (Zoho limits new tokens; the
+// check reuses the dashboard's shared access token like every other read).
+
+export type ConnState = 'ok' | 'error' | 'off' | 'sample';
+export interface Connection {
+  id: string;
+  name: string;
+  /** What the dashboard uses it for. */
+  uses: string;
+  state: ConnState;
+  /** Plain-language result; for an error, the reason (no secrets). */
+  detail: string;
+  ms?: number;
+}
+
+const TIMEOUT = 10_000;
+async function probe(id: string, name: string, uses: string, ready: boolean, offDetail: string, run: () => Promise<string>): Promise<Connection> {
+  if (!ready) return { id, name, uses, state: 'off', detail: offDetail };
+  const t0 = Date.now();
+  try {
+    const detail = await Promise.race([
+      run(),
+      new Promise<string>((_, rej) => setTimeout(() => rej(new Error('No answer within 10 seconds.')), TIMEOUT)),
+    ]);
+    return { id, name, uses, state: 'ok', detail, ms: Date.now() - t0 };
+  } catch (e) {
+    const msg = e instanceof Error ? e.message : String(e);
+    return { id, name, uses, state: 'error', detail: msg.slice(0, 240), ms: Date.now() - t0 };
+  }
+}
+
+const noSheets = 'GOOGLE_SERVICE_ACCOUNT_JSON is not set; sample data is shown.';
+
+async function serviceChecks(): Promise<Connection[]> {
+  return Promise.all([
+    probe('zoho-projects', 'Zoho Projects', 'Projects, tasks, phases, time logs (read only)', zohoReady(),
+      'Zoho keys are not set; sample data is shown.',
+      async () => { await zohoGet(`${projectsBase()}/projects`, { page: 1, per_page: 1 }); return 'Answering'; }),
+    probe('zoho-crm', 'Zoho CRM', 'Contacts (People page, Legal party search)', zohoReady(),
+      'Zoho keys are not set; sample data is shown.',
+      async () => {
+        const v = process.env.ZOHO_CRM_API_VERSION || 'v8';
+        await zohoGet(`${await zohoApiDomain()}/crm/${v}/Contacts`, { fields: 'id', per_page: 1 });
+        return 'Answering';
+      }),
+    probe('zoho-shared-token', 'Zoho token sharing', 'One Zoho sign-in shared by every server, so deploys don’t trip Zoho’s limit',
+      hasEnv('KV_REST_API_URL', 'KV_REST_API_TOKEN'),
+      'Vercel KV is not set up: each server signs in to Zoho on its own, so bursts of deploys can hit Zoho’s limit.',
+      async () => 'On (Vercel KV)'),
+    probe('roles-matrix', 'Roles Matrix sheet', 'Access, Features, Project overrides, Agenda topics, Legal index', sheetsReady(), noSheets,
+      async () => { await matrixValuesGet('Access!A1:A1'); return 'Readable'; }),
+    probe('roster', 'Roster sheet', 'People tab, scenario snapshots', sheetsReady(), noSheets,
+      async () => { await sheetsValuesGet(`${rosterTab()}!A1:A1`); return 'Readable'; }),
+    probe('sanad', 'Sanad sheet', 'Meetings page notes and Sanad tasks', sheetsReady(), noSheets,
+      async () => { await valuesBatchGet(sanadSpreadsheetId(), ['Tasks!A1:A1']); return 'Readable'; }),
+    probe('hdfm', 'HDFM model', 'Proforma tab', sheetsReady(), noSheets,
+      async () => { await hdfmValuesGet('Client Input!A1:A1'); return 'Readable'; }),
+    probe('quickbooks', 'QuickBooks', 'Finance sales and A/R (UrbanCore)', true, '',
+      async () => 'Not connected yet: Finance shows sample sales and A/R').then((c) => ({ ...c, state: 'sample' as const })),
+    probe('appfolio', 'AppFolio', 'Properties page (Skye)', true, '',
+      async () => {
+        const s = await loadAfSpend();
+        return s.source === 'sample' ? 'No snapshot files: sample data' : `Snapshot files, as of ${s.asOf}`;
+      }).then((c) => ({ ...c, state: c.state === 'ok' ? ('sample' as const) : c.state })),
+  ]);
+}
+
+/** Every connection, plus the signed-in person's own Google sign-in (not cached: it's per person). */
+export async function loadConnections(): Promise<Connection[]> {
+  const services = await cached('connections', serviceChecks, 2 * 60 * 1000);
+  const g = await userGoogleAccess().catch(() => null);
+  const missing = [
+    !hasScope(g, CALENDAR_EVENTS_SCOPE) && 'calendar changes',
+    !hasScope(g, DRIVE_SCOPE) && 'Drive',
+  ].filter(Boolean);
+  const mine: Connection = !g
+    ? { id: 'google-user', name: 'Your Google sign-in', uses: 'Your calendar, staff photos, saved legal docs', state: 'error', detail: 'No Google token in your session. Sign out and in again.' }
+    : missing.length
+      ? { id: 'google-user', name: 'Your Google sign-in', uses: 'Your calendar, staff photos, saved legal docs', state: 'error', detail: `Missing ${missing.join(' and ')} permission. Sign out and in again.` }
+      : { id: 'google-user', name: 'Your Google sign-in', uses: 'Your calendar, staff photos, saved legal docs', state: 'ok', detail: 'Signed in with every permission' };
+  return [...services, mine];
+}
