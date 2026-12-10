@@ -1413,3 +1413,26 @@ body{padding:12px 24px 24px}
 .pt-tm-add .pt-acc-input{flex:1;min-width:0}
 /* Project Agenda: Agenda | Meetings tabs (Dec 10, 2026). */
 .pt-ag2-tabs{margin:0 0 10px}
+
+/* Agenda: weekly Zoho forum update above the Sanad items (Dec 10, 2026, Mohammad) */
+.pt-ag2-forum{border:1px solid color-mix(in srgb, oklch(from #1e9e50 max(l, var(--ink-l, 0)) c h) 45%, var(--color-border-line));border-left:4px solid #1e9e50;border-radius:var(--cds-radius);background:color-mix(in srgb, oklch(from #1e9e50 max(l, var(--ink-l, 0)) c h) 6%, var(--color-panel));padding:8px 12px 10px;margin-bottom:10px}
+.pt-ag2-forum-thin{display:flex;flex-wrap:wrap;align-items:center;gap:8px;padding:6px 12px}
+.pt-ag2-forum-h{display:flex;flex-wrap:wrap;align-items:center;gap:8px;margin-bottom:6px}
+.pt-ag2-forum-tag{font-size:12px;font-weight:600;letter-spacing:.06em;text-transform:uppercase;color:oklch(from #1e9e50 max(l, var(--ink-l, 0)) c h)}
+.pt-ag2-forum-title{font-size:14px}
+.pt-ag2-forum-text{white-space:pre-wrap;font-size:14px;line-height:1.45}
+.pt-ag2-forum-clamp{display:-webkit-box;-webkit-line-clamp:6;-webkit-box-orient:vertical;overflow:hidden}
+.pt-ag2-forum-more{background:none;border:0;padding:2px 0;font-size:12px;color:var(--color-fg-muted);cursor:pointer;text-decoration:underline}
+.pt-ag2-forum-replies{margin-top:8px;padding-left:12px;border-left:2px solid var(--color-border-line);display:flex;flex-direction:column;gap:6px}
+.pt-ag2-forum-reply{font-size:13px}
+.pt-ag2-forum-who{font-weight:600}
+.pt-ag2-forum-rtext{white-space:pre-wrap;line-height:1.4}
+.pt-ag2-forum-btns{display:flex;flex-wrap:wrap;align-items:center;gap:8px;margin-top:8px}
+.pt-ag2-forum-edit{margin-top:8px}
+.pt-ag2-forum-ta{width:100%;box-sizing:border-box;font:inherit;font-size:14px;padding:8px;border:1px solid var(--color-border-line);border-radius:6px;background:var(--color-panel);color:inherit;resize:vertical}
+.pt-ag2-forum-older{margin-top:8px;display:flex;flex-direction:column;gap:6px;font-size:13px}
+.pt-ag2-forum-older summary{cursor:pointer}
+.pt-ag2-forum-older .pt-ag2-forum-text{font-size:13px;margin:4px 0 0 14px}
+/* Settings → Agenda: the forum switch row */
+.pt-set-forum{display:flex;flex-wrap:wrap;align-items:center;gap:12px;padding:10px 0;margin-bottom:8px;border-bottom:1px solid var(--color-border-line)}
+.pt-set-forum .pt-set-card-title{flex:1;min-width:240px}

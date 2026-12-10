@@ -9,9 +9,9 @@ import { matrixAddTab, matrixValuesAppend, matrixValuesGet, matrixValuesUpdate, 
 // (The older "Agenda Settings" tab, with look-ahead days etc., is no longer read.)
 
 const TAB = 'Agenda Topic Map';
-const HEADER = ['Dept', 'Topics', 'Connections', 'By', 'Updated'];
-const RANGE = `${TAB}!A1:E50`;
-const COLS: (keyof AgendaSettingsRow)[] = ['dept', 'topics', 'links', 'by', 'updated'];
+const HEADER = ['Dept', 'Topics', 'Connections', 'By', 'Updated', 'Forum updates'];
+const RANGE = `${TAB}!A1:F50`;
+const COLS: (keyof AgendaSettingsRow)[] = ['dept', 'topics', 'links', 'by', 'updated', 'forum'];
 /** A leading apostrophe keeps Sheets from reading a name as a number, date or formula. */
 const text = (s: string) => (s ? `'${s}` : '');
 
@@ -41,26 +41,34 @@ export async function loadAgendaSettings(): Promise<ApiRows<AgendaSettingsRow>> 
   return { rows: rowsOf(await readTab()), source: 'live' as const };
 }
 
-/** Write one department's row (creating the tab on the first save). */
-export async function saveAgendaSettings(r: AgendaSettingsRow): Promise<void> {
+/**
+ * Write one department's row (creating the tab on the first save). Fields left undefined keep
+ * what the sheet already holds, so saving topics doesn't touch the forum switch and vice versa.
+ */
+export async function saveAgendaSettings(r: Partial<AgendaSettingsRow> & { dept: string }): Promise<void> {
   if (!sheetsReady()) throw new Error('GOOGLE_SERVICE_ACCOUNT_JSON is not set.');
   let values = await readTab();
   if (!values.length) {
     await matrixAddTab(TAB).catch((err) => {
       if (!/already exists/i.test(String((err as Error)?.message || err))) throw err;
     });
-    await matrixValuesUpdate(`${TAB}!A1:E1`, [HEADER]);
+    await matrixValuesUpdate(`${TAB}!A1:F1`, [HEADER]);
     values = [HEADER];
+  } else if (String(values[0]?.[5] ?? '').trim().toLowerCase() !== 'forum updates') {
+    // Tabs made before the forum switch: add its header in column F.
+    await matrixValuesUpdate(`${TAB}!F1`, [['Forum updates']]);
   }
-  const line = [r.dept, text(r.topics), text(r.links), r.by || '', new Date().toISOString().slice(0, 10)];
   const head = values[0].map((h) => String(h ?? '').trim().toLowerCase());
   const deptCol = Math.max(0, head.indexOf('dept'));
+  const old = rowsOf(values).find((x) => x.dept === r.dept);
+  const pick = (k: keyof AgendaSettingsRow) => (r[k] !== undefined ? r[k] : old?.[k]) || '';
+  const line = [r.dept, text(pick('topics')), text(pick('links')), r.by || '', new Date().toISOString().slice(0, 10), pick('forum')];
   for (const [n, row] of values.slice(1).entries()) {
     const cell = Array.isArray(row) && row[deptCol] != null ? String(row[deptCol]).trim().toUpperCase() : '';
     if (cell === r.dept) {
-      await matrixValuesUpdate(`${TAB}!A${n + 2}:E${n + 2}`, [line]);
+      await matrixValuesUpdate(`${TAB}!A${n + 2}:F${n + 2}`, [line]);
       return;
     }
   }
-  await matrixValuesAppend(`${TAB}!A1:E1`, [line]);
+  await matrixValuesAppend(`${TAB}!A1:F1`, [line]);
 }
