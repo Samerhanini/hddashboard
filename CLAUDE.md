@@ -277,7 +277,12 @@ Proforma nightly pull does nothing without it).
   buttons (Manager+). They write only the row's Status on Sanad's sheet ("Done" / "Removed"; hub Tasks tabs and Meeting Tasks,
   never the Mock tab), after checking the row still holds that task; an Undo bar puts the old Status back
   (`/api/agenda/sanad-status`, `setAgendaSanadStatus` in `lib/server/sanadInbox.ts`).
-  Sanad items are starred by default (Aldeeri, Dec 10): unstarring saves star value "0" on the Agenda Topics tab. Zoho tasks get no buttons (read-only). Dragging a Sanad item onto a task list card works again: `/api/agenda-topics` had only accepted
+  Sanad items are starred by default (Aldeeri, Dec 10): unstarring saves star value "0" on the Agenda Topics tab.
+  Zoho tasks on the Agenda (Dec 10, Aldeeri): ✎ (owner from the project's Zoho people + due date, "Save in Zoho"),
+  ✓ (close: the project's own closed status, else the portal's "Closed" 2317912000000016071; Undo puts the old status back),
+  ✕ (delete, after "This can't be undone"). Each write reads the task first and stops if its name changed; the project
+  must be visible to the person. Needs Zoho token scopes ZohoProjects.tasks.UPDATE + ZohoProjects.tasks.DELETE; without
+  them the route answers "The dashboard's Zoho connection can only read tasks so far". Dragging a Sanad item onto a task list card works again: `/api/agenda-topics` had only accepted
   two-letter topic codes (the "Invalid agenda change" error); it now takes the task list name, saved as plain text.
   The Agenda Setup sheet below is kept in place but not read by the board.
   Since Dec 9 (Aldeeri) the topics per department are set on the **Hanini Hub — Agenda Setup**
@@ -296,7 +301,7 @@ Proforma nightly pull does nothing without it).
   per task, threshold 2 matched tokens, first names only, each line used once).
   Manual notes (the `+` button) save to the Task Notes tab only. Since Dec 9
   (Aldeeri: "i dont want writing access to zoho project") they no longer post a
-  comment on the Zoho task; the dashboard writes nothing to Zoho Projects.
+  comment on the Zoho task. (Zoho writes allowed since Dec 10: see Standing rules.)
 - **Proforma tab**: reads the HDFM master model (Client Input tab). The service
   account is Editor on the HDFM (shared Dec 3); dashboard writes are limited to
   the 'Active in model' tick and New scenario. Snapshots live in the roster
@@ -408,8 +413,12 @@ Proforma nightly pull does nothing without it).
 - **No writes to Zoho CRM or Zoho Projects without Samer's explicit go-ahead
   each time** — no merges, deletes, department pushes, or task edits. Zoho
   Projects is read-only for the dashboard (Aldeeri, Dec 9, 2026; the old
-  Agenda-note comment write was removed). Sanad tasks stay in the dashboard and
-  Sanad's sheet, in their own colour.
+  Agenda-note comment write was removed), with ONE exception (Aldeeri, Dec 10,
+  2026: "yes, give access for a 2 way comm to zoho, to delete or complete is
+  fine … or change owner or date is fine"): from the Agenda a Manager+ can close a
+  Zoho task (Undo reopens it), delete it (asks first), change its owner, change its
+  due date — `lib/server/zohoTaskWrite.ts`, `/api/agenda/zoho-task`. Nothing else
+  is written to Zoho. Sanad tasks stay in the dashboard and Sanad's sheet, in their own colour.
 - **Never show `budget.cost_per_hour`** (internal staff cost). Billable rates
   only (`invoice` field, falling back to `budget.rate_per_hour`).
 - Verify every change live on production before reporting it done. Treat
