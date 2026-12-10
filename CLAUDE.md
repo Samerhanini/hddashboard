@@ -276,7 +276,8 @@ Proforma nightly pull does nothing without it).
   Dec 10 (Aldeeri: "delete/complete tasks from the agenda view"): Sanad items on the Agenda have ✓ (done) and ✕ (delete)
   buttons (Manager+). They write only the row's Status on Sanad's sheet ("Done" / "Removed"; hub Tasks tabs and Meeting Tasks,
   never the Mock tab), after checking the row still holds that task; an Undo bar puts the old Status back
-  (`/api/agenda/sanad-status`, `setAgendaSanadStatus` in `lib/server/sanadInbox.ts`). Zoho tasks get no buttons (read-only). Dragging a Sanad item onto a task list card works again: `/api/agenda-topics` had only accepted
+  (`/api/agenda/sanad-status`, `setAgendaSanadStatus` in `lib/server/sanadInbox.ts`).
+  Sanad items are starred by default (Aldeeri, Dec 10): unstarring saves star value "0" on the Agenda Topics tab. Zoho tasks get no buttons (read-only). Dragging a Sanad item onto a task list card works again: `/api/agenda-topics` had only accepted
   two-letter topic codes (the "Invalid agenda change" error); it now takes the task list name, saved as plain text.
   The Agenda Setup sheet below is kept in place but not read by the board.
   Since Dec 9 (Aldeeri) the topics per department are set on the **Hanini Hub — Agenda Setup**

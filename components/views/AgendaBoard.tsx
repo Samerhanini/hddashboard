@@ -206,7 +206,8 @@ export default function AgendaBoard({ onByPhase, hasPhaseView = false, project: 
         sanad.push({
           kind: 'sanad', key, text: t.task, owner: firstName(t.owner), due,
           status: t.status || '', ownerFull: t.owner || '',
-          late: !!due && due < today, high: false, starred: markOf.get(`star|${key}`) === '1',
+          // Sanad items are starred by default (Dec 10, 2026, Aldeeri); '0' = someone unstarred it.
+          late: !!due && due < today, high: false, starred: markOf.get(`star|${key}`) !== '0',
           mine: !!myEmail && sameStaff(t.owner_email || '', myEmail),
           inProgress: true, topic: markOf.get(`sanad|${key}`) || '',
           tip: `Sanad · ${t.status} · ${t.source}`,
@@ -299,7 +300,7 @@ export default function AgendaBoard({ onByPhase, hasPhaseView = false, project: 
       setErr(e instanceof Error ? e.message : 'Couldn’t undo.');
     } finally { setClosing(false); }
   };
-  const toggleStar = (x: Item) => { if (canEdit) void save('star', x.key, x.starred ? '' : '1', x.text); };
+  const toggleStar = (x: Item) => { if (canEdit) void save('star', x.key, x.kind === 'sanad' ? (x.starred ? '0' : '') : (x.starred ? '' : '1'), x.text); };
 
   const saveNote = async (t: TaskRow) => {
     if (!editNote) return;
