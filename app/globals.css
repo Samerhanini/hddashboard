@@ -1256,3 +1256,8 @@ body{padding:12px 24px 24px}
 .pt-conn-error{color:#c0392b}
 .pt-conn-off{color:var(--color-fg-muted)}
 .pt-conn-sample{color:#d9822b}
+/* Settings → Agenda (Dec 10, 2026) */
+.pt-ag-set .pt-ag-set-num{width:64px}
+.pt-ag-set .pt-ag-set-default td{background:color-mix(in srgb,var(--color-fg) 4%,transparent)}
+.pt-ag-set td .pt-acc-status{display:block;margin-top:4px}
+.pt-ag-set td:nth-child(2){white-space:nowrap}

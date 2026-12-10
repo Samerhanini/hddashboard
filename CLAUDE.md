@@ -321,6 +321,13 @@ Proforma nightly pull does nothing without it).
   per service (Zoho Projects, Zoho CRM, Roles Matrix, Roster, Sanad, HDFM), whether Zoho token
   sharing (Vercel KV) is on, QuickBooks/AppFolio as sample/snapshot, and the viewer's own Google
   sign-in scopes. Service checks cached 2 minutes per server so the tab adds almost no Zoho calls.
+  **Agenda** tab (Dec 10, Mohammad): per-department Agenda board settings, one row per Tier 1
+  department plus an "All departments" default row (blank cell = default): Look ahead days (was
+  the fixed 14), tasks per card before "+ more" (was 3), open with Starred only, Hide task lists
+  (comma words matched in the Zoho task list name), Task lists first (comma words, in order).
+  Stored in the Roles Matrix **Agenda Settings** tab (`lib/agendaSettings.ts`,
+  `lib/server/agendaSettings.ts`, `/api/agenda-settings`: GET any signed-in user, POST Admins);
+  `AgendaBoard` applies them for the project's Tier 1 department.
 - **Features** (Settings page, Features tab; Dec 7, 2026): each
   project view (People, Agenda, Meetings, Schedule, Finance, Resources,
   Proforma, Documents, Media) is set to Everyone / Selected people / Admins

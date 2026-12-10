@@ -2,6 +2,7 @@
 
 import { TIER1_CODES, TIER1_DEPTS, tier1Of, type Tier1Code } from '@/lib/departments';
 import { legalDeptForProject } from '@/lib/rules';
+import { AGENDA_DEFAULTS, agendaSettingsFor, type AgendaSettingsRow } from '@/lib/agendaSettings';
 import { useEffect, useRef, useState } from 'react';
 import { ACCESS_LEVELS, FEATURE_ACCESS, FEATURES, featurePeople, type AccessLevel, type AccessRule, type Feature, type FeatureAccess, type FeatureRule, type ProjectRow } from '@/lib/types';
 import { useDataset } from '@/lib/useDataset';
@@ -19,11 +20,12 @@ const toDraft = (r: AccessRule): Draft => ({
   role: r.role,
 });
 
-type SettingsTab = 'people' | 'departments' | 'features' | 'connections';
+type SettingsTab = 'people' | 'departments' | 'features' | 'agenda' | 'connections';
 const TABS: { value: SettingsTab; label: string }[] = [
   { value: 'people', label: 'People' },
   { value: 'departments', label: 'Departments' },
   { value: 'features', label: 'Features' },
+  { value: 'agenda', label: 'Agenda' },
   { value: 'connections', label: 'Connections' },
 ];
 const TAB_KEY = 'pt-settings-tab';
@@ -334,6 +336,7 @@ export default function SettingsView({ onBack }: { onBack: () => void }) {
           projects={projects.data} onEditPeople={() => setTab('people')} />
       )}
       {tab === 'features' && <FeaturesPanel people={acc.status === 'ok' ? acc.data : []} />}
+      {tab === 'agenda' && <AgendaPanel />}
       {tab === 'connections' && <ConnectionsPanel />}
     </div>
   );
@@ -597,6 +600,145 @@ function ConnectionsPanel() {
             </tbody>
           </table>
         </>
+      )}
+    </>
+  );
+}
+
+type AgendaDraft = Pick<AgendaSettingsRow, 'dept' | 'days' | 'per_card' | 'starred_only' | 'hide' | 'first'>;
+const AGENDA_ROWS: { dept: string; label: string; color?: string }[] = [
+  { dept: 'ALL', label: 'All departments (default)' },
+  ...TIER1_DEPTS.map((t) => ({ dept: t.code, label: `${t.code} · ${t.name}`, color: t.color })),
+];
+const blankAgenda = (dept: string): AgendaDraft => ({ dept, days: '', per_card: '', starred_only: '', hide: '', first: '' });
+
+/**
+ * Settings — Agenda (Dec 10, 2026): how the Agenda board looks for each
+ * department. The first row is the default; a blank cell on a department row
+ * uses it. Saved as you type to the "Agenda Settings" tab of the Roles Matrix.
+ */
+function AgendaPanel() {
+  const ag = useDataset<AgendaSettingsRow>('/api/agenda-settings');
+  const [drafts, setDrafts] = useState<Record<string, AgendaDraft>>({});
+  const [loaded, setLoaded] = useState(false);
+  const [errs, setErrs] = useState<Record<string, string>>({});
+  const ref = useRef<Record<string, AgendaDraft>>({});
+  const timers = useRef(new Map<string, ReturnType<typeof setTimeout>>());
+
+  useEffect(() => {
+    if (ag.status === 'ok' && !loaded) {
+      const ds = Object.fromEntries(AGENDA_ROWS.map(({ dept }) => {
+        const r = ag.data.find((x) => x.dept === dept);
+        return [dept, r ? { dept, days: r.days, per_card: r.per_card, starred_only: r.starred_only, hide: r.hide, first: r.first } : blankAgenda(dept)];
+      }));
+      ref.current = ds;
+      setDrafts(ds);
+      setLoaded(true);
+    }
+  }, [ag.status, ag.data, loaded]);
+
+  const saveNow = async (dept: string) => {
+    timers.current.delete(dept);
+    const d = ref.current[dept];
+    if (!d) return;
+    try {
+      const res = await fetch('/api/agenda-settings', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(d) });
+      if (!res.ok) {
+        const b = await res.json().catch(() => ({}));
+        throw new Error((b as { message?: string }).message || 'Couldn’t save.');
+      }
+      setErrs((e) => { const n = { ...e }; delete n[dept]; return n; });
+    } catch (e) {
+      setErrs((x) => ({ ...x, [dept]: e instanceof Error ? e.message : 'Couldn’t save.' }));
+    }
+  };
+  useEffect(() => () => { for (const [k, t] of timers.current) { clearTimeout(t); void saveNow(k); } },
+  // eslint-disable-next-line react-hooks/exhaustive-deps
+  []);
+
+  const edit = (dept: string, change: Partial<AgendaDraft>, delay = 0) => {
+    const next = { ...(ref.current[dept] || blankAgenda(dept)), ...change };
+    ref.current = { ...ref.current, [dept]: next };
+    setDrafts(ref.current);
+    const t = timers.current.get(dept);
+    if (t) clearTimeout(t);
+    if (delay) timers.current.set(dept, setTimeout(() => void saveNow(dept), delay));
+    else void saveNow(dept);
+  };
+  const flush = (dept: string) => { if (timers.current.has(dept)) { clearTimeout(timers.current.get(dept)!); void saveNow(dept); } };
+
+  // What the default row resolves to, shown as the placeholder on department rows.
+  const def = agendaSettingsFor(Object.values(drafts).filter((d) => d.dept === 'ALL') as AgendaSettingsRow[], null);
+
+  return (
+    <>
+      <p className="pt-subpage-note">
+        How the Agenda board looks in each department. The first row is the default; leave a department’s box
+        blank to use it. Changes save as you type (to the Agenda Settings tab of the Roles Matrix sheet) and show
+        the next time someone opens an Agenda.
+      </p>
+      <ul className="pt-acc-levels">
+        <li><strong>Look ahead</strong> — tasks due within this many days show on the cards; later ones fold under Later (built-in {AGENDA_DEFAULTS.days}).</li>
+        <li><strong>Per card</strong> — how many other tasks a card shows under the key tasks before “+ more” (built-in {AGENDA_DEFAULTS.perCard}).</li>
+        <li><strong>Starred only</strong> — whether the board opens with Starred only switched on.</li>
+        <li><strong>Hide task lists</strong> — comma-separated words; a Zoho task list whose name contains one is left off the board (e.g. “template, project end”).</li>
+        <li><strong>Task lists first</strong> — comma-separated words; matching task lists lead the board in this order (e.g. “decisions, design”).</li>
+      </ul>
+      {ag.status === 'error' && <p className="pt-subpage-err">Couldn’t load agenda settings: {ag.message}</p>}
+      {ag.status !== 'ok' ? (ag.status !== 'error' && <p className="pt-subpage-note">Loading…</p>) : (
+        <table className="pt-acc-table pt-ag-set">
+          <thead>
+            <tr><th>Department</th><th>Look ahead</th><th>Per card</th><th>Starred only</th><th>Hide task lists</th><th>Task lists first</th></tr>
+          </thead>
+          <tbody>
+            {AGENDA_ROWS.map(({ dept, label, color }) => {
+              const d = drafts[dept] || blankAgenda(dept);
+              const isAll = dept === 'ALL';
+              return (
+                <tr key={dept} className={isAll ? 'pt-ag-set-default' : undefined}>
+                  <td>
+                    <div className="pt-acc-name">
+                      {color && <span className="pt-acc-group-dot" style={{ background: color }} />}{label}
+                    </div>
+                    {errs[dept] && (
+                      <span className="pt-acc-status pt-acc-status-err" title={errs[dept]}>
+                        Not saved · <button type="button" className="pt-acc-retry" onClick={() => void saveNow(dept)}>Retry</button>
+                      </span>
+                    )}
+                  </td>
+                  <td>
+                    <input className="pt-acc-input pt-ag-set-num" inputMode="numeric" value={d.days} aria-label={`${label} look ahead days`}
+                      placeholder={String(isAll ? AGENDA_DEFAULTS.days : def.days)}
+                      onChange={(e) => edit(dept, { days: e.target.value.replace(/\D/g, '').slice(0, 2) }, 800)} onBlur={() => flush(dept)} /> <span className="pt-feat-note">days</span>
+                  </td>
+                  <td>
+                    <input className="pt-acc-input pt-ag-set-num" inputMode="numeric" value={d.per_card} aria-label={`${label} tasks per card`}
+                      placeholder={String(isAll ? AGENDA_DEFAULTS.perCard : def.perCard)}
+                      onChange={(e) => edit(dept, { per_card: e.target.value.replace(/\D/g, '').slice(0, 2) }, 800)} onBlur={() => flush(dept)} />
+                  </td>
+                  <td>
+                    <select className="pt-acc-input pt-acc-select" value={d.starred_only} aria-label={`${label} starred only`}
+                      onChange={(e) => edit(dept, { starred_only: e.target.value })}>
+                      <option value="">{isAll ? 'Off (built-in)' : `Default (${def.starredOnly ? 'on' : 'off'})`}</option>
+                      <option value="yes">On</option>
+                      <option value="no">Off</option>
+                    </select>
+                  </td>
+                  <td>
+                    <input className="pt-acc-input" value={d.hide} aria-label={`${label} hidden task lists`}
+                      placeholder={isAll ? 'None' : def.hide.length ? `Default: ${def.hide.join(', ')}` : 'Default: none'}
+                      onChange={(e) => edit(dept, { hide: e.target.value.slice(0, 1000) }, 800)} onBlur={() => flush(dept)} />
+                  </td>
+                  <td>
+                    <input className="pt-acc-input" value={d.first} aria-label={`${label} task lists first`}
+                      placeholder={isAll ? 'Zoho’s order' : def.first.length ? `Default: ${def.first.join(', ')}` : 'Default: Zoho’s order'}
+                      onChange={(e) => edit(dept, { first: e.target.value.slice(0, 1000) }, 800)} onBlur={() => flush(dept)} />
+                  </td>
+                </tr>
+              );
+            })}
+          </tbody>
+        </table>
       )}
     </>
   );

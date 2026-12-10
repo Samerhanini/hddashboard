@@ -1,13 +1,14 @@
 'use client';
 
-import { TIER1_DEPTS, tier1Info } from '@/lib/departments';
+import { TIER1_DEPTS, tier1Info, tier1Of } from '@/lib/departments';
+import { agendaSettingsFor, listMatch } from '@/lib/agendaSettings';
 import { useEffect, useMemo, useState, type CSSProperties, type DragEvent } from 'react';
-import { AGENDA_WINDOW_DAYS, isTemplateTask, sameStaff, sanadKey } from '@/lib/agendaTopics';
+import { isTemplateTask, sameStaff, sanadKey } from '@/lib/agendaTopics';
 
 const NO_LIST = 'No task list';
 const listName = (tl: string | undefined) => (tl || '').trim() || NO_LIST;
 import { SANAD_DOT, ZOHO_DOT, isoWeek, primaryDept, rowInDept, sanadInProject } from '@/lib/rules';
-import { useAgendaMarks, useProjectTasks, useSanadTasks, useTaskNotes } from '@/lib/hooks';
+import { useAgendaMarks, useAgendaSettings, useProjectTasks, useSanadTasks, useTaskNotes } from '@/lib/hooks';
 import type { AgendaMarkRow, Dept, ProjectRow, SanadTaskRow, TaskRow } from '@/lib/types';
 import { useDashboard } from '../DashboardContext';
 
@@ -93,6 +94,11 @@ export default function AgendaBoard({ onByPhase, hasPhaseView = false, project: 
   const sn = useSanadTasks(!!projectId);
   const marks = useAgendaMarks(projectId);
   const tn = useTaskNotes(!!projectId);
+  // Settings → Agenda (Dec 10, 2026): look-ahead days, tasks per card, Starred only at
+  // start, hidden task lists and task lists first, per Tier 1 department.
+  const agSet = useAgendaSettings(!!projectId);
+  const projTier1 = tier1Of(projDept);
+  const cfg = useMemo(() => agendaSettingsFor(agSet.status === 'ok' ? agSet.data : [], projTier1), [agSet.status, agSet.data, projTier1]);
 
   const [mineOnly, setMineOnly] = useState(false);
   const [keyOnly, setKeyOnly] = useState(false);
@@ -116,8 +122,12 @@ export default function AgendaBoard({ onByPhase, hasPhaseView = false, project: 
   const [noteErr, setNoteErr] = useState('');
 
   useEffect(() => {
+    setKeyOnly(cfg.starredOnly);
     setRunning(false); setCur(0); setTicked(new Set()); setMore(new Set()); setWide(null); setLater(new Set()); setLocal(new Map()); setPicked(null); setEditNote(null); setErr('');
+  // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [projectId]);
+  // The settings arrive after the first paint: apply their Starred only once they do.
+  useEffect(() => { setKeyOnly(cfg.starredOnly); }, [cfg.starredOnly]);
 
   // Cards = the project's own Zoho task lists (Aldeeri, Dec 9, 2026: "just show task lists
   // from Zoho per project, we can unify later"). Ordered by phase (Zoho's phase order),
@@ -131,16 +141,20 @@ export default function AgendaBoard({ onByPhase, hasPhaseView = false, project: 
         if (t.project_id && t.project_id !== projectId) continue;
         if (isTemplateTask(t.task)) continue;
         const name = listName(t.tasklist);
+        if (name !== NO_LIST && listMatch(name, cfg.hide) >= 0) continue;
         if (!seen.has(name)) seen.set(name, { first: i++ });
       }
     }
     return [...seen.entries()]
-      .sort((a, b) => Number(a[0] === NO_LIST) - Number(b[0] === NO_LIST) || a[1].first - b[1].first)
+      .sort((a, b) => {
+        const rank = (n: string) => { const i = listMatch(n, cfg.first); return n === NO_LIST ? 1e9 : i < 0 ? 1e6 : i; };
+        return rank(a[0]) - rank(b[0]) || a[1].first - b[1].first;
+      })
       .map(([name]) => ({ code: name, title: name }));
-  }, [ts.status, ts.data, projectId]);
+  }, [ts.status, ts.data, projectId, cfg.hide, cfg.first]);
   const now = new Date();
   const today = localDay(now);
-  const horizon = localDay(new Date(now.getTime() + AGENDA_WINDOW_DAYS * 864e5));
+  const horizon = localDay(new Date(now.getTime() + cfg.days * 864e5));
   const thisYear = today.slice(0, 4);
 
   const markOf = useMemo(() => {
@@ -327,8 +341,8 @@ export default function AgendaBoard({ onByPhase, hasPhaseView = false, project: 
   const renderCard = (c: Card, slot = false) => {
           const isWide = slot || wide === c.code;
           // Full width: key tasks only, the rest folded under one line until opened.
-          const shown = slot || keyOnly || more.has(c.code) ? c.rest : c.rest.slice(0, isWide ? 0 : 3);
-          const folded = slot || keyOnly ? 0 : isWide ? c.rest.length : c.rest.length - 3;
+          const shown = slot || keyOnly || more.has(c.code) ? c.rest : c.rest.slice(0, isWide ? 0 : cfg.perCard);
+          const folded = slot || keyOnly ? 0 : isWide ? c.rest.length : c.rest.length - cfg.perCard;
           const n = c.key.length + c.rest.length;
           const r = (x: Item) => row(x, isWide);
           return (
@@ -390,7 +404,7 @@ export default function AgendaBoard({ onByPhase, hasPhaseView = false, project: 
         {!running && <button type="button" className="pt-print-btn pt-ag2-go" onClick={() => { setRunning(true); setCur(0); setTicked(new Set()); setMineOnly(false); }}>Run meeting</button>}
       </div>
       <p className="pt-ag2-legend">
-        <span className="pt-ag2-flag">LATE</span> overdue <span className="pt-ag2-flag pt-ag2-hi">HIGH</span> Zoho priority High <span className="pt-ag2-star pt-ag2-on" aria-hidden="true">★</span> starred · key tasks lead each card; the rest is grey, three shown · click a card’s title to open it full width · <span className="pt-task-dot" style={{ background: SANAD_DOT }} />Sanad <span className="pt-task-dot" style={{ background: ZOHO_DOT }} />Zoho
+        <span className="pt-ag2-flag">LATE</span> overdue <span className="pt-ag2-flag pt-ag2-hi">HIGH</span> Zoho priority High <span className="pt-ag2-star pt-ag2-on" aria-hidden="true">★</span> starred · key tasks lead each card; the rest is grey, {cfg.perCard} shown · click a card’s title to open it full width · <span className="pt-task-dot" style={{ background: SANAD_DOT }} />Sanad <span className="pt-task-dot" style={{ background: ZOHO_DOT }} />Zoho
       </p>
       {running && (
         <div className="pt-ag2-runbar">
