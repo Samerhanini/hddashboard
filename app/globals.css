@@ -1397,3 +1397,24 @@ body{padding:12px 24px 24px}
 .pt-tm-rename{flex:1;min-width:0;height:24px}
 .pt-tm-add{display:flex;gap:6px;margin-top:4px}
 .pt-tm-add .pt-acc-input{flex:1;min-width:0}
+/* Project Agenda: Agenda | Meetings tabs, and the project's meetings list (Dec 10, 2026). */
+.pt-ag2-tabs{margin:0 0 10px}
+.pt-pm-hint{font-size:12px;color:var(--color-fg-muted);margin:0 0 10px}
+.pt-pm-h{font-size:12px;font-weight:700;letter-spacing:.06em;text-transform:uppercase;color:var(--color-fg-muted);margin:14px 0 6px}
+.pt-pm-quiet{font-size:13px;color:var(--color-fg-muted);margin:0}
+.pt-pm-rows{display:flex;flex-direction:column;gap:6px}
+.pt-pm-row{border:1px solid var(--color-border-line);border-radius:var(--cds-radius);background:var(--color-panel)}
+.pt-pm-row.pt-pm-open{border-color:var(--color-fg-muted)}
+.pt-pm-head{display:flex;align-items:center;gap:12px;width:100%;text-align:left;font:inherit;color:var(--color-fg);background:none;border:0;padding:8px 10px;cursor:pointer}
+.pt-pm-date{flex:none;width:150px;font-size:12px;color:var(--color-fg-muted)}
+.pt-pm-title{flex:1;min-width:0;font-size:14px;font-weight:600;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.pt-pm-tags{flex:none;display:flex;gap:4px}
+.pt-pm-tag{font-size:11px;padding:1px 7px;border-radius:999px;border:1px solid var(--color-border-line);color:var(--color-fg-muted)}
+.pt-pm-tag-sn{color:#7b4fd6;color:oklch(from #7b4fd6 max(l, var(--ink-l, 0)) c h);border-color:currentColor}
+.pt-pm-tag-cal{color:#2f6fbd;color:oklch(from #2f6fbd max(l, var(--ink-l, 0)) c h);border-color:currentColor}
+.pt-pm-body{padding:0 10px 10px 172px;font-size:13px}
+.pt-pm-sum{margin:0 0 8px;line-height:1.45}
+.pt-pm-sub{font-size:11px;font-weight:700;letter-spacing:.05em;text-transform:uppercase;color:var(--color-fg-muted);margin:8px 0 4px}
+.pt-pm-list{margin:0;padding-left:18px;display:flex;flex-direction:column;gap:3px}
+.pt-pm-meta{margin-left:8px;font-size:12px;color:var(--color-fg-muted)}
+.pt-pm-links{display:flex;gap:14px;margin-top:8px;font-size:12px}

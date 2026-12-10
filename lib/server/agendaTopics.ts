@@ -3,7 +3,7 @@ import { matrixAddTab, matrixValuesAppend, matrixValuesGet, matrixValuesUpdate, 
 
 // Agenda choices made on the dashboard (Dec 8, 2026), stored in the "Agenda Topics"
 // tab of the Project Roles Matrix sheet, never in Sanad's Master Sheet or Zoho:
-//   kind 'sanad' - a Sanad item dragged onto a topic card (value = topic code)
+//   kind 'sanad' - a Sanad item dragged onto a card (value = the card: a Zoho task list name since Dec 9, older rows hold a topic code)
 //   kind 'star'  - a task starred as key for the meeting (value = '1')
 // Columns (header-driven, case-insensitive): Project ID, Kind, Key, Value, Task, By, Updated.
 // One row per project + kind + key; a blank Value means "taken off" (the row is reused).
@@ -65,6 +65,9 @@ export async function saveAgendaMark(m: { project_id: string; kind: 'sanad' | 's
     values = [HEADER];
   }
   const { col, pick } = reader(values);
+  // Card names and task text are written as plain text (leading apostrophe), so Sheets never
+  // turns a task list name into a date, number or formula.
+  const txt = (v: string) => (v ? `'${v}` : v);
   const today = new Date().toISOString().slice(0, 10);
   for (const [n, row] of values.slice(1).entries()) {
     const r = Array.isArray(row) ? row : [];
@@ -73,10 +76,10 @@ export async function saveAgendaMark(m: { project_id: string; kind: 'sanad' | 's
       const from = String.fromCharCode(65 + Math.max(0, col('value')));
       const to = String.fromCharCode(65 + Math.max(0, col('updated')));
       // Value, Task, By, Updated sit side by side in the standard header.
-      await matrixValuesUpdate(`${TAB}!${from}${sheetRow}:${to}${sheetRow}`, [[m.value, m.task, m.by, today]]);
+      await matrixValuesUpdate(`${TAB}!${from}${sheetRow}:${to}${sheetRow}`, [[txt(m.value), txt(m.task), m.by, today]]);
       return;
     }
   }
   if (!m.value) return;
-  await matrixValuesAppend(`${TAB}!A1:G1`, [[m.project_id, m.kind, m.key, m.value, m.task, m.by, today]]);
+  await matrixValuesAppend(`${TAB}!A1:G1`, [[m.project_id, m.kind, m.key, txt(m.value), txt(m.task), m.by, today]]);
 }
