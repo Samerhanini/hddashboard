@@ -5,6 +5,7 @@ import { useSWRConfig } from 'swr';
 import { ACCESS_LEVELS, canEditRole, canManageAccessRole, DEPTS, featureAllowed, OP_HIDDEN_VIEWS, VIEWS, ADMIN_EMAIL, type AccessLevel, type AccessRule, type Feature, type PreviewAs, type FeatureRule, type Dept, type LegalDocId, type Page, type ProjectRow, type SkView, type View } from '@/lib/types';
 import { bldgOf, PORTFOLIO_BUTTONS, portfolioMatches, deptFamilyProjects, primaryDept, projectVisible, rowDept, sectionForDept, canSeeProperties as canSeePropertiesRule, SK_PORTFOLIO_BUTTONS, TIER1_SECTIONS, type SectionKey } from '@/lib/rules';
 import { useDataset } from '@/lib/useDataset';
+import { tier1Of } from '@/lib/departments';
 import { DashboardContext, type DashboardState } from './DashboardContext';
 import ProjectBrowser from './ProjectBrowser';
 import PropertyBrowser from './PropertyBrowser';
@@ -192,12 +193,32 @@ export default function Dashboard({ userbar, userEmail, userName }: { userbar?: 
 
   const project = useMemo(() => rows.find((p) => p.id === projectId) || null, [rows, projectId]);
 
+  // Tier 1 squares this person may open (Dec 10, 2026): only the departments
+  // they have access to show in the sidebar, with no blank tiles. Home always;
+  // SK with Properties access; a project department when it is ticked for them
+  // on Settings > People (not for Interns, whose ticks open nothing) or when
+  // one of the projects they can see belongs to it. No access row, "All", or
+  // Admin and up = every department, as before.
+  const canSeeSection = useCallback((key: SectionKey): boolean => {
+    if (key === 'home') return true;
+    if (key === 'asset') return canSeeProperties;
+    if (isAdmin || !myRule || myRule.role === 'super-admin' || myRule.role === 'admin') return true;
+    const split = (v: string) => String(v || '').split(',').map((x) => x.trim().toUpperCase()).filter(Boolean);
+    const depts = split(myRule.departments);
+    if (depts.includes('ALL') || split(myRule.projects).includes('ALL')) return true;
+    const sec = TIER1_SECTIONS.find((s) => s.key === key);
+    if (!sec || !sec.depts.length) return false;
+    if (myRule.role !== 'intern' && depts.some((d) => tier1Of(d) === sec.label)) return true;
+    return deptFamilyProjects(rows, sec.depts[0], hidden, 'all').length > 0;
+  }, [canSeeProperties, isAdmin, myRule, rows, hidden]);
+
   // Tier 1: picking a section filters the projects to that section's
   // departments. Home is the welcome screen; Asset has no Zoho department —
   // it shows the AppFolio properties page.
   const selectSection = useCallback((key: SectionKey) => {
     // No SK tick means no Properties page — ignore the tap.
     if (key === 'asset' && !canSeeProperties) return;
+    if (!canSeeSection(key)) return;
     setSection(key);
     if (key === 'home') { setPage('home'); return; }
     if (key === 'asset') { setPage('properties'); return; }
@@ -209,7 +230,13 @@ export default function Dashboard({ userbar, userEmail, userName }: { userbar?: 
     window.scrollTo({ top: 0 });
     // The Tier 3 Meetings page is a department dashboard: switching department keeps it open.
     setPage((p) => (p === 'meetings' ? 'meetings' : 'main'));
-  }, [canSeeProperties]);
+  }, [canSeeProperties, canSeeSection]);
+
+  // A section that isn't theirs (e.g. restored from a link) falls back to Home.
+  useEffect(() => {
+    if (access.status !== 'ok' || projects.status !== 'ok') return;
+    if (!canSeeSection(section)) { setSection('home'); setPage('home'); }
+  }, [access.status, projects.status, canSeeSection, section]);
 
   // Opening a project (e.g. from a task card on Home) also moves the sidebar
   // to that project's Tier 1 section, so the selection is never yanked away.
@@ -231,11 +258,15 @@ export default function Dashboard({ userbar, userEmail, userName }: { userbar?: 
   const goProjects = useCallback(() => {
     if (section === 'asset') setPage('properties');
     else {
-      if (section === 'home') { setSection('dev'); setDept('HD'); }
+      if (section === 'home') {
+        // The first department this person can open (HD for most people).
+        const first = TIER1_SECTIONS.find((s) => s.depts.length > 0 && canSeeSection(s.key));
+        if (first) { setSection(first.key); setDept(first.depts[0]); }
+      }
       setProjectId(null);
       setPage('main');
     }
-  }, [section]);
+  }, [section, canSeeSection]);
   const goHome = useCallback(() => setPage('home'), []);
   const goPeople = useCallback(() => setPage('people'), []);
   const goSanad = useCallback(() => setPage('sanad'), []);
@@ -340,7 +371,7 @@ export default function Dashboard({ userbar, userEmail, userName }: { userbar?: 
   }, [projectId, hidden]);
 
   const state: DashboardState = {
-    dept, section, view, skView, projectId, project, projects: { ...projects, data: rows }, hidden, showHidden, portfolio, selectedProperty, isAdmin, role: myRole, myEmail, canEdit, canManageAccess, canSeeProperties, hasFeature, preview: previewOn, startPreview, exitPreview, page,
+    dept, section, view, skView, projectId, project, projects: { ...projects, data: rows }, hidden, showHidden, portfolio, selectedProperty, isAdmin, role: myRole, myEmail, canEdit, canManageAccess, canSeeProperties, canSeeSection, hasFeature, preview: previewOn, startPreview, exitPreview, page,
     bldg: project ? bldgOf(project.name) : null,
     selectSection, selectProject, selectProperty, selectView, selectSkView, setHidden, setPortfolio,
     toggleShowHidden: () => { setShowHidden((s) => !s); },
