@@ -362,6 +362,8 @@ export interface SanadProject {
   /** The hub's tab prefix ('' for Development, 'JT ', 'BS ' …). */
   prefix: string;
   name: string;
+  /** Dec 10, 2026: a department task with no project (key `dept:HD`): its Tier 1 code. */
+  dept?: string;
 }
 
 /** One meeting next step waiting in a hub's Inbox tab (Action still blank). */

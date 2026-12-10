@@ -166,6 +166,11 @@ Proforma nightly pull does nothing without it).
   Source "Meeting: title, date"), then the Google Calendar week (`MeetingsWeek` with `week` / `onWeek` /
   `embedded`, so the Transcripts arrows move both). Hovering a transcript draws dashed curved lines to its
   departments, its projects and its calendar meeting (`data-ev-id`, else same title on the same day).
+  Later still (Dec 10, Aldeeri): no page heading; the calendar is compact (28px an hour, about 12 hours visible, no legend);
+  clicking a transcript opens it as a popup over the page (Escape or the backdrop closes it; it fades while dragging so
+  squares stay reachable). "Map to no project": every Send to… list offers "HD: no project (department task)", and a
+  meeting or task dropped on a department's "— No project" square does the same; key `dept:HD` in `findProject` writes
+  Dept (SK as PM) and an empty Project.
 - **Tier 2** — portfolio squares: **All, HG, AX, HR** on project pages;
   **All, HG, HR, 3D** in SK (from the Properties tab on the Roles Matrix sheet).
   The 2 Kirk/JK projects show only under All.

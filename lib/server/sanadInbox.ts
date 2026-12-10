@@ -557,8 +557,19 @@ async function pendingForWrite(token: string | null) {
  * (Dec 9, 2026) a Zoho project from the Meetings page's project squares, keyed
  * `${hub prefix}|${Zoho project name}`; its tasks go to that hub's Tasks tab under the Zoho name.
  */
+/** Dec 10, 2026 (Aldeeri): "map to no project, so it becomes a department task". Key `dept:HD`:
+ *  the row gets Dept and an empty Project; hub inbox rows go to the department's hub Tasks tab. */
+const DEPT_HUB: Record<string, string> = { HD: '', VN: '', OP: '', BS: 'BS ', UC: 'UC ', SK: 'PM ' };
+/** The Dept code written for a department task (Sanad calls SK "PM"). */
+const deptCell = (p: SanadProject) => (p.dept ? (p.dept === 'SK' ? 'PM' : p.dept) : HUB_DEPT[p.hub] || '');
 function findProject(projects: SanadProject[], key: string | null | undefined): SanadProject | undefined {
   if (!key) return undefined;
+  const dm = key.match(/^dept:([A-Z]{2})$/);
+  if (dm) {
+    const prefix = DEPT_HUB[dm[1]];
+    const hub = prefix === undefined ? undefined : HUBS.find((h) => h.prefix === prefix);
+    return hub ? { key, hub: hub.name, prefix, name: '', dept: dm[1] } : undefined;
+  }
   const hit = projects.find((p) => p.key === key);
   if (hit) return hit;
   const at = key.indexOf('|');
@@ -619,7 +630,7 @@ export async function decideSanadItems(opts: {
     });
     await valuesAppendFor(sid, `'${project!.prefix}Tasks'!A1`, rows);
   }
-  const note = opts.action === 'approve' ? `Approved on dashboard by ${by}, ${today} → ${project!.name}` : `Dropped on dashboard by ${by}, ${today}`;
+  const note = opts.action === 'approve' ? `Approved on dashboard by ${by}, ${today} → ${project!.name || `${project!.dept} (no project)`}` : `Dropped on dashboard by ${by}, ${today}`;
   const data = items.map((it) => ({ range: `'${it.sheet}'!${colLetter(it.cols.action)}${it.row}`, values: [[note]] }));
   // Meeting Tasks rows: the decision is written on the row itself; nothing is copied anywhere.
   for (const it of tabItems) {
@@ -631,12 +642,12 @@ export async function decideSanadItems(opts: {
     } else put(it.cols.action, note);
     if (project) {
       put(it.cols.project, project.name);
-      put(it.cols.dept, HUB_DEPT[project.hub] || '');
+      put(it.cols.dept, deptCell(project));
     }
   }
   await valuesBatchUpdateFor(sid, data);
   bust('sheets:sanad:');
-  return { done: all.length, project: project?.name };
+  return { done: all.length, project: project ? project.name || `${project.dept} (no project)` : undefined };
 }
 
 /**
@@ -855,7 +866,7 @@ async function moveTabTasks(opts: { ids: string[]; projectKey: string | null; na
     const put = (col: number, v: string) => { if (col >= 0) data.push({ range: `'${r.sheet}'!${colLetter(col)}${r.row}`, values: [[v]] }); };
     if (target) {
       put(r.cols.project, target.name);
-      put(r.cols.dept, HUB_DEPT[target.hub] || '');
+      put(r.cols.dept, deptCell(target));
     } else if (r.cols.status >= 0) {
       put(r.cols.status, 'Removed');
       removed.push({ prefix: r.prefix, values: [r.row, 'Approved'] });
