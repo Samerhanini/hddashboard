@@ -8,11 +8,12 @@ import type { ForumPost } from '@/lib/server/zohoForums';
 // weekly updates on projects in forums ... if its on and there is an update.. should prob show
 // above the sanad items"). Turned on per department in Settings → Agenda. Shows the project's
 // newest Zoho forum post from the last 7 days with its replies; people with edit rights can reply
-// or post this week's update, which goes into the project's Zoho forum ("mapped 2 ways").
+// or post this week's update, which goes into the project's Zoho forum ("mapped 2 ways"). Posting is off
+// until ZOHO_FORUM_WRITES=on (Mohammad, Dec 10: read only for now); any load failure shows nothing.
 
 const WEEK = 7 * 864e5;
 
-type Answer = { rows: ForumPost[]; source?: string };
+type Answer = { rows: ForumPost[]; source?: string; canPost?: boolean };
 async function load(url: string): Promise<Answer> {
   const res = await fetch(url, { credentials: 'same-origin' });
   const body = await res.json().catch(() => ({}));
@@ -41,22 +42,17 @@ export default function AgendaForum({ projectId, canEdit }: { projectId: string;
   const [sending, setSending] = useState(false);
   const [err, setErr] = useState('');
 
-  if (error) {
-    return (
-      <div className="pt-ag2-forum pt-ag2-forum-thin" role="status">
-        <span className="pt-ag2-forum-tag">Forum</span>
-        <span className="pt-sn-meta">{error instanceof Error ? error.message : 'Couldn’t load the forum updates.'}</span>
-        <button type="button" className="pt-sn-chip" onClick={() => void mutate()}>Try again</button>
-      </div>
-    );
-  }
+  // A load failure shows nothing on the Agenda (Dec 10, 2026, Mohammad); the card simply stays away.
+  if (error) return null;
   if (!data) return null;
 
   const posts = data.rows || [];
+  // Posting / replying only when the server allows it (ZOHO_FORUM_WRITES, off for now) and the person can edit.
+  const canPost = canEdit && !!data.canPost;
   const latest = posts[0];
   const recent = latest && Date.now() - Date.parse(latest.at) < WEEK ? latest : null;
-  // Nothing this week: viewers see nothing; editors get one quiet line to post the update.
-  if (!recent && !canEdit) return null;
+  // Nothing this week: nothing shows, unless posting is on (then one quiet line to post the update).
+  if (!recent && !canPost) return null;
 
   const send = async () => {
     const t = text.trim();
@@ -139,14 +135,14 @@ export default function AgendaForum({ projectId, canEdit }: { projectId: string;
           ))}
         </div>
       )}
-      {canEdit && !box && (
+      {canPost && !box && (
         <div className="pt-ag2-forum-btns">
           <button type="button" className="pt-sn-chip" onClick={() => setBox('reply')}>Reply</button>
           <button type="button" className="pt-sn-chip" onClick={() => setBox('post')}>Post a new update</button>
           {earlier.length > 0 && <button type="button" className="pt-ag2-forum-more" onClick={() => setOlder((v) => !v)}>{older ? 'Hide earlier updates' : `Earlier updates · ${earlier.length}`}</button>}
         </div>
       )}
-      {!canEdit && earlier.length > 0 && <button type="button" className="pt-ag2-forum-more" onClick={() => setOlder((v) => !v)}>{older ? 'Hide earlier updates' : `Earlier updates · ${earlier.length}`}</button>}
+      {!canPost && earlier.length > 0 && <button type="button" className="pt-ag2-forum-more" onClick={() => setOlder((v) => !v)}>{older ? 'Hide earlier updates' : `Earlier updates · ${earlier.length}`}</button>}
       {editor}
       {older && (
         <div className="pt-ag2-forum-older">

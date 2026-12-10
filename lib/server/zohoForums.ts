@@ -10,6 +10,12 @@ import type { ApiRows } from '../types';
 // /categories/). Needs the ZohoProjects.forums.READ (and .CREATE to post) scopes on the
 // refresh token.
 
+/**
+ * Posting and replying from the dashboard are off until ZOHO_FORUM_WRITES=on (Dec 10, 2026, Mohammad:
+ * "make it read only for now, i think we need samer to adjust that"). Off = the Agenda only shows posts.
+ */
+export const forumWritesOn = () => /^(on|true|1|yes)$/i.test(String(process.env.ZOHO_FORUM_WRITES || '').trim());
+
 export interface ForumReply { id: string; text: string; by: string; at: string }
 export interface ForumPost { id: string; title: string; text: string; by: string; at: string; replies: ForumReply[]; replyCount: number; link?: string }
 
