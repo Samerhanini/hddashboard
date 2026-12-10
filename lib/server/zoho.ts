@@ -181,6 +181,33 @@ export async function zohoPostForm<T = unknown>(url: string, params: Params = {}
   throw new Error(`Zoho refused the request for ${new URL(url).pathname} after renewing the token.`);
 }
 
+/** A Zoho write the token isn't allowed to make (its scopes are read-only). */
+export class ZohoScopeError extends Error {}
+
+/**
+ * PATCH (JSON body) or DELETE a Zoho API URL, renewing the access token once if Zoho says it expired.
+ * Used only by lib/server/zohoTaskWrite.ts (Agenda: complete, delete, owner, due date; Dec 10, 2026).
+ * Throws ZohoScopeError when Zoho says the token's scopes don't allow it.
+ */
+export async function zohoWrite<T = unknown>(method: 'PATCH' | 'DELETE', url: string, body?: unknown): Promise<T> {
+  for (let attempt = 0; attempt < 2; attempt++) {
+    const t = await getToken(attempt > 0);
+    const res = await fetch(url, {
+      method,
+      headers: { Authorization: `Zoho-oauthtoken ${t.value}`, Accept: 'application/json', ...(body === undefined ? {} : { 'Content-Type': 'application/json' }) },
+      body: body === undefined ? undefined : JSON.stringify(body),
+      cache: 'no-store',
+    });
+    const text = await res.text();
+    if (/OAUTH_?SCOPE|INVALID_OAUTHSCOPE|scope.?mismatch/i.test(text)) throw new ZohoScopeError(`Zoho ${res.status}: scope`);
+    if (res.status === 401 && attempt === 0) continue;
+    if (res.status === 204) return {} as T;
+    if (!res.ok) throw Object.assign(new Error(`Zoho ${res.status} for ${new URL(url).pathname}: ${text.slice(0, 300)}`), { zohoStatus: res.status });
+    return (text ? JSON.parse(text) : {}) as T;
+  }
+  throw new ZohoScopeError(`Zoho refused ${method} for ${new URL(url).pathname} after renewing the token.`);
+}
+
 /** Run async jobs with at most `limit` in flight (keeps us under Zoho's per-minute limits). */
 export async function mapLimit<I, O>(items: I[], limit: number, fn: (item: I) => Promise<O>): Promise<O[]> {
   const out: O[] = new Array(items.length);

@@ -8,7 +8,7 @@ import { isTemplateTask, sameStaff, sanadKey } from '@/lib/agendaTopics';
 const NO_LIST = 'No task list';
 const listName = (tl: string | undefined) => (tl || '').trim() || NO_LIST;
 import { SANAD_DOT, ZOHO_DOT, isoWeek, primaryDept, projectDept, rowInDept, sanadInProject } from '@/lib/rules';
-import { useAgendaMarks, useAgendaSettings, useProjectTasks, useSanadTasks, useTaskNotes } from '@/lib/hooks';
+import { useAgendaMarks, useAgendaSettings, useProjectPeople, useProjectTasks, useSanadTasks, useTaskNotes } from '@/lib/hooks';
 import type { AgendaMarkRow, Dept, ProjectRow, SanadTaskRow, TaskRow } from '@/lib/types';
 import { useDashboard } from '../DashboardContext';
 import SanadView from './SanadView';
@@ -128,7 +128,11 @@ export default function AgendaBoard({ onByPhase, hasPhaseView = false, project: 
   const [noteErr, setNoteErr] = useState('');
   // Sanad items completed or deleted here (Dec 10, 2026): hidden at once, with an Undo bar.
   const [gone, setGone] = useState<Set<string>>(new Set());
-  const [undo, setUndo] = useState<{ label: string; items: { id: string; task: string; status: string }[] } | null>(null);
+  const [undo, setUndo] = useState<{ label: string; items: { id: string; task: string; status: string }[]; zoho?: { task_id: string; task: string; status_id: string } } | null>(null);
+  // Zoho tasks (Dec 10, 2026, Aldeeri's go-ahead): delete asks first; owner / due date edit in a small row.
+  const [confirmDel, setConfirmDel] = useState<string | null>(null);
+  const [zEdit, setZEdit] = useState<{ id: string; owner: string; due: string } | null>(null);
+  const [zSaving, setZSaving] = useState(false);
   const [closing, setClosing] = useState(false);
 
   useEffect(() => {
@@ -186,6 +190,7 @@ export default function AgendaBoard({ onByPhase, hasPhaseView = false, project: 
       for (const t of ts.data) {
         if (t.project_id && t.project_id !== projectId) continue;
         if (isTemplateTask(t.task)) continue;
+        if (gone.has(t.id)) continue;
         const due = dayOf(t.due);
         zoho.push({
           kind: 'zoho', key: t.id, text: t.task, owner: firstName(t.owners), due,
@@ -285,10 +290,63 @@ export default function AgendaBoard({ onByPhase, hasPhaseView = false, project: 
       sn.refresh();
     } finally { setClosing(false); }
   };
+  /** One allowed change to a Zoho task: complete, delete, owner or due date (Agenda → Zoho, Dec 10, 2026). */
+  const zohoCall = async (x: Item, body: Record<string, string>): Promise<{ old_status_id?: string }> => {
+    const res = await fetch('/api/agenda/zoho-task', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ project_id: projectId, task_id: x.key, task: x.text, ...body }) });
+    const b = (await res.json().catch(() => ({}))) as { message?: string; old_status_id?: string };
+    if (!res.ok) throw new Error(b.message || 'Zoho didn’t accept the change.');
+    return b;
+  };
+  const closeZoho = async (x: Item, action: 'done' | 'delete') => {
+    if (!canEdit || !x.zoho || closing) return;
+    const id = x.key;
+    setConfirmDel(null);
+    setGone((g) => new Set(g).add(id));
+    setErr(''); setUndo(null); setClosing(true);
+    try {
+      const b = await zohoCall(x, { action });
+      const short = x.text.length > 60 ? x.text.slice(0, 57) + '…' : x.text;
+      setUndo(action === 'done'
+        ? { label: `Closed in Zoho: “${short}”`, items: [], zoho: b.old_status_id ? { task_id: id, task: x.text, status_id: b.old_status_id } : undefined }
+        : { label: `Deleted from Zoho: “${short}”`, items: [] });
+      ts.refresh();
+    } catch (e) {
+      setGone((g) => { const n = new Set(g); n.delete(id); return n; });
+      setErr(e instanceof Error ? e.message : 'Couldn’t save.');
+      ts.refresh();
+    } finally { setClosing(false); }
+  };
+  const people = useProjectPeople(canEdit && zEdit ? projectId : null);
+  const saveZohoEdit = async (x: Item) => {
+    if (!zEdit) return;
+    setZSaving(true); setErr('');
+    try {
+      const curDue = x.due || '';
+      if (zEdit.owner) await zohoCall(x, { action: 'owner', owner: zEdit.owner });
+      if (zEdit.due && zEdit.due !== curDue) await zohoCall(x, { action: 'due', due: zEdit.due });
+      setZEdit(null);
+      ts.refresh();
+    } catch (e) { setErr(e instanceof Error ? e.message : 'Couldn’t save.'); ts.refresh(); }
+    finally { setZSaving(false); }
+  };
   const undoClose = async () => {
     if (!undo) return;
     const u = undo;
     setUndo(null); setErr(''); setClosing(true);
+    if (u.zoho) {
+      try {
+        const res = await fetch('/api/agenda/zoho-task', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ project_id: projectId, task_id: u.zoho.task_id, task: u.zoho.task, action: 'reopen', status_id: u.zoho.status_id }) });
+        const b = (await res.json().catch(() => ({}))) as { message?: string };
+        if (!res.ok) throw new Error(b.message || 'Couldn’t undo.');
+        const tid = u.zoho.task_id;
+        setGone((g) => { const n = new Set(g); n.delete(tid); return n; });
+        ts.refresh();
+      } catch (e) {
+        setUndo(u);
+        setErr(e instanceof Error ? e.message : 'Couldn’t undo.');
+      } finally { setClosing(false); }
+      return;
+    }
     try {
       const res = await fetch('/api/agenda/sanad-status', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ action: 'undo', items: u.items }) });
       const b = (await res.json().catch(() => ({}))) as { message?: string };
@@ -370,7 +428,38 @@ export default function AgendaBoard({ onByPhase, hasPhaseView = false, project: 
               <button type="button" className="pt-ag2-act pt-ag2-del" disabled={closing} title="Delete" aria-label="Delete" onClick={(e) => { e.stopPropagation(); void closeSanad(x, 'delete'); }} draggable={false}>✕</button>
             </span>
           )}
+          {x.zoho && canEdit && (
+            <span className="pt-ag2-acts">
+              <button type="button" className="pt-ag2-act" disabled={closing} title="Change owner or due date (in Zoho)" aria-label="Change owner or due date" onClick={(e) => { e.stopPropagation(); setConfirmDel(null); setZEdit(zEdit?.id === x.key ? null : { id: x.key, owner: '', due: x.due || '' }); }}>✎</button>
+              <button type="button" className="pt-ag2-act pt-ag2-done" disabled={closing} title="Close in Zoho" aria-label="Close in Zoho" onClick={(e) => { e.stopPropagation(); void closeZoho(x, 'done'); }}>✓</button>
+              <button type="button" className="pt-ag2-act pt-ag2-del" disabled={closing} title="Delete from Zoho" aria-label="Delete from Zoho" onClick={(e) => { e.stopPropagation(); setZEdit(null); setConfirmDel(confirmDel === x.key ? null : x.key); }}>✕</button>
+            </span>
+          )}
         </div>
+        {confirmDel === x.key && x.zoho && (
+          <div className="pt-ag2-confirm" role="alertdialog" aria-label="Delete this task from Zoho?">
+            <span>Delete this task from Zoho? This can’t be undone.</span>
+            <button type="button" className="pt-ag2-danger" disabled={closing} onClick={() => void closeZoho(x, 'delete')}>Delete</button>
+            <button type="button" className="pt-sn-chip" onClick={() => setConfirmDel(null)}>Cancel</button>
+          </div>
+        )}
+        {zEdit?.id === x.key && x.zoho && (
+          <div className="pt-ag2-zedit">
+            <label>Owner
+              <select value={zEdit.owner} onChange={(e) => setZEdit({ ...zEdit, owner: e.target.value })} disabled={zSaving}>
+                <option value="">{x.ownerFull ? `Keep ${x.ownerFull}` : 'Keep: no owner'}</option>
+                {people.status === 'loading' && <option disabled>Loading people…</option>}
+                {people.status === 'ok' && people.data.map((p) => <option key={p.id} value={p.id}>{p.name}</option>)}
+              </select>
+            </label>
+            <label>Due
+              <input type="date" value={zEdit.due} onChange={(e) => setZEdit({ ...zEdit, due: e.target.value })} disabled={zSaving} />
+            </label>
+            <button type="button" className="pt-sn-chip pt-sn-chip-go" disabled={zSaving || (!zEdit.owner && (!zEdit.due || zEdit.due === (x.due || '')))} onClick={() => void saveZohoEdit(x)}>{zSaving ? 'Saving…' : 'Save in Zoho'}</button>
+            <button type="button" className="pt-sn-chip" onClick={() => setZEdit(null)}>Cancel</button>
+            {people.status === 'error' && <span className="pt-note-err">Couldn’t load the project’s people.</span>}
+          </div>
+        )}
         {editing && x.zoho && (
           <span className="pt-note-edit pt-ag2-edit">
             <textarea value={editNote!.text} onChange={(e) => setEditNote({ id: x.key, text: e.target.value })} rows={2} placeholder="Add a note for this task…" />
@@ -493,7 +582,7 @@ export default function AgendaBoard({ onByPhase, hasPhaseView = false, project: 
       {undo && (
         <div className="pt-ag2-undo" role="status">
           <span>{undo.label}</span>
-          {undo.items.length > 0 && <button type="button" className="pt-sn-chip" disabled={closing} onClick={() => void undoClose()}>Undo</button>}
+          {(undo.items.length > 0 || !!undo.zoho) && <button type="button" className="pt-sn-chip" disabled={closing} onClick={() => void undoClose()}>Undo</button>}
           <button type="button" className="pt-ag2-act" aria-label="Close" onClick={() => setUndo(null)}>×</button>
         </div>
       )}
