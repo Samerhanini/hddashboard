@@ -306,6 +306,10 @@ Proforma nightly pull does nothing without it).
   BSO or HC count as HD, BS or VN. A department tick opens every project in that
   department (override, else name prefix). **SK** grants the
   Properties page (SK has no Zoho department). The SK square hides without it.
+  The sidebar shows only the Tier 1 squares a person can open (Dec 10, 2026): Home, a
+  department ticked for them or holding a project they can see, SK with Properties access,
+  the gear for Admins; no blank squares (`canSeeSection` in `components/Dashboard.tsx`).
+  A row with no departments and no projects sees only Home.
   The two SK-named Zoho projects (`SK - App Folio Profiles`, `SK-Management Hub`)
   have no department in Zoho and surface only via All or by name.
 - Read-only levels are enforced server-side on `/api/task-notes` and
