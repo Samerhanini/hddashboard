@@ -1,13 +1,13 @@
 'use client';
 
 import { TIER1_DEPTS, tier1Info, tier1Of } from '@/lib/departments';
-import { agendaSettingsFor, listMatch } from '@/lib/agendaSettings';
+import { agendaMapFor, topicOfList } from '@/lib/agendaSettings';
 import { useEffect, useMemo, useState, type CSSProperties, type DragEvent } from 'react';
 import { isTemplateTask, sameStaff, sanadKey } from '@/lib/agendaTopics';
 
 const NO_LIST = 'No task list';
 const listName = (tl: string | undefined) => (tl || '').trim() || NO_LIST;
-import { SANAD_DOT, ZOHO_DOT, isoWeek, primaryDept, rowInDept, sanadInProject } from '@/lib/rules';
+import { SANAD_DOT, ZOHO_DOT, isoWeek, primaryDept, projectDept, rowInDept, sanadInProject } from '@/lib/rules';
 import { useAgendaMarks, useAgendaSettings, useProjectTasks, useSanadTasks, useTaskNotes } from '@/lib/hooks';
 import type { AgendaMarkRow, Dept, ProjectRow, SanadTaskRow, TaskRow } from '@/lib/types';
 import { useDashboard } from '../DashboardContext';
@@ -31,11 +31,9 @@ const DRAG_TYPE = 'application/x-agenda-sanad';
 const cssVars = (v: Record<string, string>) => v as CSSProperties;
 
 /** The project's effective department (sheet override, DEPT_OVERRIDES, else name prefix): rowDept alone is null for ordinary projects. */
-function deptOfProject(p: ProjectRow | null): Dept | null {
-  if (!p) return null;
-  for (const d of ['OP', 'HDO', 'BSO', 'HD', 'BS', 'UC', 'HC', 'SK'] as Dept[]) if (rowInDept(p, d)) return d;
-  return null;
-}
+const deptOfProject = projectDept;
+/** Tasks due within this many days count as "this week"; later ones fold under Later. */
+const HORIZON_DAYS = 14;
 
 /** Short label for a 48px project square from a Zoho name: "HD744BRO-Main" -> 744 / BRO; "HDRUSTMALL-Main" -> RUS / MALL. */
 export function squareLabel(name: string): { code: string; sub: string } {
@@ -95,11 +93,13 @@ export default function AgendaBoard({ onByPhase, hasPhaseView = false, project: 
   const sn = useSanadTasks(!!projectId);
   const marks = useAgendaMarks(projectId);
   const tn = useTaskNotes(!!projectId);
-  // Settings → Agenda (Dec 10, 2026): look-ahead days, tasks per card, Starred only at
-  // start, hidden task lists and task lists first, per Tier 1 department.
+  // Settings → Agenda (Dec 10, 2026, Mohammad): the department's own topics, each with the
+  // Zoho task lists connected to it. null = no topics yet: one card per task list, as before.
   const agSet = useAgendaSettings(!!projectId);
   const projTier1 = tier1Of(projDept);
-  const cfg = useMemo(() => agendaSettingsFor(agSet.status === 'ok' ? agSet.data : [], projTier1), [agSet.status, agSet.data, projTier1]);
+  const topicMap = useMemo(() => agendaMapFor(agSet.status === 'ok' ? agSet.data : [], projTier1), [agSet.status, agSet.data, projTier1]);
+  /** The card a Zoho task goes on: its task list, or (with topics) the topic its list is connected to ('' = not shown). */
+  const cardOf = (tasklist: string | undefined) => (topicMap ? topicOfList(topicMap, listName(tasklist)) : listName(tasklist));
 
   /** Agenda | Meetings tabs inside a project's Agenda (Dec 10, 2026). */
   const [tab, setTab] = useState<'agenda' | 'meetings'>('agenda');
@@ -125,19 +125,18 @@ export default function AgendaBoard({ onByPhase, hasPhaseView = false, project: 
   const [noteErr, setNoteErr] = useState('');
 
   useEffect(() => {
-    setKeyOnly(cfg.starredOnly);
+    setKeyOnly(false);
     setTab('agenda');
     setRunning(false); setCur(0); setTicked(new Set()); setMore(new Set()); setWide(null); setLater(new Set()); setLocal(new Map()); setPicked(null); setEditNote(null); setErr('');
   // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [projectId]);
-  // The settings arrive after the first paint: apply their Starred only once they do.
-  useEffect(() => { setKeyOnly(cfg.starredOnly); }, [cfg.starredOnly]);
 
   // Cards = the project's own Zoho task lists (Aldeeri, Dec 9, 2026: "just show task lists
   // from Zoho per project, we can unify later"). Ordered by phase (Zoho's phase order),
   // then by first appearance; tasks with no task list go last. The Agenda Setup sheet
   // (lib/server/agendaSetup.ts) stays in the code but is not read for now.
   const topics = useMemo(() => {
+    if (topicMap) return topicMap.topics.map((t) => ({ code: t, title: t }));
     const seen = new Map<string, { first: number }>();
     if (ts.status === 'ok') {
       let i = 0;
@@ -145,20 +144,19 @@ export default function AgendaBoard({ onByPhase, hasPhaseView = false, project: 
         if (t.project_id && t.project_id !== projectId) continue;
         if (isTemplateTask(t.task)) continue;
         const name = listName(t.tasklist);
-        if (name !== NO_LIST && listMatch(name, cfg.hide) >= 0) continue;
         if (!seen.has(name)) seen.set(name, { first: i++ });
       }
     }
     return [...seen.entries()]
       .sort((a, b) => {
-        const rank = (n: string) => { const i = listMatch(n, cfg.first); return n === NO_LIST ? 1e9 : i < 0 ? 1e6 : i; };
+        const rank = (n: string) => (n === NO_LIST ? 1 : 0);
         return rank(a[0]) - rank(b[0]) || a[1].first - b[1].first;
       })
       .map(([name]) => ({ code: name, title: name }));
-  }, [ts.status, ts.data, projectId, cfg.hide, cfg.first]);
+  }, [ts.status, ts.data, projectId, topicMap]);
   const now = new Date();
   const today = localDay(now);
-  const horizon = localDay(new Date(now.getTime() + cfg.days * 864e5));
+  const horizon = localDay(new Date(now.getTime() + HORIZON_DAYS * 864e5));
   const thisYear = today.slice(0, 4);
 
   const markOf = useMemo(() => {
@@ -187,7 +185,7 @@ export default function AgendaBoard({ onByPhase, hasPhaseView = false, project: 
           status: t.status || '', ownerFull: t.owners && t.owners !== 'Unassigned' ? t.owners : '',
           late: !!due && due < today, high: (t.priority || '') === 'high', starred: markOf.get(`star|${t.id}`) === '1',
           mine: !!myEmail && (t.owner_emails || []).some((e) => sameStaff(e, myEmail)),
-          inProgress: /progress/i.test(t.status), topic: listName(t.tasklist),
+          inProgress: /progress/i.test(t.status), topic: cardOf(t.tasklist),
           tip: `${t.tasklist || 'No task list'} · ${t.status}${t.owners && t.owners !== 'Unassigned' ? ' · ' + t.owners : ' · No owner'}`, zoho: t,
         });
       }
@@ -208,7 +206,8 @@ export default function AgendaBoard({ onByPhase, hasPhaseView = false, project: 
       }
     }
     return { zoho, sanad };
-  }, [ts.status, ts.data, sn.status, sn.data, project, projectId, markOf, today, myEmail]);
+  // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [ts.status, ts.data, sn.status, sn.data, project, projectId, markOf, today, myEmail, topicMap]);
 
   const visible = (x: Item) => !mineOnly || x.mine;
   const codes = new Set(topics.map((t) => t.code));
@@ -381,13 +380,12 @@ export default function AgendaBoard({ onByPhase, hasPhaseView = false, project: 
                   : <>
                     {starred.map(r)}
                     {/* Settings → Agenda "Tasks per card": that many unstarred tasks show before the fold (usual 0). */}
-                    {!keyOnly && !slot && others.slice(0, cfg.perCard).map(r)}
-                    {!keyOnly && others.length > (slot ? 0 : cfg.perCard) && (
+                    {!keyOnly && others.length > 0 && (
                       <button type="button" className="pt-ag2-more pt-ag2-fold" aria-expanded={open} onClick={toggle}>
-                        {open ? '▾ Hide ' : '▸ '}{others.length - (slot ? 0 : cfg.perCard)} {starred.length || (!slot && cfg.perCard) ? 'other' : ''} task{others.length - (slot ? 0 : cfg.perCard) === 1 ? '' : 's'}{!open && lateN ? ` · ${lateN} late` : ''}
+                        {open ? '▾ Hide ' : '▸ '}{others.length} {starred.length ? 'other' : ''} task{others.length === 1 ? '' : 's'}{!open && lateN ? ` · ${lateN} late` : ''}
                       </button>
                     )}
-                    {open && !keyOnly && others.slice(slot ? 0 : cfg.perCard).map(r)}
+                    {open && !keyOnly && others.map(r)}
                   </>}
               </div>
               {open && c.later.length > 0 && (

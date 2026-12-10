@@ -2,7 +2,8 @@
 
 import { TIER1_CODES, TIER1_DEPTS, tier1Of, type Tier1Code } from '@/lib/departments';
 import { legalDeptForProject } from '@/lib/rules';
-import { AGENDA_DEFAULTS, agendaSettingsFor, type AgendaSettingsRow } from '@/lib/agendaSettings';
+import { parseAgendaMap, type AgendaMap, type AgendaSettingsRow } from '@/lib/agendaSettings';
+import AgendaTopicMapper, { type TaskListInfo } from './AgendaTopicMapper';
 import { useEffect, useRef, useState } from 'react';
 import { ACCESS_LEVELS, FEATURE_ACCESS, FEATURES, featurePeople, type AccessLevel, type AccessRule, type Feature, type FeatureAccess, type FeatureRule, type ProjectRow } from '@/lib/types';
 import { useDataset } from '@/lib/useDataset';
@@ -590,135 +591,101 @@ function ConnectionsPanel() {
   );
 }
 
-type AgendaDraft = Pick<AgendaSettingsRow, 'dept' | 'days' | 'per_card' | 'starred_only' | 'hide' | 'first'>;
-const AGENDA_ROWS: { dept: string; label: string; color?: string }[] = [
-  { dept: 'ALL', label: 'All departments (default)' },
-  ...TIER1_DEPTS.map((t) => ({ dept: t.code, label: `${t.code} · ${t.name}`, color: t.color })),
-];
-const blankAgenda = (dept: string): AgendaDraft => ({ dept, days: '', per_card: '', starred_only: '', hide: '', first: '' });
-
 /**
- * Settings — Agenda (Dec 10, 2026): how the Agenda board looks for each
- * department. The first row is the default; a blank cell on a department row
- * uses it. Saved as you type to the "Agenda Settings" tab of the Roles Matrix.
+ * Settings — Agenda (Dec 10, 2026, Mohammad): pick a department, then connect its Zoho
+ * task lists (left) to the topics you type (right). The department's Agenda shows one
+ * card per topic with the connected lists' tasks; unconnected lists aren't shown. A
+ * department with no topics keeps one card per task list. Saves on its own.
  */
 function AgendaPanel() {
   const ag = useDataset<AgendaSettingsRow>('/api/agenda-settings');
-  const [drafts, setDrafts] = useState<Record<string, AgendaDraft>>({});
+  const [dept, setDept] = useState<Tier1Code>(() => {
+    try { const v = sessionStorage.getItem('pt-settings-agenda-dept'); if (v && (TIER1_CODES as string[]).includes(v)) return v as Tier1Code; } catch { /* ignore */ }
+    return 'HD';
+  });
+  useEffect(() => { try { sessionStorage.setItem('pt-settings-agenda-dept', dept); } catch { /* ignore */ } }, [dept]);
+  const lists = useDataset<TaskListInfo>(`/api/agenda-tasklists?dept=${dept}`);
+  const [maps, setMaps] = useState<Record<string, AgendaMap>>({});
   const [loaded, setLoaded] = useState(false);
   const [errs, setErrs] = useState<Record<string, string>>({});
-  const ref = useRef<Record<string, AgendaDraft>>({});
+  const ref = useRef<Record<string, AgendaMap>>({});
   const timers = useRef(new Map<string, ReturnType<typeof setTimeout>>());
 
   useEffect(() => {
     if (ag.status === 'ok' && !loaded) {
-      const ds = Object.fromEntries(AGENDA_ROWS.map(({ dept }) => {
-        const r = ag.data.find((x) => x.dept === dept);
-        return [dept, r ? { dept, days: r.days, per_card: r.per_card, starred_only: r.starred_only, hide: r.hide, first: r.first } : blankAgenda(dept)];
-      }));
-      ref.current = ds;
-      setDrafts(ds);
+      ref.current = Object.fromEntries(TIER1_CODES.map((d) => [d, parseAgendaMap(ag.data.find((r) => r.dept === d))]));
+      setMaps(ref.current);
       setLoaded(true);
     }
   }, [ag.status, ag.data, loaded]);
 
-  const saveNow = async (dept: string) => {
-    timers.current.delete(dept);
-    const d = ref.current[dept];
-    if (!d) return;
+  const saveNow = async (d: string) => {
+    timers.current.delete(d);
+    const m = ref.current[d];
+    if (!m) return;
     try {
-      const res = await fetch('/api/agenda-settings', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(d) });
+      const res = await fetch('/api/agenda-settings', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ dept: d, topics: m.topics, links: m.links }) });
       if (!res.ok) {
-        const b = await res.json().catch(() => ({}));
-        throw new Error((b as { message?: string }).message || 'Couldn’t save.');
+        const b = (await res.json().catch(() => ({}))) as { message?: string; error?: string };
+        throw new Error(b.message || b.error || 'Couldn’t save.');
       }
-      setErrs((e) => { const n = { ...e }; delete n[dept]; return n; });
+      setErrs((e) => { const n = { ...e }; delete n[d]; return n; });
     } catch (e) {
-      setErrs((x) => ({ ...x, [dept]: e instanceof Error ? e.message : 'Couldn’t save.' }));
+      setErrs((x) => ({ ...x, [d]: e instanceof Error ? e.message : 'Couldn’t save.' }));
     }
   };
   useEffect(() => () => { for (const [k, t] of timers.current) { clearTimeout(t); void saveNow(k); } },
   // eslint-disable-next-line react-hooks/exhaustive-deps
   []);
-
-  const edit = (dept: string, change: Partial<AgendaDraft>, delay = 0) => {
-    const next = { ...(ref.current[dept] || blankAgenda(dept)), ...change };
-    ref.current = { ...ref.current, [dept]: next };
-    setDrafts(ref.current);
-    const t = timers.current.get(dept);
+  const change = (d: string, next: AgendaMap) => {
+    ref.current = { ...ref.current, [d]: next };
+    setMaps(ref.current);
+    const t = timers.current.get(d);
     if (t) clearTimeout(t);
-    if (delay) timers.current.set(dept, setTimeout(() => void saveNow(dept), delay));
-    else void saveNow(dept);
+    timers.current.set(d, setTimeout(() => void saveNow(d), 700));
   };
-  const flush = (dept: string) => { if (timers.current.has(dept)) { clearTimeout(timers.current.get(dept)!); void saveNow(dept); } };
 
-  // What the default row resolves to, shown as the placeholder on department rows.
-  const def = agendaSettingsFor(Object.values(drafts).filter((d) => d.dept === 'ALL') as AgendaSettingsRow[], null);
-
+  const info = TIER1_DEPTS.find((t) => t.code === dept)!;
+  const map = maps[dept] || { topics: [], links: [] };
   return (
     <>
       <p className="pt-subpage-note">
-        How each department’s Agenda looks: how far ahead it shows tasks, how many tasks fit on a card, and which
-        task lists to hide or put first. Leave a box blank to use the usual setting. Changes save on their own.
+        Pick a department, type the topics you want on its Agenda, then connect each Zoho task list to a topic.
+        Task lists you leave unconnected won’t show. Changes save on their own.
       </p>
-      {ag.status === 'error' && <p className="pt-subpage-err">Couldn’t load agenda settings: {ag.message}</p>}
-      {ag.status !== 'ok' ? (ag.status !== 'error' && <p className="pt-subpage-note">Loading…</p>) : (
-        <div className="pt-set-grid">
-          {AGENDA_ROWS.map(({ dept, label, color }) => {
-            const d = drafts[dept] || blankAgenda(dept);
-            const isAll = dept === 'ALL';
-            return (
-              <div key={dept} className={'pt-set-card' + (isAll ? ' pt-ag-set-default' : '')}>
-                <div className="pt-set-card-head">
-                  {color ? <span className="pt-set-code" style={{ background: color }}>{dept}</span> : <span className="pt-set-code pt-set-code-all">All</span>}
-                  <div className="pt-set-card-title">
-                    <div className="pt-acc-name">{isAll ? 'Every department' : label.split(' · ')[1]}</div>
-                    <div className="pt-feat-note">{isAll ? 'The usual settings' : 'Blank = the usual settings'}</div>
-                  </div>
-                </div>
-                <div className="pt-set-row2">
-                  <label className="pt-set-field">
-                    <span className="pt-set-label">Days ahead</span>
-                    <input className="pt-acc-input pt-ag-set-num" inputMode="numeric" value={d.days}
-                      placeholder={String(isAll ? AGENDA_DEFAULTS.days : def.days)}
-                      onChange={(e) => edit(dept, { days: e.target.value.replace(/\D/g, '').slice(0, 2) }, 800)} onBlur={() => flush(dept)} />
-                  </label>
-                  <label className="pt-set-field">
-                    <span className="pt-set-label">Unstarred tasks shown</span>
-                    <input className="pt-acc-input pt-ag-set-num" inputMode="numeric" value={d.per_card}
-                      placeholder={String(isAll ? AGENDA_DEFAULTS.perCard : def.perCard)}
-                      onChange={(e) => edit(dept, { per_card: e.target.value.replace(/\D/g, '').slice(0, 2) }, 800)} onBlur={() => flush(dept)} />
-                  </label>
-                  <label className="pt-set-field">
-                    <span className="pt-set-label">Open on</span>
-                    <select className="pt-acc-input pt-acc-select" value={d.starred_only}
-                      onChange={(e) => edit(dept, { starred_only: e.target.value })}>
-                      <option value="">{isAll ? 'All tasks' : 'Usual'}</option>
-                      <option value="yes">Starred</option>
-                      <option value="no">All tasks</option>
-                    </select>
-                  </label>
-                </div>
-                <label className="pt-set-field">
-                  <span className="pt-set-label">Hide task lists named</span>
-                  <input className="pt-acc-input" value={d.hide}
-                    placeholder={isAll || !def.hide.length ? 'e.g. template, project end' : `Usual: ${def.hide.join(', ')}`}
-                    onChange={(e) => edit(dept, { hide: e.target.value.slice(0, 1000) }, 800)} onBlur={() => flush(dept)} />
-                </label>
-                <label className="pt-set-field">
-                  <span className="pt-set-label">Show these task lists first</span>
-                  <input className="pt-acc-input" value={d.first}
-                    placeholder={isAll || !def.first.length ? 'e.g. decisions, design' : `Usual: ${def.first.join(', ')}`}
-                    onChange={(e) => edit(dept, { first: e.target.value.slice(0, 1000) }, 800)} onBlur={() => flush(dept)} />
-                </label>
-                {errs[dept] && (
-                  <span className="pt-acc-status pt-acc-status-err" title={errs[dept]}>
-                    Not saved · <button type="button" className="pt-acc-retry" onClick={() => void saveNow(dept)}>Retry</button>
-                  </span>
-                )}
-              </div>
-            );
-          })}
+      <div className="pt-set-chips pt-tm-depts">
+        {TIER1_DEPTS.map((t) => {
+          const on = t.code === dept;
+          const n = (maps[t.code]?.topics.length) || 0;
+          return (
+            <button key={t.code} type="button" className={'pt-set-chip' + (on ? ' pt-set-chip-on' : '')} aria-pressed={on}
+              title={`${t.name}${n ? ` · ${n} topic${n === 1 ? '' : 's'}` : ' · no topics yet'}`}
+              style={on ? { background: t.color, borderColor: t.color } : undefined} onClick={() => setDept(t.code)}>{t.code}</button>
+          );
+        })}
+      </div>
+      {ag.status === 'error' && <p className="pt-subpage-err">Couldn’t load the agenda topics: {ag.message}</p>}
+      {ag.status !== 'ok' || !loaded ? (ag.status !== 'error' && <p className="pt-subpage-note">Loading…</p>) : (
+        <div className="pt-set-card">
+          <div className="pt-set-card-head">
+            <span className="pt-set-code" style={{ background: info.color }}>{dept}</span>
+            <div className="pt-set-card-title">
+              <div className="pt-acc-name">{info.name} agenda topics</div>
+              <div className="pt-feat-note">Task lists come from the department’s active projects in Zoho</div>
+            </div>
+            {errs[dept] && (
+              <span className="pt-acc-status pt-acc-status-err" title={errs[dept]}>
+                Not saved · <button type="button" className="pt-acc-retry" onClick={() => void saveNow(dept)}>Retry</button>
+              </span>
+            )}
+          </div>
+          {lists.status === 'error' ? (
+            <p className="pt-subpage-err">{lists.message} <button type="button" className="pt-acc-retry" onClick={lists.refresh}>Try again</button></p>
+          ) : lists.status !== 'ok' ? (
+            <p className="pt-subpage-note">Loading {dept}’s task lists from Zoho…</p>
+          ) : (
+            <AgendaTopicMapper key={dept} lists={lists.data} map={map} color={info.color} deptName={dept} onChange={(m) => change(dept, m)} />
+          )}
         </div>
       )}
     </>

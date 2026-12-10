@@ -345,13 +345,18 @@ Proforma nightly pull does nothing without it).
   per service (Zoho Projects, Zoho CRM, Roles Matrix, Roster, Sanad, HDFM), whether Zoho token
   sharing (Vercel KV / Upstash Redis; connected Dec 10) is on, QuickBooks/AppFolio as sample/snapshot, and the viewer's own Google
   sign-in scopes. Service checks cached 2 minutes per server so the tab adds almost no Zoho calls.
-  **Agenda** tab (Dec 10, Mohammad): per-department Agenda board settings, one row per Tier 1
-  department plus an "All departments" default row (blank cell = default): Look ahead days (was
-  the fixed 14), unstarred tasks shown on each card before the fold (usual 0: since #193 only starred tasks show), open with Starred only, Hide task lists
-  (comma words matched in the Zoho task list name), Task lists first (comma words, in order).
-  Stored in the Roles Matrix **Agenda Settings** tab (`lib/agendaSettings.ts`,
-  `lib/server/agendaSettings.ts`, `/api/agenda-settings`: GET any signed-in user, POST Admins);
-  `AgendaBoard` applies them for the project's Tier 1 department.
+  **Agenda** tab (Dec 10, Mohammad, reworked the same day): pick a Tier 1 department, then a two-column
+  topic mapper (`components/views/AgendaTopicMapper.tsx`): left = every Zoho task list in the department's
+  active projects (`/api/agenda-tasklists?dept=HD`, Admins only, built from the cached per-project task reads,
+  kept 10 min), right = topics the admin types (add, rename, reorder, remove). Connect a list to one topic by
+  clicking the list then the topic, or dragging it; lines are drawn between; click a line or × to disconnect.
+  The department's Agenda board then shows one card per topic holding the connected lists' tasks; an
+  unconnected list is not shown; a department with no topics keeps one card per task list. Sanad items drop
+  onto topic cards (saved as the topic name). Stored in the Roles Matrix **Agenda Topic Map** tab
+  (Dept | Topics (one per line) | Connections ("Task list → Topic" per line) | By | Updated; `lib/agendaSettings.ts`,
+  `lib/server/agendaSettings.ts`, `/api/agenda-settings`: GET any signed-in user, POST Admins). Look ahead
+  days, unstarred tasks per card and Starred only were removed (the board uses 14 days, starred-only cards);
+  the old "Agenda Settings" tab is no longer read.
   **Activity** tab (Dec 10, Mohammad: "we are not technical people, so activity log should be user
   friendly"): every Settings change as a plain sentence ("Samer gave Rana Khalil access to BS · 2h ago")
   with the person's photo, grouped Today / Yesterday / date, filters Everything / People / Features /

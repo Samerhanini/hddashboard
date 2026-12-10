@@ -1269,10 +1269,6 @@ body{padding:12px 24px 24px}
 .pt-conn-off{color:var(--color-fg-muted)}
 .pt-conn-sample{color:#d9822b;color:oklch(from #d9822b max(l, var(--ink-l, 0)) c h)}
 /* Settings → Agenda (Dec 10, 2026) */
-.pt-ag-set .pt-ag-set-num{width:64px}
-.pt-ag-set .pt-ag-set-default td{background:color-mix(in srgb,var(--color-fg) 4%,transparent)}
-.pt-ag-set td .pt-acc-status{display:block;margin-top:4px}
-.pt-ag-set td:nth-child(2){white-space:nowrap}
 /* Settings card style (Dec 10, 2026) */
 .pt-set-intro{display:flex;flex-direction:column;gap:10px}
 .pt-set-help summary{cursor:pointer;color:var(--color-fg-muted);font-size:var(--cds-font-size-body)}
@@ -1369,6 +1365,38 @@ body{padding:12px 24px 24px}
   :root[data-theme="dark"] .pt-tier-title{color:color-mix(in srgb, var(--color-fg-muted) 65%, var(--color-fg))}
   :root[data-theme="dark"] .pt-tier-sep{border-top-color:#55524b}
 }
+/* Settings → Agenda topic mapper (Dec 10, 2026): task lists on the left, topics on the right, lines between. */
+.pt-tm-depts{margin:4px 0 12px}
+.pt-tm{display:flex;flex-direction:column;gap:8px}
+.pt-tm-sum{margin:0;font-size:var(--cds-font-size-body);color:var(--color-fg)}
+.pt-tm-help{margin:0;font-size:var(--cds-font-size-caption);color:var(--color-fg-muted)}
+.pt-tm-grid{position:relative;display:grid;grid-template-columns:minmax(0,1fr) 140px minmax(0,1fr);align-items:start}
+.pt-tm-lines{position:absolute;inset:0;pointer-events:none;overflow:visible;z-index:1}
+.pt-tm-lines g{pointer-events:auto;cursor:pointer}
+.pt-tm-hit{fill:none;stroke:transparent;stroke-width:12;pointer-events:stroke}
+.pt-tm-line{fill:none;stroke-width:1.5;opacity:.55;pointer-events:none}
+.pt-tm-line-hot{stroke-width:3;opacity:1}
+.pt-tm-col{display:flex;flex-direction:column;gap:6px;min-width:0}
+.pt-tm-head{font-size:var(--cds-font-size-caption);font-weight:var(--cds-font-weight-medium);text-transform:uppercase;letter-spacing:.04em;color:var(--color-fg-muted);margin-bottom:2px}
+.pt-tm-item{position:relative;display:flex;align-items:center;gap:8px;min-height:34px;padding:5px 10px;border:1px solid var(--color-border-line);border-radius:8px;background:var(--color-panel);font-size:var(--cds-font-size-body);box-sizing:border-box}
+.pt-tm-list{cursor:pointer;user-select:none}
+.pt-tm-list:hover{border-color:var(--color-fg-muted)}
+.pt-tm-off{opacity:.55;border-style:dashed}
+.pt-tm-off:hover{opacity:.85}
+.pt-tm-picked{opacity:1;border-style:solid;border-width:2px;box-shadow:0 0 0 3px color-mix(in srgb,var(--color-fg) 10%,transparent)}
+.pt-tm-topic{border-left-width:4px;font-weight:var(--cds-font-weight-medium)}
+.pt-tm-target{cursor:pointer;background:color-mix(in srgb,var(--color-fg) 4%,var(--color-panel))}
+.pt-tm-target:hover,.pt-tm-drop{background:color-mix(in srgb,var(--color-fg) 9%,var(--color-panel))}
+.pt-tm-name{flex:1;min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.pt-tm-meta{flex:none;font-size:var(--cds-font-size-caption);font-weight:400;color:var(--color-fg-muted)}
+.pt-tm-x,.pt-tm-tool{flex:none;font:inherit;font-size:13px;line-height:1;width:22px;height:22px;border:0;border-radius:6px;background:none;color:var(--color-fg-muted);cursor:pointer;padding:0}
+.pt-tm-x:hover,.pt-tm-tool:hover:not(:disabled){background:color-mix(in srgb,var(--color-fg) 8%,transparent);color:var(--color-fg)}
+.pt-tm-tool:disabled{opacity:.3;cursor:default}
+.pt-tm-tools{display:inline-flex;gap:2px;flex:none}
+.pt-tm-confirm{display:inline-flex;gap:8px;align-items:center;font-size:var(--cds-font-size-caption);font-weight:400}
+.pt-tm-rename{flex:1;min-width:0;height:24px}
+.pt-tm-add{display:flex;gap:6px;margin-top:4px}
+.pt-tm-add .pt-acc-input{flex:1;min-width:0}
 /* Project Agenda: Agenda | Meetings tabs, and the project's meetings list (Dec 10, 2026). */
 .pt-ag2-tabs{margin:0 0 10px}
 .pt-pm-hint{font-size:12px;color:var(--color-fg-muted);margin:0 0 10px}
