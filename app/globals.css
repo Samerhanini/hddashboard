@@ -1205,3 +1205,15 @@ body{padding:12px 24px 24px}
 .pt-sn-repeat-text{flex:1;min-width:0;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;color:var(--color-fg-muted)}
 .pt-sn-repeat-text b{font-weight:600;color:var(--color-fg)}
 .pt-sn-repeat-go{font-weight:600}
+/* Meetings Notes: Waiting as a week calendar (Dec 10, 2026) */
+.pt-sn-week{display:grid;grid-template-columns:repeat(7,minmax(0,1fr));gap:6px}
+.pt-sn-day{min-width:0;box-sizing:border-box;min-height:140px;border:1px solid color-mix(in srgb, var(--color-border-line) 70%, transparent);border-radius:var(--cds-radius);padding:4px;background:color-mix(in srgb, var(--color-panel) 92%, transparent)}
+.pt-sn-day-today{border-color:color-mix(in srgb, #7b4fd6 55%, var(--color-border-line))}
+.pt-sn-day-head{font-size:11px;font-weight:600;color:var(--color-fg-muted);padding:0 2px 4px}
+.pt-sn-day-today .pt-sn-day-head{color:#7b4fd6}
+.pt-sn-day-cards{display:flex;flex-direction:column;gap:6px;align-items:stretch}
+.pt-sn-day-cards .pt-sn-meet{box-sizing:border-box;width:100%;height:auto;min-height:72px}
+.pt-sn-day-cards .pt-sn-meet-date{display:none}
+.pt-sn-week-label{font-size:12px;font-weight:600;text-transform:none;letter-spacing:0;color:var(--color-fg)}
+.pt-sn-undated{display:flex;flex-wrap:wrap;gap:6px;align-items:center;margin-top:8px}
+.pt-sn-inbox .pt-sn-inbox-head{flex-wrap:wrap}

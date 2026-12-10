@@ -37,6 +37,11 @@ const fmtDay = (iso: string | null) => {
   return new Intl.DateTimeFormat('en-US', { weekday: 'short', month: 'short', day: 'numeric', timeZone: 'UTC' }).format(new Date(Date.UTC(y, m - 1, d)));
 };
 
+const pad2 = (n: number) => String(n).padStart(2, '0');
+const localIso = (d: Date) => `${d.getFullYear()}-${pad2(d.getMonth() + 1)}-${pad2(d.getDate())}`;
+const addDays = (iso: string, n: number) => { const [y, m, d] = iso.split('-').map(Number); return localIso(new Date(y, m - 1, d + n)); };
+const mondayOf = (iso: string) => { const [y, m, d] = iso.split('-').map(Number); const dow = (new Date(y, m - 1, d).getDay() + 6) % 7; return addDays(iso, -dow); };
+const dayHead = (iso: string) => { const [y, m, d] = iso.split('-').map(Number); return new Date(y, m - 1, d).toLocaleDateString('en-US', { weekday: 'short', month: 'short', day: 'numeric' }); };
 const fmtShort = (iso: string | null) => {
   if (!iso) return '';
   const [y, m, d] = iso.split('-').map(Number);
@@ -214,6 +219,8 @@ function SanadBoard() {
   const [dept, setDept] = useState<string | null>(null);
   const [sel, setSel] = useState<string | null>(null);
   const [mineOnly, setMineOnly] = useState(false);
+  /** Monday (YYYY-MM-DD) of the week shown in Waiting; null = this week. */
+  const [weekOf, setWeekOf] = useState<string | null>(null);
   /** The person card opened across the full width (click its name bar). */
   const [wide, setWide] = useState<string | null>(null);
   const pickDept = (hub: string) => { setSel(null); setDept((x) => (x === hub ? null : hub)); };
@@ -730,6 +737,18 @@ function SanadBoard() {
   const shownMeetings = dept
     ? meetings.filter((m) => m.items.some((i) => inPlace(i) && (!mineOnly || isMine(i.owner))))
     : meetings.filter((m) => m.items.some((i) => !routed(i)));
+  // Waiting as a week calendar (Dec 10, 2026, Aldeeri): Mon–Sun columns, one card per meeting on
+  // its day; arrows move a week back or forward, so old notes can be left behind.
+  const todayLocal = localIso(new Date());
+  const thisMonday = mondayOf(todayLocal);
+  const monday = weekOf || thisMonday;
+  const weekDays = Array.from({ length: 7 }, (_, i) => addDays(monday, i));
+  const weekEnd = weekDays[6];
+  const weekMeetings = shownMeetings.filter((m) => !!m.date && m.date >= monday && m.date <= weekEnd);
+  const older = shownMeetings.filter((m) => !!m.date && m.date < monday).length;
+  const newer = shownMeetings.filter((m) => !!m.date && m.date > weekEnd).length;
+  const undated = shownMeetings.filter((m) => !m.date);
+  const weekLabel = `${fmtShort(monday)} – ${fmtShort(weekEnd)}`;
   const noProjectCount = dept
     ? (data?.sent || []).filter((x) => inSquare(x) && !known(x.project)).length + meetings.flatMap((m) => m.items).filter((i) => inSquare(i) && !known(i.project)).length
     : 0;
@@ -877,66 +896,29 @@ function SanadBoard() {
                 : hint)}
             </div>
 
-            <div className="pt-sn-current">
-              <div className="pt-sn-inbox-head">
-                Current tasks <span className="pt-sn-count">{currentCount}</span>
-                <span className="pt-sn-meta" style={{ textTransform: 'none', letterSpacing: 0 }}>{scopeLabel}</span>
-                <span className="pt-sn-spacer" />
-                {dept && (
-                  <button type="button" className={'pt-sn-chip' + (mineOnly ? ' pt-sn-chip-go' : '')} aria-pressed={mineOnly} onClick={() => setMineOnly((v) => !v)}>
-                    {mineOnly ? '✓ ' : ''}My tasks only
-                  </button>
-                )}
-                {dept && <button type="button" className="pt-sn-chip" onClick={() => { setSel(null); setDept(null); }}>Back to mine</button>}
-              </div>
-              {currentCount === 0 && (
-                <p className="pt-sn-none">
-                  {!dept
-                    ? myNames.size ? 'No open tasks of yours. Pick a department to see the team’s.' : 'Sanad’s Team tabs don’t list your email yet, so your own tasks can’t be found. Pick a department to see the team’s.'
-                    : mineOnly ? 'No open tasks of yours here.' : 'No open tasks here.'}
-                </p>
-              )}
-              <div className="pt-sn-people">
-                {people.map((pp) => (
-                  <div key={pp.name} className={'pt-sn-person' + (isMine(pp.name) ? ' pt-sn-person-me' : '') + (wide === pp.name ? ' pt-sn-person-wide' : '')}>
-                    <div
-                      className={'pt-sn-person-head' + lifted(pp.items.map((i) => i.id))}
-                      draggable={!busy}
-                      onDragStart={dragSent(pp.items.map((i) => i.id), `${pp.name}’s tasks`)}
-                      onClick={() => setWide((w) => (w === pp.name ? null : pp.name))}
-                      role="button"
-                      aria-expanded={wide === pp.name}
-                      title={wide === pp.name ? 'Click to shrink back; drag to move all of this person’s tasks' : 'Click to open full width; drag to move all of this person’s tasks'}
-                    >
-                      <strong>{pp.name}</strong>
-                      <span className="pt-sn-n">{pp.items.length}</span>
-                      <span className="pt-sn-spacer" />
-                      <span className="pt-sn-wide-ico" aria-hidden="true">{wide === pp.name ? '⇤' : '⇔'}</span>
-                    </div>
-                    <div className="pt-sn-person-list">
-                      {pp.items.map((it, n) => (
-                        <div key={it.id} className={'pt-sn-ptask' + (n > 0 && it.project !== pp.items[n - 1].project ? ' pt-sn-ptask-group' : '') + lifted([it.id])} draggable={!busy} onDragStart={dragSent([it.id], it.task)} title={`${it.task}\n${it.source}${it.projectName ? ` · ${it.projectName}` : ''} · ${it.status}`}>
-                          {!selProject && <span className="pt-sn-ptag" style={cssVars({ '--hub': hubColor(hubCode(it.hub)) })}>{projName(it.project, it.projectName) || hubCode(it.hub)}</span>}
-                          <span className="pt-sn-task-text">{it.task}</span>
-                          <span className={'pt-sn-pdue' + (it.due && it.due < todayIso ? ' pt-sn-late' : '')}>{it.due ? fmtShort(it.due) : '—'}</span>
-                          <button type="button" className="pt-sn-x" disabled={busy} title="Take off Sanad’s list" aria-label={`Remove ${it.task}`} onClick={() => void moveSent([it.id], null)}>×</button>
-                        </div>
-                      ))}
-                    </div>
-                  </div>
-                ))}
-              </div>
-            </div>
-
             <div className="pt-sn-inbox">
               <div className="pt-sn-inbox-head">
                 Waiting {shownMeetings.length > 0 && <span className="pt-sn-count">{shownMeetings.length}</span>}
                 {dept && <span className="pt-sn-meta" style={{ textTransform: 'none', letterSpacing: 0 }}>{scopeLabel}{mineOnly ? ' · mine' : ''}</span>}
+                <span className="pt-sn-spacer" />
+                <button type="button" className="pt-sn-chip" title="Previous week" aria-label="Previous week" onClick={() => setWeekOf(addDays(monday, -7))}>‹{older ? ` ${older} older` : ''}</button>
+                <span className="pt-sn-week-label">{weekLabel}</span>
+                <button type="button" className="pt-sn-chip" title="Next week" aria-label="Next week" disabled={monday >= thisMonday} onClick={() => setWeekOf(addDays(monday, 7))}>{newer ? `${newer} newer ` : ''}›</button>
+                {monday !== thisMonday && <button type="button" className="pt-sn-chip" onClick={() => setWeekOf(null)}>This week</button>}
+                {dept && (
+                  <button type="button" className={'pt-sn-chip' + (mineOnly ? ' pt-sn-chip-go' : '')} aria-pressed={mineOnly} onClick={() => setMineOnly((v) => !v)}>
+                    {mineOnly ? '✓ ' : ''}My items only
+                  </button>
+                )}
               </div>
               {calNote && <p className="pt-empty">{calNote}</p>}
               {!calNote && shownMeetings.length === 0 && <p className="pt-empty">{meetings.length ? 'No meeting notes waiting here.' : 'No meeting notes waiting for you.'}</p>}
-              <div className="pt-sn-row">
-                {shownMeetings.map((m) => (
+              <div className="pt-sn-week">
+                {weekDays.map((day) => (
+                  <div key={day} className={'pt-sn-day' + (day === todayLocal ? ' pt-sn-day-today' : '')}>
+                    <div className="pt-sn-day-head">{dayHead(day)}</div>
+                    <div className="pt-sn-day-cards">
+                {weekMeetings.filter((m) => m.date === day).map((m) => (
                   <div
                     key={m.key}
                     ref={(el) => { if (el) meetRefs.current.set(m.key, el); else meetRefs.current.delete(m.key); }}
@@ -958,7 +940,20 @@ function SanadBoard() {
                     {deptTicks(m)}
                   </div>
                 ))}
+                    </div>
+                  </div>
+                ))}
               </div>
+              {undated.length > 0 && (
+                <div className="pt-sn-undated">
+                  <span className="pt-sn-meta">No date</span>
+                  {undated.map((m) => (
+                    <button key={m.key} type="button" className={'pt-sn-chip' + (open === m.key ? ' pt-sn-chip-go' : '')} onClick={() => setOpen((o) => (o === m.key ? null : m.key))}>
+                      {m.title} · {m.items.length}
+                    </button>
+                  ))}
+                </div>
+              )}
             </div>
           </div>
 

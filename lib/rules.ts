@@ -32,6 +32,8 @@ export function bldgOf(name: string): string {
 export function sanadBldgOf(project: string): string {
   const s = String(project || '').trim();
   if (!s) return '';
+  // A Zoho project name ("HD24COMM-Main"), written by the Notes view since Dec 9: same key as bldgOf().
+  if (/^[A-Z]{2,3}\d/.test(s) || /^[A-Z]{2}-/.test(s)) return bldgOf(s);
   const m = s.match(/^(\d+)\s*([A-Za-z]*)/);
   if (m && m[1].length >= 3) return m[1];
   if (m) return m[1] + ' ' + (m[2].charAt(0).toUpperCase() + m[2].slice(1, 4).toLowerCase());
@@ -385,7 +387,9 @@ export const ZOHO_DOT = '#1e9e50';
 
 /** A Sanad task belongs to a Zoho project when the building matches (bldgOf) and
     the task's hub covers the project's department (HD also covers HDO, BS covers BSO). */
-export function sanadInProject(t: { bldg: string; depts: string[] }, project: ProjectRow): boolean {
+export function sanadInProject(t: { bldg: string; depts: string[]; project?: string }, project: ProjectRow): boolean {
+  // Sent from the Notes view to this very Zoho project (its name is written as the Project).
+  if (t.project && t.project.trim().toLowerCase() === String(project.name || '').trim().toLowerCase()) return true;
   const b = bldgOf(project.name).toLowerCase();
   if (!t.bldg || !b || b === 'none' || t.bldg.toLowerCase() !== b) return false;
   return t.depts.some((d) => rowInDept(project, d) || rowInDept(project, d + 'O'));

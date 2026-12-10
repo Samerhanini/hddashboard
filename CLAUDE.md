@@ -155,6 +155,11 @@ Proforma nightly pull does nothing without it).
   project travels as key `${hub prefix}|${Zoho name}` (hub by name prefix: HD/VN/OP → Development, BS → Brick
   Studios, UC → Urban Core, SK → Property Management) and `findProject` in `lib/server/sanadInbox.ts` accepts
   it on approve / move, writing the Zoho name as the Project. AI, MK and AC squares keep Sanad's own projects.
+  Dec 10 (Aldeeri): the Notes view is a meeting-minutes board only (no Current tasks section). Waiting is a
+  Mon–Sun week calendar, each meeting card on its day, with ‹ / › week arrows (counts of older / newer
+  meetings), "This week", and a "No date" strip. Approved Meeting Tasks rows now reach the Agenda and
+  "my tasks": `loadSanadTasks` adds them (`loadApprovedMeetingTasks` in `lib/server/sanadInbox.ts`), and a
+  Zoho project name written as Project ("HD24COMM-Main") matches that project exactly or by building.
 - **Tier 2** — portfolio squares: **All, HG, AX, HR** on project pages;
   **All, HG, HR, 3D** in SK (from the Properties tab on the Roles Matrix sheet).
   The 2 Kirk/JK projects show only under All.
