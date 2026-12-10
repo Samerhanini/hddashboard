@@ -19,11 +19,12 @@ const toDraft = (r: AccessRule): Draft => ({
   role: r.role,
 });
 
-type SettingsTab = 'people' | 'departments' | 'features';
+type SettingsTab = 'people' | 'departments' | 'features' | 'connections';
 const TABS: { value: SettingsTab; label: string }[] = [
   { value: 'people', label: 'People' },
   { value: 'departments', label: 'Departments' },
   { value: 'features', label: 'Features' },
+  { value: 'connections', label: 'Connections' },
 ];
 const TAB_KEY = 'pt-settings-tab';
 
@@ -65,7 +66,7 @@ export default function SettingsView({ onBack }: { onBack: () => void }) {
   const [tab, setTabState] = useState<SettingsTab>(() => {
     if (typeof window === 'undefined') return 'people';
     const t = window.sessionStorage.getItem(TAB_KEY);
-    return t === 'departments' || t === 'features' ? t : 'people';
+    return TABS.some((x) => x.value === t) ? (t as SettingsTab) : 'people';
   });
   const setTab = (t: SettingsTab) => { setTabState(t); try { window.sessionStorage.setItem(TAB_KEY, t); } catch { /* ignore */ } };
   // Each person's group is fixed when Settings opens (and when they're added),
@@ -333,6 +334,7 @@ export default function SettingsView({ onBack }: { onBack: () => void }) {
           projects={projects.data} onEditPeople={() => setTab('people')} />
       )}
       {tab === 'features' && <FeaturesPanel people={acc.status === 'ok' ? acc.data : []} />}
+      {tab === 'connections' && <ConnectionsPanel />}
     </div>
   );
 }
@@ -547,6 +549,54 @@ function FeaturesPanel({ people }: { people: AccessRule[] }) {
         <p className="pt-subpage-err">
           Not saved: {err} · <button type="button" className="pt-acc-retry" onClick={saveNow}>Retry</button>
         </p>
+      )}
+    </>
+  );
+}
+
+type Connection = { id: string; name: string; uses: string; state: 'ok' | 'error' | 'off' | 'sample'; detail: string; ms?: number };
+const CONN_LABEL: Record<Connection['state'], string> = { ok: 'Working', error: 'Not working', off: 'Not set up', sample: 'Sample / snapshot' };
+
+/**
+ * Settings — Connections (Dec 10, 2026): whether each outside service is
+ * answering right now (one tiny read each; checks are cached 2 minutes on the
+ * server so opening the tab often doesn't add Zoho calls).
+ */
+function ConnectionsPanel() {
+  const cs = useDataset<Connection>('/api/connections');
+  const bad = cs.data.filter((c) => c.state === 'error').length;
+  return (
+    <>
+      <p className="pt-subpage-note">
+        Whether each service the dashboard reads from is answering right now. Nothing here changes anything.
+        Results are rechecked at most every 2 minutes.{' '}
+        <button type="button" className="pt-acc-retry" onClick={() => cs.refresh()}>Check again</button>
+      </p>
+      {cs.status === 'error' && <p className="pt-subpage-err">{cs.message}</p>}
+      {cs.status !== 'ok' ? (cs.status !== 'error' && <p className="pt-subpage-note">Checking…</p>) : (
+        <>
+          {bad > 0 && <p className="pt-subpage-err">{bad} connection{bad === 1 ? ' is' : 's are'} not working.</p>}
+          <table className="pt-acc-table">
+            <thead>
+              <tr><th>Service</th><th>Status</th><th>Details</th></tr>
+            </thead>
+            <tbody>
+              {cs.data.map((c) => (
+                <tr key={c.id}>
+                  <td>
+                    <div className="pt-acc-name">{c.name}</div>
+                    <div className="pt-feat-note">{c.uses}</div>
+                  </td>
+                  <td><span className={'pt-conn-pill pt-conn-' + c.state}>{CONN_LABEL[c.state]}</span></td>
+                  <td>
+                    {c.detail}
+                    {c.state === 'ok' && typeof c.ms === 'number' && c.ms > 50 && <span className="pt-feat-note"> · {(c.ms / 1000).toFixed(1)} s</span>}
+                  </td>
+                </tr>
+              ))}
+            </tbody>
+          </table>
+        </>
       )}
     </>
   );

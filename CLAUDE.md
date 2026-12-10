@@ -317,6 +317,10 @@ Proforma nightly pull does nothing without it).
   count, Zoho codes covered, who has it ticked), Features. Everything autosaves; success shows
   nothing, only "Not saved · Retry" on failure. The Features Save button (#126) is gone: each
   change writes the whole table 600 ms after the last click. Tab remembered per browser session.
+  **Connections** tab (`/api/connections`, `lib/server/connections.ts`, Admins only): one tiny read
+  per service (Zoho Projects, Zoho CRM, Roles Matrix, Roster, Sanad, HDFM), whether Zoho token
+  sharing (Vercel KV) is on, QuickBooks/AppFolio as sample/snapshot, and the viewer's own Google
+  sign-in scopes. Service checks cached 2 minutes per server so the tab adds almost no Zoho calls.
 - **Features** (Settings page, Features tab; Dec 7, 2026): each
   project view (People, Agenda, Meetings, Schedule, Finance, Resources,
   Proforma, Documents, Media) is set to Everyone / Selected people / Admins
