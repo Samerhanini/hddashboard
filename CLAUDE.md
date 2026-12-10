@@ -200,6 +200,10 @@ Proforma nightly pull does nothing without it).
 - Department colors: HD/HDO/HC blue `#2f6fbd`, UC orange `#d9822b`, BS/BSO
   burgundy `#800020`, OP green `#3d9970`. Opportunity badges (HO/BO) are
   inverted wireframes.
+- Dark mode colours (Dec 10, 2026): coloured text, icons, borders and faint tints are written
+  `oklch(from <colour> max(l, var(--ink-l, 0)) c h)` in `app/globals.css`; dark mode sets `--ink-l:.78`, so dark
+  hues are drawn lighter (same hue) and light mode is unchanged. Solid fills with white text keep the base
+  colour. Write new coloured text the same way, or it will be hard to read in dark mode.
 - Header buttons on Agenda/People pages use `.pt-print-btn` (rectangular,
   32px tall, right-aligned in a flex group) — not the old `.pt-hidden-btn` pill.
 
