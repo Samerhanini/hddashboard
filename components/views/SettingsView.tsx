@@ -1,8 +1,9 @@
 'use client';
 
-import { TIER1_CODES, tier1Of } from '@/lib/departments';
+import { TIER1_CODES, TIER1_DEPTS, tier1Of, type Tier1Code } from '@/lib/departments';
+import { legalDeptForProject } from '@/lib/rules';
 import { useEffect, useRef, useState } from 'react';
-import { ACCESS_LEVELS, FEATURE_ACCESS, FEATURES, featurePeople, type AccessLevel, type AccessRule, type Feature, type FeatureAccess, type FeatureRule } from '@/lib/types';
+import { ACCESS_LEVELS, FEATURE_ACCESS, FEATURES, featurePeople, type AccessLevel, type AccessRule, type Feature, type FeatureAccess, type FeatureRule, type ProjectRow } from '@/lib/types';
 import { useDataset } from '@/lib/useDataset';
 import { useDashboard } from '../DashboardContext';
 import Avatar from '../Avatar';
@@ -17,6 +18,35 @@ const toDraft = (r: AccessRule): Draft => ({
   projects: r.projects,
   role: r.role,
 });
+
+type SettingsTab = 'people' | 'departments' | 'features' | 'connections';
+const TABS: { value: SettingsTab; label: string }[] = [
+  { value: 'people', label: 'People' },
+  { value: 'departments', label: 'Departments' },
+  { value: 'features', label: 'Features' },
+  { value: 'connections', label: 'Connections' },
+];
+const TAB_KEY = 'pt-settings-tab';
+
+const isAdminRole = (r: AccessLevel) => r === 'super-admin' || r === 'admin';
+const ROLE_RANK: Record<string, number> = Object.fromEntries(ACCESS_LEVELS.map((l, i) => [l.value, i]));
+
+/**
+ * The People tab's group for a row (Dec 10, 2026): Admins first (they see
+ * everything), then "All departments", then the first ticked Tier 1
+ * department in HD BS UC SK VN OP order, else "No department".
+ */
+function groupOf(d: Draft): string {
+  if (isAdminRole(d.role)) return 'ADMINS';
+  if (d.depts.has('ALL')) return 'ALL';
+  return TIER1_CODES.find((c) => d.depts.has(c)) || 'NONE';
+}
+const GROUPS: { key: string; title: string; color?: string }[] = [
+  { key: 'ADMINS', title: 'Admins — see everything' },
+  { key: 'ALL', title: 'All departments' },
+  ...TIER1_DEPTS.map((t) => ({ key: t.code, title: `${t.code} · ${t.name}`, color: t.color })),
+  { key: 'NONE', title: 'No department — listed projects only' },
+];
 
 /** Settings — who can see which departments and projects. Super Admin and Admin only. */
 export default function SettingsView({ onBack }: { onBack: () => void }) {
@@ -33,6 +63,15 @@ export default function SettingsView({ onBack }: { onBack: () => void }) {
   // when it loses focus). Each row shows Saving… / Saved / the error.
   const [status, setStatus] = useState<Record<string, { state: 'saving' | 'saved' | 'error'; message?: string }>>({});
   const [err, setErr] = useState('');
+  const [tab, setTabState] = useState<SettingsTab>(() => {
+    if (typeof window === 'undefined') return 'people';
+    const t = window.sessionStorage.getItem(TAB_KEY);
+    return TABS.some((x) => x.value === t) ? (t as SettingsTab) : 'people';
+  });
+  const setTab = (t: SettingsTab) => { setTabState(t); try { window.sessionStorage.setItem(TAB_KEY, t); } catch { /* ignore */ } };
+  // Each person's group is fixed when Settings opens (and when they're added),
+  // so ticking a department doesn't make the row jump to another group mid-edit.
+  const [groups, setGroups] = useState<Record<string, string>>({});
   const draftsRef = useRef<Draft[]>([]);
   const timers = useRef(new Map<string, ReturnType<typeof setTimeout>>());
   const chains = useRef(new Map<string, Promise<void>>());
@@ -43,7 +82,9 @@ export default function SettingsView({ onBack }: { onBack: () => void }) {
 
   useEffect(() => {
     if (acc.status === 'ok' && !loaded) {
-      setDrafts(acc.data.map(toDraft));
+      const ds = acc.data.map(toDraft);
+      setDrafts(ds);
+      setGroups(Object.fromEntries(ds.map((d) => [d.email.toLowerCase(), groupOf(d)])));
       setLoaded(true);
     }
   }, [acc.status, acc.data, loaded]);
@@ -127,6 +168,7 @@ export default function SettingsView({ onBack }: { onBack: () => void }) {
     const added: Draft = { email, name: newName.trim(), depts: new Set(), projects: '', role: newRole };
     draftsRef.current = [...draftsRef.current, added];
     setDrafts(draftsRef.current);
+    setGroups((g) => ({ ...g, [email.toLowerCase()]: groupOf(added) }));
     saveNow(email);
     setNewEmail('');
     setNewName('');
@@ -134,16 +176,80 @@ export default function SettingsView({ onBack }: { onBack: () => void }) {
     setErr('');
   };
 
-  return (
-    <div className="pt-subpage">
-      <button type="button" className="pt-back" onClick={onBack}>← Dashboard</button>
-      <h2 className="pt-subpage-title">Settings — access</h2>
+  const personRow = (d: Draft) => {
+    const i = drafts.indexOf(d);
+    const rowLocked = !viewerIsSuperAdmin && d.role === 'super-admin';
+    return (
+      <tr key={d.email}>
+        <td>
+          <div className="pt-acc-name pt-with-avatar"><Avatar email={d.email} name={d.name} size={28} /><span>{d.name || '—'}</span></div>
+        </td>
+        <td>
+          <select className="pt-acc-input pt-acc-select" value={d.role} aria-label="Access level"
+            disabled={rowLocked}
+            onChange={(e) => { const role = e.target.value as AccessLevel; edit(i, (x) => ({ ...x, role })); }}>
+            {ACCESS_LEVELS.map((l) => (
+              <option key={l.value} value={l.value}
+                disabled={!viewerIsSuperAdmin && (l.value === 'super-admin' || (l.value === 'admin' && d.role !== 'admin'))}>
+                {l.label}
+              </option>
+            ))}
+          </select>
+        </td>
+        <td>
+          <div className="pt-acc-depts">
+            {TIER1_CODES.map((dept) => (
+              <label key={dept} className="pt-acc-check">
+                <input type="checkbox" checked={d.depts.has(dept)} disabled={rowLocked} onChange={() => toggleDept(i, dept)} /> {dept}
+              </label>
+            ))}
+          </div>
+        </td>
+        <td>
+          <input className="pt-acc-input" value={d.projects} list="pt-project-names"
+            placeholder="Project names, comma-separated" aria-label="Projects" disabled={rowLocked}
+            onChange={(e) => { const projects = e.target.value; edit(i, (x) => ({ ...x, projects }), 800); }}
+            onBlur={() => flush(d.email)} />
+        </td>
+        <td>
+          <div className="pt-acc-actions">
+            {(() => {
+              // Auto-save is silent when it works (Dec 10, 2026: no "Saved"); only a failure shows.
+              const st = status[keyOf(d.email)];
+              if (!st || st.state !== 'error') return null;
+              return (
+                <span className="pt-acc-status pt-acc-status-err" title={st.message}>
+                  Not saved · <button type="button" className="pt-acc-retry" onClick={() => saveNow(d.email)}>Retry</button>
+                </span>
+              );
+            })()}
+            {acc.data.some((r) => r.email.toLowerCase() === d.email.toLowerCase()) && (
+              <button type="button" className="pt-acc-save" title="See the dashboard as this person sees it (saved settings)"
+                onClick={() => startPreview({ kind: 'person', email: d.email, name: d.name })}>
+                Preview as
+              </button>
+            )}
+          </div>
+        </td>
+      </tr>
+    );
+  };
+
+  const byName = (a: Draft, b: Draft) =>
+    (ROLE_RANK[a.role] ?? 9) - (ROLE_RANK[b.role] ?? 9) || (a.name || a.email).localeCompare(b.name || b.email);
+  const grouped = GROUPS.map((g) => ({
+    ...g,
+    rows: drafts.filter((d) => (groups[d.email.toLowerCase()] || groupOf(d)) === g.key).sort(byName),
+  })).filter((g) => g.rows.length);
+
+  const peopleTab = (
+    <>
       <p className="pt-subpage-note">
         Choose what each person can see. A person with no row here sees everything. Once a row exists,
         they see only the departments ticked plus the projects listed — and nothing else. Leave a person’s
-        Projects blank for none; “All” means every project. You always see
-        everything. Changes save on their own as you make them and take effect when people reload the dashboard.
-        They’re saved to the Access tab of the Roles Matrix sheet, so you can edit them there too.
+        Projects blank for none; “All” means every project. You always see everything. Changes save as you
+        make them (to the Access tab of the Roles Matrix sheet) and take effect when people reload the dashboard.
+        People are grouped by their first department; their other ticks show on the row.
       </p>
       <ul className="pt-acc-levels">
         {ACCESS_LEVELS.map((l) => (
@@ -168,74 +274,26 @@ export default function SettingsView({ onBack }: { onBack: () => void }) {
             <thead>
               <tr><th>Person</th><th>Access</th><th>Departments</th><th>Projects</th><th></th></tr>
             </thead>
-            <tbody>
-              {drafts.map((d, i) => {
-                const rowLocked = !viewerIsSuperAdmin && d.role === 'super-admin';
-                return (
-                <tr key={d.email}>
-                  <td>
-                    <div className="pt-acc-name pt-with-avatar"><Avatar email={d.email} name={d.name} size={28} /><span>{d.name || '—'}</span></div>
-                  </td>
-                  <td>
-                    <select className="pt-acc-input pt-acc-select" value={d.role} aria-label="Access level"
-                      disabled={rowLocked}
-                      onChange={(e) => { const role = e.target.value as AccessLevel; edit(i, (x) => ({ ...x, role })); }}>
-                      {ACCESS_LEVELS.map((l) => (
-                        <option key={l.value} value={l.value}
-                          disabled={!viewerIsSuperAdmin && (l.value === 'super-admin' || (l.value === 'admin' && d.role !== 'admin'))}>
-                          {l.label}
-                        </option>
-                      ))}
-                    </select>
-                  </td>
-                  <td>
-                    <div className="pt-acc-depts">
-                      {TIER1_CODES.map((dept) => (
-                        <label key={dept} className="pt-acc-check">
-                          <input type="checkbox" checked={d.depts.has(dept)} disabled={rowLocked} onChange={() => toggleDept(i, dept)} /> {dept}
-                        </label>
-                      ))}
-                    </div>
-                  </td>
-                  <td>
-                    <input className="pt-acc-input" value={d.projects} list="pt-project-names"
-                      placeholder="Project names, comma-separated" aria-label="Projects" disabled={rowLocked}
-                      onChange={(e) => { const projects = e.target.value; edit(i, (x) => ({ ...x, projects }), 800); }}
-                      onBlur={() => flush(d.email)} />
-                    <datalist id="pt-project-names">
-                      {projectNames.map((n) => <option key={n} value={n} />)}
-                    </datalist>
-                  </td>
-                  <td>
-                    <div className="pt-acc-actions">
-                      {(() => {
-                        const st = status[keyOf(d.email)];
-                        if (!st) return null;
-                        if (st.state === 'error') {
-                          return (
-                            <span className="pt-acc-status pt-acc-status-err" title={st.message}>
-                              Not saved · <button type="button" className="pt-acc-retry" onClick={() => saveNow(d.email)}>Retry</button>
-                            </span>
-                          );
-                        }
-                        return <span className="pt-acc-status">{st.state === 'saving' ? 'Saving…' : 'Saved ✓'}</span>;
-                      })()}
-                      {acc.data.some((r) => r.email.toLowerCase() === d.email.toLowerCase()) && (
-                        <button type="button" className="pt-acc-save" title="See the dashboard as this person sees it (saved settings)"
-                          onClick={() => startPreview({ kind: 'person', email: d.email, name: d.name })}>
-                          Preview as
-                        </button>
-                      )}
-                    </div>
+            {grouped.map((g) => (
+              <tbody key={g.key}>
+                <tr className="pt-acc-group">
+                  <td colSpan={5}>
+                    {g.color && <span className="pt-acc-group-dot" style={{ background: g.color }} />}
+                    {g.title} <span className="pt-acc-group-count">{g.rows.length}</span>
                   </td>
                 </tr>
-                );
-              })}
-              {drafts.length === 0 && (
+                {g.rows.map(personRow)}
+              </tbody>
+            ))}
+            {drafts.length === 0 && (
+              <tbody>
                 <tr><td colSpan={5} className="pt-acc-empty">Nobody is restricted yet — everyone sees everything. Add a person below to start.</td></tr>
-              )}
-            </tbody>
+              </tbody>
+            )}
           </table>
+          <datalist id="pt-project-names">
+            {projectNames.map((n) => <option key={n} value={n} />)}
+          </datalist>
           <div className="pt-acc-add">
             <input className="pt-acc-input" value={newEmail} placeholder="Email — e.g. name@hanini.com" aria-label="New person email"
               onChange={(e) => setNewEmail(e.target.value)} />
@@ -255,8 +313,96 @@ export default function SettingsView({ onBack }: { onBack: () => void }) {
           {err && <p className="pt-subpage-err">{err}</p>}
         </>
       )}
-      <FeaturesPanel people={acc.status === 'ok' ? acc.data : []} />
+    </>
+  );
+
+  return (
+    <div className="pt-subpage">
+      <button type="button" className="pt-back" onClick={onBack}>← Dashboard</button>
+      <h2 className="pt-subpage-title">Settings</h2>
+      <div className="pt-tabs pt-settings-tabs" role="tablist" aria-label="Settings">
+        {TABS.map((t) => (
+          <button key={t.value} type="button" role="tab" aria-selected={tab === t.value}
+            className={'pt-tab' + (tab === t.value ? ' pt-tab-on' : '')} onClick={() => setTab(t.value)}>
+            {t.label}
+          </button>
+        ))}
+      </div>
+      {tab === 'people' && peopleTab}
+      {tab === 'departments' && (
+        <DepartmentsPanel drafts={drafts} loading={acc.status !== 'ok'}
+          projects={projects.data} onEditPeople={() => setTab('people')} />
+      )}
+      {tab === 'features' && <FeaturesPanel people={acc.status === 'ok' ? acc.data : []} />}
+      {tab === 'connections' && <ConnectionsPanel />}
     </div>
+  );
+}
+
+/**
+ * Settings — Departments (Dec 10, 2026): the six Tier 1 departments, what
+ * each covers, how many active projects it has and who has it ticked.
+ * Read-only: access is changed on the People tab.
+ */
+function DepartmentsPanel({ drafts, loading, projects, onEditPeople }: {
+  drafts: Draft[];
+  loading: boolean;
+  projects: ProjectRow[];
+  onEditPeople: () => void;
+}) {
+  const active = projects.filter((p) => p.status !== 'Completed' && p.status !== 'Cancelled');
+  const projectCount = (c: Tier1Code) => new Set(
+    active.filter((p) => tier1Of(legalDeptForProject(p)) === c).map((p) => p.name),
+  ).size;
+  const admins = drafts.filter((d) => isAdminRole(d.role)).length;
+  const everyDept = drafts.filter((d) => !isAdminRole(d.role) && d.depts.has('ALL'));
+  return (
+    <>
+      <p className="pt-subpage-note">
+        The six departments the dashboard shows, in sidebar order. Zoho’s own codes fold into them. People listed
+        under a department have it ticked on the People tab; {admins ? `the ${admins} Admin${admins === 1 ? '' : 's'} and ` : ''}anyone
+        without a row see every department. <button type="button" className="pt-acc-retry" onClick={onEditPeople}>Change access on the People tab</button>.
+      </p>
+      {loading ? <p className="pt-subpage-note">Loading…</p> : (
+        <div className="pt-dept-cards">
+          {TIER1_DEPTS.map((t) => {
+            const people = drafts
+              .filter((d) => !isAdminRole(d.role) && d.depts.has(t.code))
+              .sort((a, b) => (a.name || a.email).localeCompare(b.name || b.email));
+            const n = t.code === 'SK' ? null : projectCount(t.code);
+            return (
+              <section key={t.code} className="pt-dept-card">
+                <header className="pt-dept-card-head">
+                  <span className="pt-dept-card-code" style={{ background: t.color }}>{t.code}</span>
+                  <div>
+                    <div className="pt-acc-name">{t.name}</div>
+                    <div className="pt-feat-note">
+                      {t.code === 'SK'
+                        ? 'Opens the Properties page (AppFolio)'
+                        : `${n} active project${n === 1 ? '' : 's'}${t.zoho.length > 1 || t.zoho[0] !== t.code ? ` · Zoho ${t.zoho.join(', ')}` : ''}`}
+                    </div>
+                  </div>
+                </header>
+                {people.length ? (
+                  <ul className="pt-dept-people">
+                    {people.map((p) => (
+                      <li key={p.email}>
+                        <Avatar email={p.email} name={p.name} size={20} />
+                        <span>{p.name || p.email}</span>
+                        <span className="pt-feat-note">{ACCESS_LEVELS.find((l) => l.value === p.role)?.label}</span>
+                      </li>
+                    ))}
+                  </ul>
+                ) : <p className="pt-acc-empty pt-dept-none">Nobody ticked yet</p>}
+              </section>
+            );
+          })}
+        </div>
+      )}
+      {!loading && everyDept.length > 0 && (
+        <p className="pt-subpage-note">Also in every department (“All”): {everyDept.map((d) => d.name || d.email).join(', ')}.</p>
+      )}
+    </>
   );
 }
 
@@ -271,14 +417,16 @@ function FeaturesPanel({ people }: { people: AccessRule[] }) {
   const fr = useDataset<FeatureRule>('/api/features');
   const [drafts, setDrafts] = useState<Partial<Record<Feature, FeatureDraft>>>({});
   const [loaded, setLoaded] = useState(false);
-  const [saving, setSaving] = useState(false);
-  const [saved, setSaved] = useState(false);
-  const [dirty, setDirty] = useState(false);
   const [err, setErr] = useState('');
+  const draftsRef = useRef<Partial<Record<Feature, FeatureDraft>>>({});
+  const timer = useRef<ReturnType<typeof setTimeout> | null>(null);
+  const chain = useRef<Promise<void>>(Promise.resolve());
 
   useEffect(() => {
     if (fr.status === 'ok' && !loaded) {
-      setDrafts(Object.fromEntries(fr.data.map((r) => [r.feature, { access: r.access, people: new Set(featurePeople(r.people)) }])));
+      const ds = Object.fromEntries(fr.data.map((r) => [r.feature, { access: r.access, people: new Set(featurePeople(r.people)) }]));
+      draftsRef.current = ds;
+      setDrafts(ds);
       setLoaded(true);
     }
   }, [fr.status, fr.data, loaded]);
@@ -290,56 +438,63 @@ function FeaturesPanel({ people }: { people: AccessRule[] }) {
     .map((p) => ({ email: p.email.toLowerCase(), name: p.name || p.email }))
     .sort((a, b) => a.name.localeCompare(b.name));
 
-  const draftOf = (f: Feature): FeatureDraft => drafts[f] || { access: 'everyone', people: new Set() };
+  const draftOf = (f: Feature, ds = drafts): FeatureDraft => ds[f] || { access: 'everyone', people: new Set() };
+
+  // Auto-save (Dec 10, 2026; replaces #126's Save button): every change writes
+  // the whole table in one Sheets update, 600 ms after the last click so a run
+  // of people ticks becomes one write. Saves run one after another.
+  const saveNow = () => {
+    if (timer.current) { clearTimeout(timer.current); timer.current = null; }
+    const ds = draftsRef.current;
+    chain.current = chain.current.then(async () => {
+      try {
+        const res = await fetch('/api/features', {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({
+            features: FEATURES.map(({ value: f }) => {
+              const d = draftOf(f, ds);
+              return { feature: f, access: d.access, people: [...d.people].join(', ') };
+            }),
+          }),
+        });
+        if (!res.ok) {
+          const b = await res.json().catch(() => ({}));
+          throw new Error((b as { message?: string }).message || 'Couldn’t save.');
+        }
+        setErr('');
+        fr.refresh();
+      } catch (e) {
+        setErr(e instanceof Error ? e.message : 'Couldn’t save.');
+      }
+    });
+  };
+  // Leaving the tab with a save still waiting: send it now.
+  useEffect(() => () => { if (timer.current) saveNow(); },
+  // eslint-disable-next-line react-hooks/exhaustive-deps
+  []);
+
   const update = (f: Feature, next: Partial<FeatureDraft>) => {
-    setSaved(false);
-    setDirty(true);
-    setDrafts((ds) => ({ ...ds, [f]: { ...draftOf(f), ...next } }));
+    const ds = { ...draftsRef.current, [f]: { ...draftOf(f, draftsRef.current), ...next } };
+    draftsRef.current = ds;
+    setDrafts(ds);
+    if (timer.current) clearTimeout(timer.current);
+    timer.current = setTimeout(saveNow, 600);
   };
   const togglePerson = (f: Feature, email: string) => {
-    const next = new Set(draftOf(f).people);
+    const next = new Set(draftOf(f, draftsRef.current).people);
     if (next.has(email)) next.delete(email); else next.add(email);
     update(f, { people: next });
   };
 
-  // One Save for the whole table: every feature's setting goes in one write.
-  const save = async () => {
-    setErr('');
-    setSaving(true);
-    try {
-      const res = await fetch('/api/features', {
-        method: 'POST',
-        headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({
-          features: FEATURES.map(({ value: f }) => {
-            const d = draftOf(f);
-            return { feature: f, access: d.access, people: [...d.people].join(', ') };
-          }),
-        }),
-      });
-      if (!res.ok) {
-        const b = await res.json().catch(() => ({}));
-        throw new Error((b as { message?: string }).message || 'Couldn’t save.');
-      }
-      setSaved(true);
-      setDirty(false);
-      fr.refresh();
-    } catch (e) {
-      setErr(e instanceof Error ? e.message : 'Couldn’t save.');
-    } finally {
-      setSaving(false);
-    }
-  };
-
   return (
     <>
-      <h2 className="pt-subpage-title pt-feat-title">Features</h2>
       <p className="pt-subpage-note">
         Roll out each project view when it’s ready. Everyone sees it, only the people you tick see it, or only
         Admins see it while it’s being built. Super Admins and Admins always see every feature. A hidden feature
         disappears from the project bar for that person, and its data is refused on the server too. Meetings sits
-        inside Agenda and Resources inside Finance, so they need those switched on as well. Changes take effect when
-        people reload the dashboard. Press Save once to save the whole table to the Features tab of the Roles Matrix sheet.
+        inside Agenda and Resources inside Finance, so they need those switched on as well. Changes save as you
+        make them (to the Features tab of the Roles Matrix sheet) and take effect when people reload the dashboard.
       </p>
       {fr.status === 'error' && <p className="pt-subpage-err">Couldn’t load features: {fr.message}</p>}
       {fr.status !== 'ok' ? (
@@ -378,7 +533,7 @@ function FeaturesPanel({ people }: { people: AccessRule[] }) {
                             <input type="checkbox" checked onChange={() => togglePerson(f, e)} /> {e}
                           </label>
                         ))}
-                        {!pickable.length && !extra.length && <span className="pt-acc-empty">Add people in the access list above first.</span>}
+                        {!pickable.length && !extra.length && <span className="pt-acc-empty">Add people on the People tab first.</span>}
                       </div>
                     ) : (
                       <span className="pt-acc-empty">{d.access === 'everyone' ? 'Everyone' : 'Super Admins and Admins'}</span>
@@ -390,14 +545,59 @@ function FeaturesPanel({ people }: { people: AccessRule[] }) {
           </tbody>
         </table>
       )}
-      {fr.status === 'ok' && (
-        <div className="pt-feat-actions">
-          <button type="button" className="pt-acc-save" disabled={saving || !dirty} onClick={save}>
-            {saving ? 'Saving…' : saved ? 'Saved' : 'Save'}
-          </button>
-        </div>
+      {err && (
+        <p className="pt-subpage-err">
+          Not saved: {err} · <button type="button" className="pt-acc-retry" onClick={saveNow}>Retry</button>
+        </p>
       )}
-      {err && <p className="pt-subpage-err">{err}</p>}
+    </>
+  );
+}
+
+type Connection = { id: string; name: string; uses: string; state: 'ok' | 'error' | 'off' | 'sample'; detail: string; ms?: number };
+const CONN_LABEL: Record<Connection['state'], string> = { ok: 'Working', error: 'Not working', off: 'Not set up', sample: 'Sample / snapshot' };
+
+/**
+ * Settings — Connections (Dec 10, 2026): whether each outside service is
+ * answering right now (one tiny read each; checks are cached 2 minutes on the
+ * server so opening the tab often doesn't add Zoho calls).
+ */
+function ConnectionsPanel() {
+  const cs = useDataset<Connection>('/api/connections');
+  const bad = cs.data.filter((c) => c.state === 'error').length;
+  return (
+    <>
+      <p className="pt-subpage-note">
+        Whether each service the dashboard reads from is answering right now. Nothing here changes anything.
+        Results are rechecked at most every 2 minutes.{' '}
+        <button type="button" className="pt-acc-retry" onClick={() => cs.refresh()}>Check again</button>
+      </p>
+      {cs.status === 'error' && <p className="pt-subpage-err">{cs.message}</p>}
+      {cs.status !== 'ok' ? (cs.status !== 'error' && <p className="pt-subpage-note">Checking…</p>) : (
+        <>
+          {bad > 0 && <p className="pt-subpage-err">{bad} connection{bad === 1 ? ' is' : 's are'} not working.</p>}
+          <table className="pt-acc-table">
+            <thead>
+              <tr><th>Service</th><th>Status</th><th>Details</th></tr>
+            </thead>
+            <tbody>
+              {cs.data.map((c) => (
+                <tr key={c.id}>
+                  <td>
+                    <div className="pt-acc-name">{c.name}</div>
+                    <div className="pt-feat-note">{c.uses}</div>
+                  </td>
+                  <td><span className={'pt-conn-pill pt-conn-' + c.state}>{CONN_LABEL[c.state]}</span></td>
+                  <td>
+                    {c.detail}
+                    {c.state === 'ok' && typeof c.ms === 'number' && c.ms > 50 && <span className="pt-feat-note"> · {(c.ms / 1000).toFixed(1)} s</span>}
+                  </td>
+                </tr>
+              ))}
+            </tbody>
+          </table>
+        </>
+      )}
     </>
   );
 }
