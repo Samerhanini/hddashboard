@@ -1,7 +1,7 @@
 import { NextResponse, type NextRequest } from 'next/server';
 import { auth } from '@/auth';
 import { canEditForEmail } from '@/lib/server/access';
-import { hdCodeRoot, LEGAL_DOC_KINDS, loadSavedLegalDocs, repairShiftedRows, saveLegalDoc, type LegalDocKind } from '@/lib/server/legalSaved';
+import { hdCodeRoot, LEGAL_DOC_KINDS, loadSavedLegalDocs, pruneTrashedRows, repairShiftedRows, saveLegalDoc, type LegalDocKind } from '@/lib/server/legalSaved';
 import { DRIVE_SCOPE } from '@/auth';
 import { hasScope, userGoogleAccess } from '@/lib/server/userGoogle';
 import { badInput } from '@/lib/server/respond';
@@ -23,11 +23,21 @@ export async function GET(req: NextRequest) {
     const { rows } = await loadSavedLegalDocs();
     const project = (req.nextUrl.searchParams.get('project') || '').trim().toLowerCase();
     const property = (req.nextUrl.searchParams.get('property') || '').trim().toLowerCase();
-    const filtered = rows.filter((r) => {
+    let filtered = rows.filter((r) => {
       if (project && r.project.trim().toLowerCase() !== project) return false;
       if (property && r.property.trim().toLowerCase() !== property) return false;
       return true;
     });
+    // Rows whose Google Doc is in Drive's trash are cleared and left out (checked
+    // with the viewer's own Drive access, then the service account).
+    try {
+      const google = await userGoogleAccess();
+      const userToken = hasScope(google, DRIVE_SCOPE) ? google!.token : undefined;
+      const cleared = await pruneTrashedRows(filtered, userToken);
+      if (cleared.size) filtered = filtered.filter((r) => !cleared.has(r.id));
+    } catch (err) {
+      console.warn('legal saved: trashed-row check failed', err instanceof Error ? err.message : err);
+    }
     return NextResponse.json({ rows: filtered, source: 'live' }, { headers: { 'Cache-Control': 'no-store' } });
   } catch (err) {
     console.error('legal saved load failed', err);

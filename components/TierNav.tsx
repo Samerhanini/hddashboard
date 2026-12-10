@@ -18,12 +18,13 @@ const SETTINGS_ICON = (
 
 /** The sidebar's three access tiers (Dec 4, 2026): all three use the same
  *  48px square buttons. Tier 1 has 8 squares (7 sections + Settings, Super
- *  Admin and Admin only — other users still see a blank 8th square), Tier 2
- *  the 4 portfolios, Tier 3 the 3 destinations + 1 blank. Thick lines
+ *  Admin and Admin only), Tier 2
+ *  the 4 portfolios, Tier 3 the master views. Since Dec 10, 2026 a person sees
+ *  only the Tier 1 departments they can access, and no blank squares. Thick lines
  *  separate the tiers; there are no tier labels. Project tiles still render
  *  below this, on the Projects page only. */
 export default function TierNav() {
-  const { section, selectSection, portfolio, setPortfolio, projects, page, canManageAccess, canSeeProperties, goProjects, goDocuments, goSettings, goPeople, goSanad, goTimesheets, goMeetings, hasFeature } = useDashboard();
+  const { section, selectSection, portfolio, setPortfolio, projects, page, canManageAccess, canSeeSection, goProjects, goDocuments, goSettings, goPeople, goSanad, goTimesheets, goMeetings, hasFeature } = useDashboard();
   const pp = usePropertyPortfolios();
 
   // Projects in a portfolio button's group, excluding Completed/Cancelled (same as the tiles).
@@ -42,26 +43,20 @@ export default function TierNav() {
   return (
     <div className="pt-tiers">
       <div className="pt-tier-btns" role="tablist" aria-label="Section">
-        {TIER1_SECTIONS.map((s) => (
-          // SK (Properties) is hidden without an SK tick on the Settings page.
-          s.key === 'asset' && !canSeeProperties ? (
-            <span key={s.key} className="pt-square pt-square-blank" aria-hidden="true" />
-          ) : (
-            <button key={s.key} type="button" role="tab" aria-selected={section === s.key}
-              className={'pt-square pt-square-tier-' + s.key + (section === s.key ? ' pt-square-on' : '')}
-              aria-label={s.label} title={s.desc} onClick={() => selectSection(s.key)}>
-              {s.key === 'home' ? HOME_ICON : s.label}
-            </button>
-          )
+        {/* Only the departments this person can access (Dec 10, 2026): no blank tiles. */}
+        {TIER1_SECTIONS.filter((s) => canSeeSection(s.key)).map((s) => (
+          <button key={s.key} type="button" role="tab" aria-selected={section === s.key}
+            className={'pt-square pt-square-tier-' + s.key + (section === s.key ? ' pt-square-on' : '')}
+            aria-label={s.label} title={s.desc} onClick={() => selectSection(s.key)}>
+            {s.key === 'home' ? HOME_ICON : s.label}
+          </button>
         ))}
-        {canManageAccess ? (
+        {canManageAccess && (
           <button type="button" role="tab" aria-selected={page === 'settings'}
             className={'pt-square pt-square-tier-settings' + (page === 'settings' ? ' pt-square-on' : '')}
             aria-label="Settings" title="Settings" onClick={goSettings}>
             {SETTINGS_ICON}
           </button>
-        ) : (
-          <span className="pt-square pt-square-blank" aria-hidden="true" />
         )}
       </div>
       <div className="pt-tier-sep" aria-hidden="true" />
@@ -105,14 +100,12 @@ export default function TierNav() {
           aria-label="People" title="People" onClick={goPeople}>
           <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true"><path d="M20 21v-2a4 4 0 0 0-4-4H8a4 4 0 0 0-4 4v2" /><circle cx="12" cy="7" r="4" /></svg>
         </button>
-        {hasFeature('sanad') ? (
+        {hasFeature('sanad') && (
           <button type="button" role="tab" aria-selected={page === 'sanad'}
             className={'pt-square pt-square-sanad' + (page === 'sanad' ? ' pt-square-on' : '')}
             aria-label="Meetings" title="Meetings: meeting notes (Sanad) and your calendar" onClick={goSanad}>
             <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true"><rect x="3" y="4" width="18" height="17" rx="2" /><path d="M8 2v4M16 2v4M3 10h18M8 14h3M8 17h6" /></svg>
           </button>
-        ) : (
-          <span className="pt-square pt-square-blank" aria-hidden="true" />
         )}
         {hasFeature('timesheets') && (
           <button type="button" role="tab" aria-selected={page === 'timesheets'}

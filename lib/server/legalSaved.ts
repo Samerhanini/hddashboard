@@ -390,6 +390,55 @@ async function isTrashed(token: string, fileId: string): Promise<boolean> {
  * Google Doc is already in Drive's trash was deleted while it was shifted, so
  * it is cleared instead. Cheap when nothing is shifted: one sheet read.
  */
+/** Doc ids seen alive recently (not trashed), so the list doesn't ask Drive on every load. */
+const aliveCache = new Map<string, number>();
+const ALIVE_TTL_MS = 10 * 60 * 1000;
+
+/**
+ * Clear Legal rows whose Google Doc is in Drive's trash (Dec 10, 2026), so a
+ * document deleted in Drive (or trashed while its row was shifted) leaves the
+ * lists by itself. Each Doc is checked with the viewer's own Drive access first
+ * (files people save into project folders are often invisible to the service
+ * account), then the service account. Only a definite "trashed" clears a row;
+ * no access or an error keeps it. The row is re-read and its Doc id compared
+ * before clearing, so a stale list can't clear the wrong row. Returns the ids
+ * of the rows cleared.
+ */
+export async function pruneTrashedRows(rows: SavedLegalDocRow[], userToken?: string): Promise<Set<string>> {
+  const cleared = new Set<string>();
+  const now = Date.now();
+  const todo = rows.filter((r) => r.id && r.docId && !((aliveCache.get(r.docId) ?? 0) > now - ALIVE_TTL_MS));
+  if (!todo.length) return cleared;
+  let saToken: string | null = null;
+  const trashedState = async (docId: string): Promise<boolean | null> => {
+    for (const who of ['user', 'sa'] as const) {
+      try {
+        const token = who === 'user' ? userToken : (saToken ??= await googleAccessToken(SCOPES));
+        if (!token) continue;
+        const f = await driveFetch(`/files/${encodeURIComponent(docId)}?fields=trashed&supportsAllDrives=true`, token);
+        return f.trashed === true;
+      } catch { /* no access with this token: try the next */ }
+    }
+    return null;
+  };
+  const results = await Promise.all(todo.map(async (r) => ({ r, trashed: await trashedState(r.docId) })));
+  for (const { r, trashed } of results) {
+    if (trashed === false) aliveCache.set(r.docId, now);
+    if (trashed !== true) continue;
+    const n = Number(r.id);
+    if (!Number.isInteger(n) || n < 2 || n > 500) continue;
+    try {
+      const values = await matrixValuesGet(`${TAB}!A${n}:K${n}`);
+      if (String(values[0]?.[7] ?? '').trim() !== r.docId) continue;
+      await matrixValuesUpdate(`${TAB}!A${n}:K${n}`, [Array(11).fill('')]);
+      cleared.add(r.id);
+    } catch (err) {
+      console.warn(`legal-saved: could not clear trashed row ${n}`, err instanceof Error ? err.message : err);
+    }
+  }
+  return cleared;
+}
+
 export async function repairShiftedRows(): Promise<number> {
   let values: unknown[][];
   try {
