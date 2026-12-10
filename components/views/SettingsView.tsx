@@ -720,7 +720,7 @@ function ForumSwitch({ dept, rows }: { dept: string; rows: AgendaSettingsRow[] }
     <div className="pt-set-forum">
       <div className="pt-set-card-title">
         <div className="pt-acc-name">Weekly forum updates</div>
-        <div className="pt-feat-note">Shows each project’s latest Zoho forum update at the top of its Agenda, above the Sanad items. People can reply or post this week’s update from there.</div>
+        <div className="pt-feat-note">Shows each project’s latest Zoho forum update at the top of its Agenda, above the Sanad items (view only).</div>
       </div>
       <div className="pt-set-seg" role="radiogroup" aria-label={`Weekly forum updates on ${dept} agendas`}>
         {[false, true].map((v) => (

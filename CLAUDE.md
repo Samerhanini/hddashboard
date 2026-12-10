@@ -292,8 +292,9 @@ Proforma nightly pull does nothing without it).
   can Reply or Post a new update; it goes into the project's Zoho forum signed "— Name (from Hanini Hub)" (new posts go
   into a category named like "update"/"weekly", else the first, else a new "Weekly updates" category). Mohammad allowed
   these two forum writes. No post this week: editors see one line with "Post this week's update", others see nothing.
-  Needs `ZohoProjects.forums.READ` + `ZohoProjects.forums.CREATE` on the Zoho refresh token; without them the card says
-  the Zoho login lacks forum permission.
+  Needs `ZohoProjects.forums.READ` + `ZohoProjects.forums.CREATE` on the Zoho refresh token. Later Dec 10 (Mohammad:
+  "make it read only for now, i think we need samer to adjust that"): Reply / Post are hidden and the POST refuses unless
+  the env var `ZOHO_FORUM_WRITES=on` (unset = read only); without forum permission, or on any load error, the card shows nothing.
   The Agenda Setup sheet below is kept in place but not read by the board.
   Since Dec 9 (Aldeeri) the topics per department are set on the **Hanini Hub — Agenda Setup**
   Google Sheet (`1ovQlolRdSnLB18rppHJkClnghyY28FGT-n_RSJRnsek`, owned by Aldeeri, service
