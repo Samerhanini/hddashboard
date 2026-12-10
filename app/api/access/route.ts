@@ -3,7 +3,9 @@ import { auth } from '@/auth';
 import { canManageAccessRole, canSaveAccessRule, loadAccessRules, roleFor, saveAccessRule } from '@/lib/server/access';
 import { badInput } from '@/lib/server/respond';
 import { requireSession } from '@/lib/server/session';
-import { normalizeRole } from '@/lib/types';
+import { ACCESS_LEVELS, normalizeRole } from '@/lib/types';
+import { logActivity } from '@/lib/server/activityLog';
+import { tier1Of } from '@/lib/departments';
 
 // Access rules for the Settings page, from the "Access" tab of the Project Roles
 // Matrix sheet. GET returns every rule to Super Admins and Admins (they manage
@@ -53,9 +55,34 @@ export async function POST(req: NextRequest) {
       return NextResponse.json({ error: 'forbidden', message: allowed.message }, { status: 403 });
     }
     await saveAccessRule(String(b.email), String(b.name || ''), String(b.departments || ''), String(b.projects || ''), newRole);
+    const who = String(b.name || '').trim() || String(b.email);
+    await logActivity(requester, 'Access', accessChanges(who, target, String(b.departments || ''), String(b.projects || ''), newRole).map((change) => ({ target: who, change })));
     return NextResponse.json({ ok: true });
   } catch (err) {
     console.error('access save failed', err);
     return NextResponse.json({ error: 'failed', message: 'Google Sheets didn’t answer. The rule may or may not have been saved; check the sheet before trying again.' }, { status: 502 });
   }
+}
+
+const label = (r: string) => ACCESS_LEVELS.find((l) => l.value === r)?.label || r;
+const article = (w: string) => (/^[aeiou]/i.test(w) ? 'an' : 'a');
+const depts = (s: string) => new Set(s.split(',').map((d) => d.trim().toUpperCase()).filter(Boolean).map((d) => (d === 'ALL' ? 'every department' : tier1Of(d) || d)));
+const and = (xs: string[]) => (xs.length < 2 ? xs.join('') : `${xs.slice(0, -1).join(', ')} and ${xs[xs.length - 1]}`);
+
+/** Plain sentences (without who did it) for what changed on a person's row: [] when nothing did. */
+function accessChanges(who: string, old: { departments: string; projects: string; role: string } | null, departments: string, projects: string, role: string): string[] {
+  if (!old) {
+    const d = [...depts(departments)];
+    return [`added ${who} as ${article(label(role))} ${label(role)}${d.length ? ` with access to ${and(d)}` : ''}`];
+  }
+  const out: string[] = [];
+  if (old.role !== role) out.push(`made ${who} ${article(label(role))} ${label(role)}`);
+  const a = depts(old.departments), b = depts(departments);
+  const added = [...b].filter((x) => !a.has(x)), removed = [...a].filter((x) => !b.has(x));
+  if (added.length) out.push(`gave ${who} access to ${and(added)}`);
+  if (removed.length) out.push(`took away ${who}’s access to ${and(removed)}`);
+  if (old.projects.trim() !== projects.trim()) {
+    out.push(projects.trim() ? `changed ${who}’s projects to ${projects.trim()}` : `cleared ${who}’s project list`);
+  }
+  return out;
 }

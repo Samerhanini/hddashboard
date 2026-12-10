@@ -1,10 +1,11 @@
 import { NextResponse, type NextRequest } from 'next/server';
 import { auth } from '@/auth';
 import { canManageAccessRole, loadAccessRules, roleFor } from '@/lib/server/access';
-import { featureRulesFor, saveFeatureSettings } from '@/lib/server/features';
+import { featureRulesFor, loadFeatureSettings, saveFeatureSettings } from '@/lib/server/features';
+import { logActivity } from '@/lib/server/activityLog';
 import { badInput } from '@/lib/server/respond';
 import { requireSession } from '@/lib/server/session';
-import { featurePeople, normalizeFeature, normalizeFeatureAccess, type Feature, type FeatureAccess } from '@/lib/types';
+import { FEATURES, featurePeople, normalizeFeature, normalizeFeatureAccess, type Feature, type FeatureAccess } from '@/lib/types';
 
 // Feature rollout for the Settings page, from the "Features" tab of the
 // Project Roles Matrix sheet. GET returns every feature with whether the
@@ -48,7 +49,28 @@ export async function POST(req: NextRequest) {
     if (!canManageAccessRole(roleFor(requester, rows))) {
       return NextResponse.json({ error: 'forbidden', message: 'Only Super Admins and Admins can change feature access.' }, { status: 403 });
     }
+    const before = await loadFeatureSettings().catch(() => null);
     await saveFeatureSettings(items);
+    if (before) {
+      // Plain sentences for the Activity log (Mohammad, Dec 10: "user friendly rather than detailed texts").
+      const nameOf = new Map(rows.map((r) => [r.email.toLowerCase(), r.name || r.email]));
+      const people = (xs: string[]) => { const n = xs.map((x) => nameOf.get(x.toLowerCase()) || x); return n.length < 2 ? n.join('') : `${n.slice(0, -1).join(', ')} and ${n[n.length - 1]}`; };
+      const entries: { target: string; change: string }[] = [];
+      for (const it of items) {
+        const old = before.get(it.feature);
+        const name = FEATURES.find((x) => x.value === it.feature)?.label || it.feature;
+        if (!old) continue;
+        if (old.access !== it.access) {
+          entries.push({ target: name, change: it.access === 'everyone' ? `showed ${name} to everyone`
+            : it.access === 'admins' ? `made ${name} Admins only` : `made ${name} visible to selected people only` });
+        }
+        const a = new Set(featurePeople(old.people)), b2 = new Set(featurePeople(it.people));
+        const added = [...b2].filter((x) => !a.has(x)), removed = [...a].filter((x) => !b2.has(x));
+        if (added.length) entries.push({ target: name, change: `let ${people(added)} see ${name}` });
+        if (removed.length) entries.push({ target: name, change: `stopped ${people(removed)} seeing ${name}` });
+      }
+      await logActivity(requester, 'Features', entries);
+    }
     return NextResponse.json({ ok: true });
   } catch (err) {
     console.error('features save failed', err);

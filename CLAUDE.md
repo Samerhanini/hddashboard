@@ -328,6 +328,16 @@ Proforma nightly pull does nothing without it).
   Stored in the Roles Matrix **Agenda Settings** tab (`lib/agendaSettings.ts`,
   `lib/server/agendaSettings.ts`, `/api/agenda-settings`: GET any signed-in user, POST Admins);
   `AgendaBoard` applies them for the project's Tier 1 department.
+  **Activity** tab (Dec 10, Mohammad: "we are not technical people, so activity log should be user
+  friendly"): every Settings change as a plain sentence ("Samer gave Rana Khalil access to BS · 2h ago")
+  with the person's photo, grouped Today / Yesterday / date, filters Everything / People / Features /
+  Agenda and By person. Written by the access, features and agenda-settings save routes to the Roles
+  Matrix **Activity Log** tab (When | By | Area | Target | Change) via `lib/server/activityLog.ts`
+  (never blocks a save); read by `/api/activity` (Admins only). Keep new entries in plain words, no field names.
+  **Card style** (Dec 10, Mohammad): Settings uses cards everywhere (`.pt-set-*` in globals.css): a card
+  per person (department chips, extra projects, "See what they see"), per feature (Everyone / Selected
+  people / Admins only switch, coloured left edge), per department on Agenda, per service on Connections
+  (plain-language status; the technical reason only on hover).
 - **Features** (Settings page, Features tab; Dec 7, 2026): each
   project view (People, Agenda, Meetings, Schedule, Finance, Resources,
   Proforma, Documents, Media) is set to Everyone / Selected people / Admins

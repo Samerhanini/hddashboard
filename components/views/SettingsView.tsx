@@ -20,13 +20,14 @@ const toDraft = (r: AccessRule): Draft => ({
   role: r.role,
 });
 
-type SettingsTab = 'people' | 'departments' | 'features' | 'agenda' | 'connections';
+type SettingsTab = 'people' | 'departments' | 'features' | 'agenda' | 'connections' | 'activity';
 const TABS: { value: SettingsTab; label: string }[] = [
   { value: 'people', label: 'People' },
   { value: 'departments', label: 'Departments' },
   { value: 'features', label: 'Features' },
   { value: 'agenda', label: 'Agenda' },
   { value: 'connections', label: 'Connections' },
+  { value: 'activity', label: 'Activity' },
 ];
 const TAB_KEY = 'pt-settings-tab';
 
@@ -178,16 +179,21 @@ export default function SettingsView({ onBack }: { onBack: () => void }) {
     setErr('');
   };
 
-  const personRow = (d: Draft) => {
+  // Card style (Dec 10, 2026, Mohammad: "use cards style"): one card per person.
+  const personCard = (d: Draft) => {
     const i = drafts.indexOf(d);
     const rowLocked = !viewerIsSuperAdmin && d.role === 'super-admin';
+    const st = status[keyOf(d.email)];
+    const saved = acc.data.some((r) => r.email.toLowerCase() === d.email.toLowerCase());
     return (
-      <tr key={d.email}>
-        <td>
-          <div className="pt-acc-name pt-with-avatar"><Avatar email={d.email} name={d.name} size={28} /><span>{d.name || '—'}</span></div>
-        </td>
-        <td>
-          <select className="pt-acc-input pt-acc-select" value={d.role} aria-label="Access level"
+      <div key={d.email} className="pt-set-card">
+        <div className="pt-set-card-head">
+          <Avatar email={d.email} name={d.name} size={36} />
+          <div className="pt-set-card-title">
+            <div className="pt-acc-name">{d.name || d.email}</div>
+            <div className="pt-feat-note">{d.email}</div>
+          </div>
+          <select className="pt-acc-input pt-acc-select" value={d.role} aria-label={`Access level for ${d.name || d.email}`}
             disabled={rowLocked}
             onChange={(e) => { const role = e.target.value as AccessLevel; edit(i, (x) => ({ ...x, role })); }}>
             {ACCESS_LEVELS.map((l) => (
@@ -197,43 +203,41 @@ export default function SettingsView({ onBack }: { onBack: () => void }) {
               </option>
             ))}
           </select>
-        </td>
-        <td>
-          <div className="pt-acc-depts">
-            {TIER1_CODES.map((dept) => (
-              <label key={dept} className="pt-acc-check">
-                <input type="checkbox" checked={d.depts.has(dept)} disabled={rowLocked} onChange={() => toggleDept(i, dept)} /> {dept}
-              </label>
-            ))}
+        </div>
+        <div className="pt-set-field">
+          <span className="pt-set-label">Departments</span>
+          <div className="pt-set-chips">
+            {TIER1_DEPTS.map((t) => {
+              const on = d.depts.has(t.code);
+              return (
+                <button key={t.code} type="button" className={'pt-set-chip' + (on ? ' pt-set-chip-on' : '')} aria-pressed={on}
+                  disabled={rowLocked} title={t.name} style={on ? { background: t.color, borderColor: t.color } : undefined}
+                  onClick={() => toggleDept(i, t.code)}>{t.code}</button>
+              );
+            })}
           </div>
-        </td>
-        <td>
+        </div>
+        <div className="pt-set-field">
+          <span className="pt-set-label">Extra projects</span>
           <input className="pt-acc-input" value={d.projects} list="pt-project-names"
-            placeholder="Project names, comma-separated" aria-label="Projects" disabled={rowLocked}
+            placeholder="None — type project names" aria-label={`Projects for ${d.name || d.email}`} disabled={rowLocked}
             onChange={(e) => { const projects = e.target.value; edit(i, (x) => ({ ...x, projects }), 800); }}
             onBlur={() => flush(d.email)} />
-        </td>
-        <td>
-          <div className="pt-acc-actions">
-            {(() => {
-              // Auto-save is silent when it works (Dec 10, 2026: no "Saved"); only a failure shows.
-              const st = status[keyOf(d.email)];
-              if (!st || st.state !== 'error') return null;
-              return (
-                <span className="pt-acc-status pt-acc-status-err" title={st.message}>
-                  Not saved · <button type="button" className="pt-acc-retry" onClick={() => saveNow(d.email)}>Retry</button>
-                </span>
-              );
-            })()}
-            {acc.data.some((r) => r.email.toLowerCase() === d.email.toLowerCase()) && (
-              <button type="button" className="pt-acc-save" title="See the dashboard as this person sees it (saved settings)"
-                onClick={() => startPreview({ kind: 'person', email: d.email, name: d.name })}>
-                Preview as
-              </button>
-            )}
-          </div>
-        </td>
-      </tr>
+        </div>
+        <div className="pt-set-card-foot">
+          {st && st.state === 'error' ? (
+            <span className="pt-acc-status pt-acc-status-err" title={st.message}>
+              Not saved · <button type="button" className="pt-acc-retry" onClick={() => saveNow(d.email)}>Retry</button>
+            </span>
+          ) : <span />}
+          {saved && (
+            <button type="button" className="pt-set-link" title="See the dashboard as this person sees it"
+              onClick={() => startPreview({ kind: 'person', email: d.email, name: d.name })}>
+              See what they see →
+            </button>
+          )}
+        </div>
+      </div>
     );
   };
 
@@ -246,57 +250,50 @@ export default function SettingsView({ onBack }: { onBack: () => void }) {
 
   const peopleTab = (
     <>
-      <p className="pt-subpage-note">
-        Choose what each person can see. A person with no row here sees everything. Once a row exists,
-        they see only the departments ticked plus the projects listed — and nothing else. Leave a person’s
-        Projects blank for none; “All” means every project. You always see everything. Changes save as you
-        make them (to the Access tab of the Roles Matrix sheet) and take effect when people reload the dashboard.
-        People are grouped by their first department; their other ticks show on the row.
-      </p>
-      <ul className="pt-acc-levels">
-        {ACCESS_LEVELS.map((l) => (
-          <li key={l.value}><strong>{l.label}</strong> — {l.description}</li>
-        ))}
-      </ul>
-      <div className="pt-preview-pick">
-        <span>Preview the dashboard as any</span>
-        <select className="pt-acc-input pt-acc-select" value={previewRole} aria-label="Preview as access level"
-          onChange={(e) => setPreviewRole(e.target.value as AccessLevel)}>
-          {ACCESS_LEVELS.map((l) => <option key={l.value} value={l.value}>{l.label}</option>)}
-        </select>
-        <button type="button" className="pt-acc-save" onClick={() => startPreview({ kind: 'role', role: previewRole })}>Preview as</button>
-        <span className="pt-acc-empty">or use Preview as on a person’s row. View only; Exit preview brings you back here.</span>
+      <div className="pt-set-intro">
+        <p className="pt-subpage-note">
+          Choose what each person can see: tick their departments and add any extra projects. Changes save on their own.
+          Someone who isn’t listed here sees everything.
+        </p>
+        <details className="pt-set-help">
+          <summary>What each access level means</summary>
+          <div className="pt-set-levels">
+            {ACCESS_LEVELS.map((l) => (
+              <div key={l.value} className="pt-set-level"><strong>{l.label}</strong><span>{l.description}</span></div>
+            ))}
+          </div>
+        </details>
+        <div className="pt-preview-pick">
+          <span>See the dashboard as any</span>
+          <select className="pt-acc-input pt-acc-select" value={previewRole} aria-label="Preview as access level"
+            onChange={(e) => setPreviewRole(e.target.value as AccessLevel)}>
+            {ACCESS_LEVELS.map((l) => <option key={l.value} value={l.value}>{l.label}</option>)}
+          </select>
+          <button type="button" className="pt-acc-save" onClick={() => startPreview({ kind: 'role', role: previewRole })}>Preview</button>
+        </div>
       </div>
       {acc.status === 'error' && <p className="pt-subpage-err">Couldn’t load access rules: {acc.message}</p>}
       {acc.status !== 'ok' ? (
         <p className="pt-subpage-note">Loading…</p>
       ) : (
         <>
-          <table className="pt-acc-table">
-            <thead>
-              <tr><th>Person</th><th>Access</th><th>Departments</th><th>Projects</th><th></th></tr>
-            </thead>
-            {grouped.map((g) => (
-              <tbody key={g.key}>
-                <tr className="pt-acc-group">
-                  <td colSpan={5}>
-                    {g.color && <span className="pt-acc-group-dot" style={{ background: g.color }} />}
-                    {g.title} <span className="pt-acc-group-count">{g.rows.length}</span>
-                  </td>
-                </tr>
-                {g.rows.map(personRow)}
-              </tbody>
-            ))}
-            {drafts.length === 0 && (
-              <tbody>
-                <tr><td colSpan={5} className="pt-acc-empty">Nobody is restricted yet — everyone sees everything. Add a person below to start.</td></tr>
-              </tbody>
-            )}
-          </table>
+          {grouped.map((g) => (
+            <section key={g.key} className="pt-set-group">
+              <h3 className="pt-set-group-title">
+                {g.color && <span className="pt-acc-group-dot" style={{ background: g.color }} />}
+                {g.title} <span className="pt-acc-group-count">{g.rows.length}</span>
+              </h3>
+              <div className="pt-set-grid">{g.rows.map(personCard)}</div>
+            </section>
+          ))}
+          {drafts.length === 0 && (
+            <p className="pt-acc-empty">Nobody is listed yet, so everyone sees everything. Add a person below to start.</p>
+          )}
           <datalist id="pt-project-names">
             {projectNames.map((n) => <option key={n} value={n} />)}
           </datalist>
-          <div className="pt-acc-add">
+          <div className="pt-set-card pt-acc-add">
+            <span className="pt-set-label">Add a person</span>
             <input className="pt-acc-input" value={newEmail} placeholder="Email — e.g. name@hanini.com" aria-label="New person email"
               onChange={(e) => setNewEmail(e.target.value)} />
             <input className="pt-acc-input" value={newName} placeholder="Name" aria-label="New person name"
@@ -338,6 +335,7 @@ export default function SettingsView({ onBack }: { onBack: () => void }) {
       {tab === 'features' && <FeaturesPanel people={acc.status === 'ok' ? acc.data : []} />}
       {tab === 'agenda' && <AgendaPanel />}
       {tab === 'connections' && <ConnectionsPanel />}
+      {tab === 'activity' && <ActivityPanel people={acc.status === 'ok' ? acc.data : []} />}
     </div>
   );
 }
@@ -493,60 +491,53 @@ function FeaturesPanel({ people }: { people: AccessRule[] }) {
   return (
     <>
       <p className="pt-subpage-note">
-        Roll out each project view when it’s ready. Everyone sees it, only the people you tick see it, or only
-        Admins see it while it’s being built. Super Admins and Admins always see every feature. A hidden feature
-        disappears from the project bar for that person, and its data is refused on the server too. Meetings sits
-        inside Agenda and Resources inside Finance, so they need those switched on as well. Changes save as you
-        make them (to the Features tab of the Roles Matrix sheet) and take effect when people reload the dashboard.
+        Turn each part of the dashboard on for everyone, for the people you pick, or for Admins only while it’s
+        being built. Admins always see everything. Changes save on their own and show when people reload.
       </p>
       {fr.status === 'error' && <p className="pt-subpage-err">Couldn’t load features: {fr.message}</p>}
       {fr.status !== 'ok' ? (
         <p className="pt-subpage-note">Loading…</p>
       ) : (
-        <table className="pt-acc-table">
-          <thead>
-            <tr><th>Feature</th><th>Who sees it</th><th>People</th></tr>
-          </thead>
-          <tbody>
-            {FEATURES.map(({ value: f, label, note }) => {
-              const d = draftOf(f);
-              const extra = [...d.people].filter((e) => !pickable.some((p) => p.email === e));
-              return (
-                <tr key={f}>
-                  <td>
+        <div className="pt-set-grid">
+          {FEATURES.map(({ value: f, label, note }) => {
+            const d = draftOf(f);
+            const extra = [...d.people].filter((e) => !pickable.some((p) => p.email === e));
+            return (
+              <div key={f} className={'pt-set-card pt-feat-' + d.access}>
+                <div className="pt-set-card-head">
+                  <div className="pt-set-card-title">
                     <div className="pt-acc-name">{label}</div>
                     {note && <div className="pt-feat-note">{note}</div>}
-                  </td>
-                  <td>
-                    <select className="pt-acc-input pt-acc-select" value={d.access} aria-label={`Who sees ${label}`}
-                      onChange={(e) => update(f, { access: e.target.value as FeatureAccess })}>
-                      {FEATURE_ACCESS.map((a) => <option key={a.value} value={a.value}>{a.label}</option>)}
-                    </select>
-                  </td>
-                  <td>
-                    {d.access === 'selected' ? (
-                      <div className="pt-acc-depts">
-                        {pickable.map((p) => (
-                          <label key={p.email} className="pt-acc-check">
-                            <input type="checkbox" checked={d.people.has(p.email)} onChange={() => togglePerson(f, p.email)} /> <Avatar email={p.email} name={p.name} size={20} /> {p.name}
-                          </label>
-                        ))}
-                        {extra.map((e) => (
-                          <label key={e} className="pt-acc-check">
-                            <input type="checkbox" checked onChange={() => togglePerson(f, e)} /> {e}
-                          </label>
-                        ))}
-                        {!pickable.length && !extra.length && <span className="pt-acc-empty">Add people on the People tab first.</span>}
-                      </div>
-                    ) : (
-                      <span className="pt-acc-empty">{d.access === 'everyone' ? 'Everyone' : 'Super Admins and Admins'}</span>
-                    )}
-                  </td>
-                </tr>
-              );
-            })}
-          </tbody>
-        </table>
+                  </div>
+                </div>
+                <div className="pt-set-seg" role="radiogroup" aria-label={`Who sees ${label}`}>
+                  {FEATURE_ACCESS.map((a) => (
+                    <button key={a.value} type="button" role="radio" aria-checked={d.access === a.value}
+                      className={'pt-set-seg-btn' + (d.access === a.value ? ' pt-set-seg-on' : '')}
+                      onClick={() => update(f, { access: a.value })}>{a.label}</button>
+                  ))}
+                </div>
+                {d.access === 'selected' && (
+                  <div className="pt-set-people">
+                    {pickable.map((p) => {
+                      const on = d.people.has(p.email);
+                      return (
+                        <button key={p.email} type="button" className={'pt-set-person' + (on ? ' pt-set-person-on' : '')} aria-pressed={on}
+                          onClick={() => togglePerson(f, p.email)}>
+                          <Avatar email={p.email} name={p.name} size={20} /> {p.name}
+                        </button>
+                      );
+                    })}
+                    {extra.map((e) => (
+                      <button key={e} type="button" className="pt-set-person pt-set-person-on" aria-pressed onClick={() => togglePerson(f, e)}>{e}</button>
+                    ))}
+                    {!pickable.length && !extra.length && <span className="pt-acc-empty">Add people on the People tab first.</span>}
+                  </div>
+                )}
+              </div>
+            );
+          })}
+        </div>
       )}
       {err && (
         <p className="pt-subpage-err">
@@ -557,8 +548,8 @@ function FeaturesPanel({ people }: { people: AccessRule[] }) {
   );
 }
 
-type Connection = { id: string; name: string; uses: string; state: 'ok' | 'error' | 'off' | 'sample'; detail: string; ms?: number };
-const CONN_LABEL: Record<Connection['state'], string> = { ok: 'Working', error: 'Not working', off: 'Not set up', sample: 'Sample / snapshot' };
+type Connection = { id: string; name: string; uses: string; state: 'ok' | 'error' | 'off' | 'sample'; detail: string; ms?: number; why?: string };
+const CONN_LABEL: Record<Connection['state'], string> = { ok: 'Working', error: 'Not working', off: 'Not set up', sample: 'Not live' };
 
 /**
  * Settings — Connections (Dec 10, 2026): whether each outside service is
@@ -571,34 +562,28 @@ function ConnectionsPanel() {
   return (
     <>
       <p className="pt-subpage-note">
-        Whether each service the dashboard reads from is answering right now. Nothing here changes anything.
-        Results are rechecked at most every 2 minutes.{' '}
+        Is everything the dashboard reads from working right now? Green is good; red needs a look.
+        Nothing here changes anything.{' '}
         <button type="button" className="pt-acc-retry" onClick={() => cs.refresh()}>Check again</button>
       </p>
       {cs.status === 'error' && <p className="pt-subpage-err">{cs.message}</p>}
       {cs.status !== 'ok' ? (cs.status !== 'error' && <p className="pt-subpage-note">Checking…</p>) : (
         <>
           {bad > 0 && <p className="pt-subpage-err">{bad} connection{bad === 1 ? ' is' : 's are'} not working.</p>}
-          <table className="pt-acc-table">
-            <thead>
-              <tr><th>Service</th><th>Status</th><th>Details</th></tr>
-            </thead>
-            <tbody>
-              {cs.data.map((c) => (
-                <tr key={c.id}>
-                  <td>
+          <div className="pt-set-grid">
+            {cs.data.map((c) => (
+              <div key={c.id} className={'pt-set-card pt-conn-card-' + c.state}>
+                <div className="pt-set-card-head">
+                  <div className="pt-set-card-title">
                     <div className="pt-acc-name">{c.name}</div>
                     <div className="pt-feat-note">{c.uses}</div>
-                  </td>
-                  <td><span className={'pt-conn-pill pt-conn-' + c.state}>{CONN_LABEL[c.state]}</span></td>
-                  <td>
-                    {c.detail}
-                    {c.state === 'ok' && typeof c.ms === 'number' && c.ms > 50 && <span className="pt-feat-note"> · {(c.ms / 1000).toFixed(1)} s</span>}
-                  </td>
-                </tr>
-              ))}
-            </tbody>
-          </table>
+                  </div>
+                  <span className={'pt-conn-pill pt-conn-' + c.state}>{CONN_LABEL[c.state]}</span>
+                </div>
+                <div className="pt-set-card-body" title={c.why}>{c.detail}</div>
+              </div>
+            ))}
+          </div>
         </>
       )}
     </>
@@ -673,72 +658,163 @@ function AgendaPanel() {
   return (
     <>
       <p className="pt-subpage-note">
-        How the Agenda board looks in each department. The first row is the default; leave a department’s box
-        blank to use it. Changes save as you type (to the Agenda Settings tab of the Roles Matrix sheet) and show
-        the next time someone opens an Agenda.
+        How each department’s Agenda looks: how far ahead it shows tasks, how many tasks fit on a card, and which
+        task lists to hide or put first. Leave a box blank to use the usual setting. Changes save on their own.
       </p>
-      <ul className="pt-acc-levels">
-        <li><strong>Look ahead</strong> — tasks due within this many days show on the cards; later ones fold under Later (built-in {AGENDA_DEFAULTS.days}).</li>
-        <li><strong>Per card</strong> — how many other tasks a card shows under the key tasks before “+ more” (built-in {AGENDA_DEFAULTS.perCard}).</li>
-        <li><strong>Starred only</strong> — whether the board opens with Starred only switched on.</li>
-        <li><strong>Hide task lists</strong> — comma-separated words; a Zoho task list whose name contains one is left off the board (e.g. “template, project end”).</li>
-        <li><strong>Task lists first</strong> — comma-separated words; matching task lists lead the board in this order (e.g. “decisions, design”).</li>
-      </ul>
       {ag.status === 'error' && <p className="pt-subpage-err">Couldn’t load agenda settings: {ag.message}</p>}
       {ag.status !== 'ok' ? (ag.status !== 'error' && <p className="pt-subpage-note">Loading…</p>) : (
-        <table className="pt-acc-table pt-ag-set">
-          <thead>
-            <tr><th>Department</th><th>Look ahead</th><th>Per card</th><th>Starred only</th><th>Hide task lists</th><th>Task lists first</th></tr>
-          </thead>
-          <tbody>
-            {AGENDA_ROWS.map(({ dept, label, color }) => {
-              const d = drafts[dept] || blankAgenda(dept);
-              const isAll = dept === 'ALL';
-              return (
-                <tr key={dept} className={isAll ? 'pt-ag-set-default' : undefined}>
-                  <td>
-                    <div className="pt-acc-name">
-                      {color && <span className="pt-acc-group-dot" style={{ background: color }} />}{label}
-                    </div>
-                    {errs[dept] && (
-                      <span className="pt-acc-status pt-acc-status-err" title={errs[dept]}>
-                        Not saved · <button type="button" className="pt-acc-retry" onClick={() => void saveNow(dept)}>Retry</button>
-                      </span>
-                    )}
-                  </td>
-                  <td>
-                    <input className="pt-acc-input pt-ag-set-num" inputMode="numeric" value={d.days} aria-label={`${label} look ahead days`}
+        <div className="pt-set-grid">
+          {AGENDA_ROWS.map(({ dept, label, color }) => {
+            const d = drafts[dept] || blankAgenda(dept);
+            const isAll = dept === 'ALL';
+            return (
+              <div key={dept} className={'pt-set-card' + (isAll ? ' pt-ag-set-default' : '')}>
+                <div className="pt-set-card-head">
+                  {color ? <span className="pt-set-code" style={{ background: color }}>{dept}</span> : <span className="pt-set-code pt-set-code-all">All</span>}
+                  <div className="pt-set-card-title">
+                    <div className="pt-acc-name">{isAll ? 'Every department' : label.split(' · ')[1]}</div>
+                    <div className="pt-feat-note">{isAll ? 'The usual settings' : 'Blank = the usual settings'}</div>
+                  </div>
+                </div>
+                <div className="pt-set-row2">
+                  <label className="pt-set-field">
+                    <span className="pt-set-label">Days ahead</span>
+                    <input className="pt-acc-input pt-ag-set-num" inputMode="numeric" value={d.days}
                       placeholder={String(isAll ? AGENDA_DEFAULTS.days : def.days)}
-                      onChange={(e) => edit(dept, { days: e.target.value.replace(/\D/g, '').slice(0, 2) }, 800)} onBlur={() => flush(dept)} /> <span className="pt-feat-note">days</span>
-                  </td>
-                  <td>
-                    <input className="pt-acc-input pt-ag-set-num" inputMode="numeric" value={d.per_card} aria-label={`${label} tasks per card`}
+                      onChange={(e) => edit(dept, { days: e.target.value.replace(/\D/g, '').slice(0, 2) }, 800)} onBlur={() => flush(dept)} />
+                  </label>
+                  <label className="pt-set-field">
+                    <span className="pt-set-label">Tasks per card</span>
+                    <input className="pt-acc-input pt-ag-set-num" inputMode="numeric" value={d.per_card}
                       placeholder={String(isAll ? AGENDA_DEFAULTS.perCard : def.perCard)}
                       onChange={(e) => edit(dept, { per_card: e.target.value.replace(/\D/g, '').slice(0, 2) }, 800)} onBlur={() => flush(dept)} />
-                  </td>
-                  <td>
-                    <select className="pt-acc-input pt-acc-select" value={d.starred_only} aria-label={`${label} starred only`}
+                  </label>
+                  <label className="pt-set-field">
+                    <span className="pt-set-label">Open on</span>
+                    <select className="pt-acc-input pt-acc-select" value={d.starred_only}
                       onChange={(e) => edit(dept, { starred_only: e.target.value })}>
-                      <option value="">{isAll ? 'Off (built-in)' : `Default (${def.starredOnly ? 'on' : 'off'})`}</option>
-                      <option value="yes">On</option>
-                      <option value="no">Off</option>
+                      <option value="">{isAll ? 'All tasks' : 'Usual'}</option>
+                      <option value="yes">Starred</option>
+                      <option value="no">All tasks</option>
                     </select>
-                  </td>
-                  <td>
-                    <input className="pt-acc-input" value={d.hide} aria-label={`${label} hidden task lists`}
-                      placeholder={isAll ? 'None' : def.hide.length ? `Default: ${def.hide.join(', ')}` : 'Default: none'}
-                      onChange={(e) => edit(dept, { hide: e.target.value.slice(0, 1000) }, 800)} onBlur={() => flush(dept)} />
-                  </td>
-                  <td>
-                    <input className="pt-acc-input" value={d.first} aria-label={`${label} task lists first`}
-                      placeholder={isAll ? 'Zoho’s order' : def.first.length ? `Default: ${def.first.join(', ')}` : 'Default: Zoho’s order'}
-                      onChange={(e) => edit(dept, { first: e.target.value.slice(0, 1000) }, 800)} onBlur={() => flush(dept)} />
-                  </td>
-                </tr>
-              );
-            })}
-          </tbody>
-        </table>
+                  </label>
+                </div>
+                <label className="pt-set-field">
+                  <span className="pt-set-label">Hide task lists named</span>
+                  <input className="pt-acc-input" value={d.hide}
+                    placeholder={isAll || !def.hide.length ? 'e.g. template, project end' : `Usual: ${def.hide.join(', ')}`}
+                    onChange={(e) => edit(dept, { hide: e.target.value.slice(0, 1000) }, 800)} onBlur={() => flush(dept)} />
+                </label>
+                <label className="pt-set-field">
+                  <span className="pt-set-label">Show these task lists first</span>
+                  <input className="pt-acc-input" value={d.first}
+                    placeholder={isAll || !def.first.length ? 'e.g. decisions, design' : `Usual: ${def.first.join(', ')}`}
+                    onChange={(e) => edit(dept, { first: e.target.value.slice(0, 1000) }, 800)} onBlur={() => flush(dept)} />
+                </label>
+                {errs[dept] && (
+                  <span className="pt-acc-status pt-acc-status-err" title={errs[dept]}>
+                    Not saved · <button type="button" className="pt-acc-retry" onClick={() => void saveNow(dept)}>Retry</button>
+                  </span>
+                )}
+              </div>
+            );
+          })}
+        </div>
+      )}
+    </>
+  );
+}
+
+type ActivityRow = { when: string; by: string; area: string; target: string; change: string };
+const AREA_LABEL: Record<string, string> = { Access: 'People', Features: 'Features', Agenda: 'Agenda' };
+const AREA_ICON: Record<string, string> = { Access: '👤', Features: '🧩', Agenda: '📋' };
+
+function ago(iso: string, now: number): string {
+  const t = Date.parse(iso);
+  if (isNaN(t)) return '';
+  const m = Math.round((now - t) / 60000);
+  if (m < 1) return 'just now';
+  if (m < 60) return `${m} min ago`;
+  const h = Math.round(m / 60);
+  if (h < 24) return `${h}h ago`;
+  return new Date(t).toLocaleTimeString([], { hour: 'numeric', minute: '2-digit' });
+}
+function dayLabel(iso: string, now: number): string {
+  const d = new Date(iso), n = new Date(now);
+  const key = (x: Date) => x.toDateString();
+  if (key(d) === key(n)) return 'Today';
+  if (key(d) === key(new Date(now - 864e5))) return 'Yesterday';
+  return d.toLocaleDateString([], { weekday: 'long', month: 'short', day: 'numeric' });
+}
+
+/**
+ * Settings — Activity (Dec 10, 2026, Mohammad: "user friendly rather than detailed
+ * texts"): who changed what in Settings, as plain sentences with a photo and
+ * "2h ago", grouped by day, filtered by area or person.
+ */
+function ActivityPanel({ people }: { people: AccessRule[] }) {
+  const log = useDataset<ActivityRow>('/api/activity');
+  const [area, setArea] = useState('');
+  const [who, setWho] = useState('');
+  const [shown, setShown] = useState(60);
+  const now = Date.now();
+  const nameOf = (email: string) => {
+    const p = people.find((x) => x.email.toLowerCase() === email.toLowerCase());
+    return (p?.name || email.split('@')[0]).split(' ')[0];
+  };
+  const fullName = (email: string) => people.find((x) => x.email.toLowerCase() === email.toLowerCase())?.name || email;
+  const rows = log.data.filter((r) => (!area || r.area === area) && (!who || r.by.toLowerCase() === who));
+  const authors = [...new Set(log.data.map((r) => r.by.toLowerCase()))];
+  const days: { day: string; items: ActivityRow[] }[] = [];
+  for (const r of rows.slice(0, shown)) {
+    const day = dayLabel(r.when, now);
+    if (!days.length || days[days.length - 1].day !== day) days.push({ day, items: [] });
+    days[days.length - 1].items.push(r);
+  }
+  return (
+    <>
+      <p className="pt-subpage-note">Every change made in Settings, newest first.</p>
+      <div className="pt-set-filters">
+        <div className="pt-set-seg" role="radiogroup" aria-label="Show">
+          {[['', 'Everything'], ['Access', 'People'], ['Features', 'Features'], ['Agenda', 'Agenda']].map(([v, l]) => (
+            <button key={v} type="button" role="radio" aria-checked={area === v}
+              className={'pt-set-seg-btn' + (area === v ? ' pt-set-seg-on' : '')} onClick={() => setArea(v)}>{l}</button>
+          ))}
+        </div>
+        {authors.length > 1 && (
+          <select className="pt-acc-input pt-acc-select" value={who} aria-label="Changes by" onChange={(e) => setWho(e.target.value)}>
+            <option value="">By anyone</option>
+            {authors.map((a) => <option key={a} value={a}>By {fullName(a)}</option>)}
+          </select>
+        )}
+      </div>
+      {log.status === 'error' && <p className="pt-subpage-err">{log.message}</p>}
+      {log.status !== 'ok' ? (log.status !== 'error' && <p className="pt-subpage-note">Loading…</p>) : !rows.length ? (
+        <div className="pt-set-card pt-set-empty">No changes yet. Anything changed in Settings from now on shows here.</div>
+      ) : (
+        <>
+          {days.map((d) => (
+            <section key={d.day} className="pt-set-group">
+              <h3 className="pt-set-group-title">{d.day}</h3>
+              <div className="pt-set-card pt-act-list">
+                {d.items.map((r, i) => (
+                  <div key={i} className="pt-act-item">
+                    <Avatar email={r.by} name={fullName(r.by)} size={32} />
+                    <div className="pt-act-text">
+                      <span><strong>{nameOf(r.by)}</strong> {r.change}</span>
+                      <span className="pt-feat-note" title={new Date(r.when).toLocaleString()}>
+                        {AREA_ICON[r.area] || '•'} {AREA_LABEL[r.area] || r.area} · {ago(r.when, now)}
+                      </span>
+                    </div>
+                  </div>
+                ))}
+              </div>
+            </section>
+          ))}
+          {rows.length > shown && (
+            <button type="button" className="pt-acc-save pt-act-more" onClick={() => setShown((n) => n + 60)}>Show older changes</button>
+          )}
+        </>
       )}
     </>
   );

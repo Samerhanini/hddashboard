@@ -23,6 +23,8 @@ export interface Connection {
   /** Plain-language result; for an error, the reason (no secrets). */
   detail: string;
   ms?: number;
+  /** Technical reason for an error (no secrets), shown on hover only. */
+  why?: string;
 }
 
 const TIMEOUT = 10_000;
@@ -37,42 +39,48 @@ async function probe(id: string, name: string, uses: string, ready: boolean, off
     return { id, name, uses, state: 'ok', detail, ms: Date.now() - t0 };
   } catch (e) {
     const msg = e instanceof Error ? e.message : String(e);
-    return { id, name, uses, state: 'error', detail: msg.slice(0, 240), ms: Date.now() - t0 };
+    // Plain words on the card; the technical reason goes in `why` (shown on hover).
+    const friendly = /no answer within/i.test(msg) ? 'Slow to answer right now. Try again in a minute.'
+      : /401|403|permission|denied|invalid_grant|token/i.test(msg) ? 'Refused the dashboard’s sign-in. It may need to be reconnected.'
+      : /404|not found|unable to parse/i.test(msg) ? 'Couldn’t find the file or tab it needs.'
+      : /429|rate|limit|too many/i.test(msg) ? 'Busy (too many requests). It usually recovers within 10 minutes.'
+      : 'Not answering right now. Try again in a minute.';
+    return { id, name, uses, state: 'error', detail: friendly, why: msg.slice(0, 240), ms: Date.now() - t0 };
   }
 }
 
-const noSheets = 'GOOGLE_SERVICE_ACCOUNT_JSON is not set; sample data is shown.';
+const noSheets = 'Google isn’t set up on this server, so sample data is shown.';
 
 async function serviceChecks(): Promise<Connection[]> {
   return Promise.all([
     probe('zoho-projects', 'Zoho Projects', 'Projects, tasks, phases, time logs (read only)', zohoReady(),
-      'Zoho keys are not set; sample data is shown.',
-      async () => { await zohoGet(`${projectsBase()}/projects`, { page: 1, per_page: 1 }); return 'Answering'; }),
+      'Zoho isn’t set up on this server, so sample data is shown.',
+      async () => { await zohoGet(`${projectsBase()}/projects`, { page: 1, per_page: 1 }); return 'Working normally'; }),
     probe('zoho-crm', 'Zoho CRM', 'Contacts (People page, Legal party search)', zohoReady(),
-      'Zoho keys are not set; sample data is shown.',
+      'Zoho isn’t set up on this server, so sample data is shown.',
       async () => {
         const v = process.env.ZOHO_CRM_API_VERSION || 'v8';
         await zohoGet(`${await zohoApiDomain()}/crm/${v}/Contacts`, { fields: 'id', per_page: 1 });
-        return 'Answering';
+        return 'Working normally';
       }),
     probe('zoho-shared-token', 'Zoho token sharing', 'One Zoho sign-in shared by every server, so deploys don’t trip Zoho’s limit',
       hasEnv('KV_REST_API_URL', 'KV_REST_API_TOKEN'),
-      'Vercel KV is not set up: each server signs in to Zoho on its own, so bursts of deploys can hit Zoho’s limit.',
-      async () => 'On (Vercel KV)'),
+      'Off: several quick updates in a row can hit Zoho’s sign-in limit for a few minutes.',
+      async () => 'On: quick updates won’t hit Zoho’s sign-in limit'),
     probe('roles-matrix', 'Roles Matrix sheet', 'Access, Features, Project overrides, Agenda topics, Legal index', sheetsReady(), noSheets,
-      async () => { await matrixValuesGet('Access!A1:A1'); return 'Readable'; }),
+      async () => { await matrixValuesGet('Access!A1:A1'); return 'Working normally'; }),
     probe('roster', 'Roster sheet', 'People tab, scenario snapshots', sheetsReady(), noSheets,
-      async () => { await sheetsValuesGet(`${rosterTab()}!A1:A1`); return 'Readable'; }),
+      async () => { await sheetsValuesGet(`${rosterTab()}!A1:A1`); return 'Working normally'; }),
     probe('sanad', 'Sanad sheet', 'Meetings page notes and Sanad tasks', sheetsReady(), noSheets,
-      async () => { await valuesBatchGet(sanadSpreadsheetId(), ['Tasks!A1:A1']); return 'Readable'; }),
+      async () => { await valuesBatchGet(sanadSpreadsheetId(), ['Tasks!A1:A1']); return 'Working normally'; }),
     probe('hdfm', 'HDFM model', 'Proforma tab', sheetsReady(), noSheets,
-      async () => { await hdfmValuesGet('Client Input!A1:A1'); return 'Readable'; }),
+      async () => { await hdfmValuesGet('Client Input!A1:A1'); return 'Working normally'; }),
     probe('quickbooks', 'QuickBooks', 'Finance sales and A/R (UrbanCore)', true, '',
-      async () => 'Not connected yet: Finance shows sample sales and A/R').then((c) => ({ ...c, state: 'sample' as const })),
+      async () => 'Not connected yet, so Finance shows example sales and A/R').then((c) => ({ ...c, state: 'sample' as const })),
     probe('appfolio', 'AppFolio', 'Properties page (Skye)', true, '',
       async () => {
         const s = await loadAfSpend();
-        return s.source === 'sample' ? 'No snapshot files: sample data' : `Snapshot files, as of ${s.asOf}`;
+        return s.source === 'sample' ? 'No AppFolio export loaded, so example data is shown' : `Using the AppFolio export from ${s.asOf}`;
       }).then((c) => ({ ...c, state: c.state === 'ok' ? ('sample' as const) : c.state })),
   ]);
 }
@@ -86,9 +94,9 @@ export async function loadConnections(): Promise<Connection[]> {
     !hasScope(g, DRIVE_SCOPE) && 'Drive',
   ].filter(Boolean);
   const mine: Connection = !g
-    ? { id: 'google-user', name: 'Your Google sign-in', uses: 'Your calendar, staff photos, saved legal docs', state: 'error', detail: 'No Google token in your session. Sign out and in again.' }
+    ? { id: 'google-user', name: 'Your Google sign-in', uses: 'Your calendar, staff photos, saved legal docs', state: 'error', detail: 'Your Google sign-in has expired. Sign out and sign in again to fix it.' }
     : missing.length
-      ? { id: 'google-user', name: 'Your Google sign-in', uses: 'Your calendar, staff photos, saved legal docs', state: 'error', detail: `Missing ${missing.join(' and ')} permission. Sign out and in again.` }
-      : { id: 'google-user', name: 'Your Google sign-in', uses: 'Your calendar, staff photos, saved legal docs', state: 'ok', detail: 'Signed in with every permission' };
+      ? { id: 'google-user', name: 'Your Google sign-in', uses: 'Your calendar, staff photos, saved legal docs', state: 'error', detail: `Your sign-in is missing ${missing.join(' and ')}. Sign out and sign in again to fix it.` }
+      : { id: 'google-user', name: 'Your Google sign-in', uses: 'Your calendar, staff photos, saved legal docs', state: 'ok', detail: 'Signed in with everything the dashboard needs' };
   return [...services, mine];
 }
