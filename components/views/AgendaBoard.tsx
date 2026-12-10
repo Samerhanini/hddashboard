@@ -11,7 +11,7 @@ import { SANAD_DOT, ZOHO_DOT, isoWeek, primaryDept, projectDept, rowInDept, sana
 import { useAgendaMarks, useAgendaSettings, useProjectTasks, useSanadTasks, useTaskNotes } from '@/lib/hooks';
 import type { AgendaMarkRow, Dept, ProjectRow, SanadTaskRow, TaskRow } from '@/lib/types';
 import { useDashboard } from '../DashboardContext';
-import ProjectMeetings from './ProjectMeetings';
+import SanadView from './SanadView';
 
 // The Agenda (Dec 8, 2026, Aldeeri's design): the Sanad page's interface with a
 // fixed board of topic cards. Department squares, then the department's project
@@ -458,7 +458,7 @@ export default function AgendaBoard({ onByPhase, hasPhaseView = false, project: 
     return (
       <section className="pt-card pt-ag2" id="project-agenda">
         {tabRow}
-        <ProjectMeetings project={project as ProjectRow} dept={projTier1} />
+        <SanadView project={project as ProjectRow} />
       </section>
     );
   }

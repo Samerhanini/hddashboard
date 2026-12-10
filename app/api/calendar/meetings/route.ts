@@ -8,7 +8,7 @@ import { CalendarWriteError, createMyMeeting, loadMyMeetings, type MeetingChange
 const YMD = /^\d{4}-\d{2}-\d{2}$/;
 
 export async function GET(req: NextRequest) {
-  const denied = await requireFeature('sanad', 'dept-meetings');
+  const denied = await requireFeature('sanad', 'dept-meetings', 'agenda');
   if (denied) return denied;
   const from = req.nextUrl.searchParams.get('from') || '';
   const days = Number(req.nextUrl.searchParams.get('days') || '7');

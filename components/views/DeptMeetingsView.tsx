@@ -116,7 +116,9 @@ const tagKey = (e: { id: string; series?: string }) => e.series || e.id;
 
 /** week / onWeek: the Meetings page drives the week from its Transcripts row (one arrow for both);
  *  embedded hides this calendar's own arrows then. */
-export function MeetingsWeek({ code, allProjects, previewing, week, onWeek, embedded = false }: { code: string; allProjects: ProjectRow[]; previewing: boolean; week?: Date; onWeek?: (d: Date) => void; embedded?: boolean }) {
+/** `match` (a project's Agenda → Meetings tab): starts on the meetings whose title names that project,
+ *  with "My calendar" to see the rest; its label replaces the department code on the button. */
+export function MeetingsWeek({ code, allProjects, previewing, week, onWeek, embedded = false, match }: { code: string; allProjects: ProjectRow[]; previewing: boolean; week?: Date; onWeek?: (d: Date) => void; embedded?: boolean; match?: { label: string; test: (title: string, day: string) => boolean } }) {
   const { canEdit } = useDashboard();
   const tags = useMeetingDepts();
   /** Ticks saved (or being saved) since the last load: event id -> departments. */
@@ -131,7 +133,8 @@ export function MeetingsWeek({ code, allProjects, previewing, week, onWeek, embe
   const [ownMonday, setOwnMonday] = useState(() => mondayOf(new Date()));
   const monday = week || ownMonday;
   const setMonday = (f: (m: Date) => Date) => { const next = f(monday); if (onWeek) onWeek(next); else setOwnMonday(next); };
-  const [deptOnly, setDeptOnly] = useState(false);
+  const [deptOnly, setDeptOnly] = useState(!!match);
+  const matchTest = match?.test;
   const [edit, setEdit] = useState<EditState | null>(null);
   // One day either side, so meetings near midnight in another time zone still land on the right local day.
   const s = useMyMeetings(localDay(addDays(monday, -1)), 9);
@@ -151,11 +154,11 @@ export function MeetingsWeek({ code, allProjects, previewing, week, onWeek, embe
         const key = tagKey(e);
         const saved = localTags.get(key) || savedTags.byId.get(key) || savedTags.byId.get(e.id) || (e.ical && !e.id.includes('_') ? savedTags.byIcal.get(e.ical) : undefined);
         const depts = saved || g.depts;
-        return { e, start, end, day: localDay(start), project: g.project, depts, tagged: !!saved, hit: depts.includes(code) };
+        return { e, start, end, day: localDay(start), project: g.project, depts, tagged: !!saved, hit: matchTest ? matchTest(e.summary, localDay(start)) : depts.includes(code) };
       })
       .filter((x) => !Number.isNaN(x.start.getTime()) && x.day >= first && x.day <= last)
       .sort((a, b) => Number(b.e.allDay) - Number(a.e.allDay) || a.start.getTime() - b.start.getTime());
-  }, [s.status, s.data, days, code, allProjects, savedTags, localTags]);
+  }, [s.status, s.data, days, code, allProjects, savedTags, localTags, matchTest]);
 
   const setTags = async (x: GridItem, depts: string[]) => {
     const key = tagKey(x.e);
@@ -188,7 +191,7 @@ export function MeetingsWeek({ code, allProjects, previewing, week, onWeek, embe
         <span className="pt-ag2-cnt" style={{ background: 'var(--hub)' }}>{shown.length}</span>
         <span className="pt-sn-spacer" style={{ flex: 1 }} />
         <button type="button" className="pt-print-btn" aria-pressed={!deptOnly} onClick={() => setDeptOnly(false)}>My calendar</button>
-        <button type="button" className="pt-print-btn" aria-pressed={deptOnly} onClick={() => setDeptOnly(true)}>{code} meetings only</button>
+        <button type="button" className="pt-print-btn" aria-pressed={deptOnly} onClick={() => setDeptOnly(true)}>{match ? match.label : code} meetings only</button>
       </div>
       {!embedded && <p className="pt-ag2-legend">
         Your Google Calendar as it is, declined meetings faded, in your time zone; the left columns show New Jersey and Amman time. Tick the small department boxes on a meeting (several allowed); dashed boxes are guesses from the title, and a yellow edge means no department yet.{deptOnly ? ` Showing meetings ticked ${code} (or guessed ${code}).` : ''}
