@@ -6,7 +6,7 @@ import { badInput } from '@/lib/server/respond';
 import { requireSession } from '@/lib/server/session';
 import { ZohoScopeError } from '@/lib/server/zoho';
 import { loadProjects } from '@/lib/server/zohoProjects';
-import { TaskWriteError, writeZohoTask, type TaskWrite } from '@/lib/server/zohoTaskWrite';
+import { TaskWriteError, writeZohoTask, zohoTaskWritesOn, type TaskWrite } from '@/lib/server/zohoTaskWrite';
 import { projectVisible } from '@/lib/rules';
 import { ADMIN_EMAIL } from '@/lib/types';
 import { isValid } from '@/lib/validate';
@@ -17,9 +17,17 @@ import { isValid } from '@/lib/validate';
 const DIGITS = /^\d{1,25}$/;
 const DAY = /^\d{4}-\d{2}-\d{2}$/;
 
+/** GET: whether Zoho task changes are switched on (the Agenda shows its Zoho buttons only then). */
+export async function GET() {
+  const denied = await requireSession();
+  if (denied) return denied;
+  return NextResponse.json({ enabled: zohoTaskWritesOn() }, { headers: { 'Cache-Control': 'no-store' } });
+}
+
 export async function POST(req: NextRequest) {
   const denied = await requireSession();
   if (denied) return denied;
+  if (!zohoTaskWritesOn()) return NextResponse.json({ error: 'off', message: 'Changing Zoho tasks from the dashboard is switched off for now.' }, { status: 403 });
   const off = await requireFeature('agenda');
   if (off) return off;
   const email = (await auth())?.user?.email || '';

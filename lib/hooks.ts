@@ -6,6 +6,7 @@ import type {
 } from './types';
 import type { AgendaSetupRow } from './agendaTopics';
 import type { AgendaSettingsRow } from './agendaSettings';
+import useSWR from 'swr';
 import { useDataset } from './useDataset';
 import { RULES } from './validate';
 
@@ -28,6 +29,10 @@ export const useProjectHours = (projectId: string | null) =>
 /** projectTimeEntries: the project's logged hours by day, for the Resources period picker. */
 export const useProjectTimeEntries = (projectId: string | null) =>
   useDataset<TimeEntryRow>(projectId ? `/api/projects/${projectId}/time-entries` : null);
+
+/** Whether the Agenda may change Zoho tasks (env ZOHO_TASK_WRITES=on; off by default since Dec 10, 2026). */
+export const useZohoTaskWrites = (on = true) =>
+  useSWR<{ enabled: boolean }>(on ? '/api/agenda/zoho-task' : null, (u: string) => fetch(u).then((r) => (r.ok ? r.json() : { enabled: false })), { revalidateOnFocus: false });
 
 /** The people on a Zoho project (Agenda's change-owner picker). */
 export const useProjectPeople = (projectId: string | null) =>

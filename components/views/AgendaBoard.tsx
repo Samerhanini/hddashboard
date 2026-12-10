@@ -8,7 +8,7 @@ import { isTemplateTask, sameStaff, sanadKey } from '@/lib/agendaTopics';
 const NO_LIST = 'No task list';
 const listName = (tl: string | undefined) => (tl || '').trim() || NO_LIST;
 import { SANAD_DOT, ZOHO_DOT, isoWeek, primaryDept, projectDept, rowInDept, sanadInProject } from '@/lib/rules';
-import { useAgendaMarks, useAgendaSettings, useProjectPeople, useProjectTasks, useSanadTasks, useTaskNotes } from '@/lib/hooks';
+import { useAgendaMarks, useAgendaSettings, useProjectPeople, useProjectTasks, useSanadTasks, useTaskNotes, useZohoTaskWrites } from '@/lib/hooks';
 import type { AgendaMarkRow, Dept, ProjectRow, SanadTaskRow, TaskRow } from '@/lib/types';
 import { useDashboard } from '../DashboardContext';
 import SanadView from './SanadView';
@@ -136,6 +136,9 @@ export default function AgendaBoard({ onByPhase, hasPhaseView = false, project: 
   const [confirmDel, setConfirmDel] = useState<string | null>(null);
   const [zEdit, setZEdit] = useState<{ id: string; owner: string; due: string } | null>(null);
   const [zSaving, setZSaving] = useState(false);
+  // Zoho buttons only when switched on (Dec 10, 2026, Aldeeri: "make it read only for now").
+  const zw = useZohoTaskWrites(canEdit);
+  const zohoEdit = canEdit && !!zw.data?.enabled;
   const [closing, setClosing] = useState(false);
 
   useEffect(() => {
@@ -319,7 +322,7 @@ export default function AgendaBoard({ onByPhase, hasPhaseView = false, project: 
       ts.refresh();
     } finally { setClosing(false); }
   };
-  const people = useProjectPeople(canEdit && zEdit ? projectId : null);
+  const people = useProjectPeople(zohoEdit && zEdit ? projectId : null);
   const saveZohoEdit = async (x: Item) => {
     if (!zEdit) return;
     setZSaving(true); setErr('');
@@ -431,7 +434,7 @@ export default function AgendaBoard({ onByPhase, hasPhaseView = false, project: 
               <button type="button" className="pt-ag2-act pt-ag2-del" disabled={closing} title="Delete" aria-label="Delete" onClick={(e) => { e.stopPropagation(); void closeSanad(x, 'delete'); }} draggable={false}>✕</button>
             </span>
           )}
-          {x.zoho && canEdit && (
+          {x.zoho && zohoEdit && (
             <span className="pt-ag2-acts">
               <button type="button" className="pt-ag2-act" disabled={closing} title="Change owner or due date (in Zoho)" aria-label="Change owner or due date" onClick={(e) => { e.stopPropagation(); setConfirmDel(null); setZEdit(zEdit?.id === x.key ? null : { id: x.key, owner: '', due: x.due || '' }); }}>✎</button>
               <button type="button" className="pt-ag2-act pt-ag2-done" disabled={closing} title="Close in Zoho" aria-label="Close in Zoho" onClick={(e) => { e.stopPropagation(); void closeZoho(x, 'done'); }}>✓</button>
