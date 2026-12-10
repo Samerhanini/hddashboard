@@ -1,7 +1,7 @@
 'use client';
 
 import { TIER1_DEPTS, tier1Info, tier1Of } from '@/lib/departments';
-import { agendaMapFor, topicOfList } from '@/lib/agendaSettings';
+import { forumOn, agendaMapFor, topicOfList } from '@/lib/agendaSettings';
 import { useEffect, useMemo, useState, type CSSProperties, type DragEvent } from 'react';
 import { isTemplateTask, sameStaff, sanadKey } from '@/lib/agendaTopics';
 
@@ -12,6 +12,7 @@ import { useAgendaMarks, useAgendaSettings, useProjectPeople, useProjectTasks, u
 import type { AgendaMarkRow, Dept, ProjectRow, SanadTaskRow, TaskRow } from '@/lib/types';
 import { useDashboard } from '../DashboardContext';
 import SanadView from './SanadView';
+import AgendaForum from './AgendaForum';
 
 // The Agenda (Dec 8, 2026, Aldeeri's design): the Sanad page's interface with a
 // fixed board of topic cards. Department squares, then the department's project
@@ -101,6 +102,8 @@ export default function AgendaBoard({ onByPhase, hasPhaseView = false, project: 
   const agSet = useAgendaSettings(!!projectId);
   const projTier1 = tier1Of(projDept);
   const topicMap = useMemo(() => agendaMapFor(agSet.status === 'ok' ? agSet.data : [], projTier1), [agSet.status, agSet.data, projTier1]);
+  /** Settings → Agenda "Weekly forum updates" (Dec 10, 2026, Mohammad): the project's Zoho forum update above the Sanad items. */
+  const showForum = agSet.status === 'ok' && forumOn(agSet.data, projTier1);
   /** The card a Zoho task goes on: its task list, or (with topics) the topic its list is connected to ('' = not shown). */
   const cardOf = (tasklist: string | undefined) => (topicMap ? topicOfList(topicMap, listName(tasklist)) : listName(tasklist));
 
@@ -592,6 +595,8 @@ export default function AgendaBoard({ onByPhase, hasPhaseView = false, project: 
           <button type="button" className="pt-sn-chip" onClick={() => ts.refresh()}>Try again</button>
         </div>
       )}
+
+      {showForum && projectId && <AgendaForum key={projectId} projectId={projectId} canEdit={canEdit} />}
 
       {(waiting.length > 0 || dragging || !!picked || sn.status === 'error') && <div className={'pt-ag2-sanad' + (over === 'sanad' ? ' pt-ag2-over' : '') + (landed === 'sanad' ? ' pt-ag2-land' : '')}
         {...dropOn('sanad')} onClick={() => { if (picked) place(picked, ''); }}>
