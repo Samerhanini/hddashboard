@@ -394,3 +394,10 @@ export function sanadInProject(t: { bldg: string; depts: string[]; project?: str
   if (!t.bldg || !b || b === 'none' || t.bldg.toLowerCase() !== b) return false;
   return t.depts.some((d) => rowInDept(project, d) || rowInDept(project, d + 'O'));
 }
+
+/** The project's effective Zoho department (sheet override, DEPT_OVERRIDES, else name prefix): rowDept alone is null for ordinary projects. */
+export function projectDept(p: ProjectRow | null): Dept | null {
+  if (!p) return null;
+  for (const d of ['OP', 'HDO', 'BSO', 'HD', 'BS', 'UC', 'HC', 'SK'] as Dept[]) if (rowInDept(p, d)) return d;
+  return null;
+}

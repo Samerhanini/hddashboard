@@ -1,63 +1,65 @@
-// Agenda settings (Dec 10, 2026, Mohammad: "add the agendas tab in settings").
-// Set per Tier 1 department on Settings → Agenda, with an "ALL" row as the
-// default for every department. Stored in the "Agenda Settings" tab of the
-// Roles Matrix sheet (lib/server/agendaSettings.ts). A blank cell on a
-// department row means "use the default row"; a blank default means the
-// built-in value below.
+// Agenda topics (Dec 10, 2026, Mohammad): on Settings → Agenda each Tier 1
+// department has its own topics, typed in by an admin, and each of the
+// department's Zoho task lists is connected to one topic (many task lists can
+// share a topic). The Agenda board then shows one card per topic, holding the
+// tasks of the task lists connected to it; a task list left unconnected is not
+// shown. A department with no topics keeps the old board: one card per task list.
+// Stored in the "Agenda Topic Map" tab of the Roles Matrix sheet
+// (lib/server/agendaSettings.ts). Nothing is written to Zoho.
 
 export interface AgendaSettingsRow {
-  /** 'ALL' or a Tier 1 code. */
+  /** A Tier 1 code. */
   dept: string;
-  /** Days ahead counted as "this week"; later tasks fold under Later. '' = default. */
-  days: string;
-  /** Unstarred tasks shown on a card before the fold (Dec 10: the board folds everything unstarred by default). '' = default. */
-  per_card: string;
-  /** 'yes' / 'no' / '' (default): the board opens with Starred only on. */
-  starred_only: string;
-  /** Comma-separated words: task lists whose name contains one are left off the board. */
-  hide: string;
-  /** Comma-separated words: task lists matching these lead the board, in this order. */
-  first: string;
+  /** The topics in card order, one per line. */
+  topics: string;
+  /** One connection per line: "Task list → Topic". */
+  links: string;
   by?: string;
   updated?: string;
 }
 
-export interface AgendaSettings { days: number; perCard: number; starredOnly: boolean; hide: string[]; first: string[] }
+export const LINK_SEP = ' → ';
 
-export const AGENDA_DEFAULTS: AgendaSettings = { days: 14, perCard: 0, starredOnly: false, hide: [], first: [] };
-
-export const words = (s: string): string[] => String(s || '').split(',').map((w) => w.trim().toLowerCase()).filter(Boolean);
-
-const num = (s: string, min: number, max: number): number | null => {
-  const n = parseInt(String(s || '').trim(), 10);
-  return Number.isFinite(n) ? Math.min(max, Math.max(min, n)) : null;
-};
-const yesNo = (s: string): boolean | null => {
-  const v = String(s || '').trim().toLowerCase();
-  return v === 'yes' || v === 'true' || v === '1' ? true : v === 'no' || v === 'false' || v === '0' ? false : null;
-};
-
-/** The settings for one department: its row, else the ALL row, else the built-in defaults. */
-export function agendaSettingsFor(rows: AgendaSettingsRow[], dept: string | null): AgendaSettings {
-  const all = rows.find((r) => r.dept === 'ALL');
-  const mine = dept ? rows.find((r) => r.dept === dept) : undefined;
-  const pick = <T,>(f: (r: AgendaSettingsRow) => T | null, d: T): T => {
-    const a = mine ? f(mine) : null;
-    if (a !== null) return a;
-    const b = all ? f(all) : null;
-    return b !== null ? b : d;
-  };
-  return {
-    days: pick((r) => num(r.days, 1, 90), AGENDA_DEFAULTS.days),
-    perCard: pick((r) => num(r.per_card, 0, 20), AGENDA_DEFAULTS.perCard),
-    starredOnly: pick((r) => yesNo(r.starred_only), AGENDA_DEFAULTS.starredOnly),
-    hide: pick((r) => (r.hide.trim() ? words(r.hide) : null), AGENDA_DEFAULTS.hide),
-    first: pick((r) => (r.first.trim() ? words(r.first) : null), AGENDA_DEFAULTS.first),
-  };
+export interface AgendaMap {
+  topics: string[];
+  /** [task list, topic] pairs, as saved. */
+  links: [string, string][];
 }
 
-/** Index of the first word the task list's name contains, or -1. */
-export const listMatch = (name: string, ws: string[]): number => {
-  const n = String(name || '').toLowerCase();
-  return ws.findIndex((w) => n.includes(w));
-};
+/** The task-list key used for matching: case and spacing ignored. */
+export const listKey = (s: string): string => String(s || '').trim().replace(/\s+/g, ' ').toLowerCase();
+
+const lines = (s: string): string[] => String(s || '').split(/\r?\n/).map((x) => x.trim()).filter(Boolean);
+
+export function parseAgendaMap(row: AgendaSettingsRow | undefined | null): AgendaMap {
+  if (!row) return { topics: [], links: [] };
+  const topics: string[] = [];
+  for (const t of lines(row.topics)) if (!topics.some((x) => listKey(x) === listKey(t))) topics.push(t);
+  const links: [string, string][] = [];
+  for (const l of lines(row.links)) {
+    const i = l.lastIndexOf(LINK_SEP.trim());
+    if (i <= 0) continue;
+    const list = l.slice(0, i).trim();
+    const topic = l.slice(i + 1).trim();
+    const real = topics.find((t) => listKey(t) === listKey(topic));
+    if (list && real && !links.some(([x]) => listKey(x) === listKey(list))) links.push([list, real]);
+  }
+  return { topics, links };
+}
+
+export const formatTopics = (topics: string[]): string => topics.join('\n');
+export const formatLinks = (links: [string, string][]): string => links.map(([l, t]) => `${l}${LINK_SEP}${t}`).join('\n');
+
+/** The department's map, or null when it has no topics (the board then shows one card per task list). */
+export function agendaMapFor(rows: AgendaSettingsRow[], dept: string | null): AgendaMap | null {
+  if (!dept) return null;
+  const m = parseAgendaMap(rows.find((r) => r.dept === dept));
+  return m.topics.length ? m : null;
+}
+
+/** The topic a task list is connected to, or '' when it isn't (not shown). */
+export function topicOfList(map: AgendaMap, list: string): string {
+  const k = listKey(list);
+  const hit = map.links.find(([l]) => listKey(l) === k);
+  return hit ? hit[1] : '';
+}

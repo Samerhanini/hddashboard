@@ -2,14 +2,18 @@ import type { AgendaSettingsRow } from '../agendaSettings';
 import type { ApiRows } from '../types';
 import { matrixAddTab, matrixValuesAppend, matrixValuesGet, matrixValuesUpdate, sheetsReady } from './googleSheets';
 
-// Settings → Agenda (Dec 10, 2026): one row per department ('ALL' = the default)
-// in the "Agenda Settings" tab of the Project Roles Matrix sheet. Header-driven.
-// Never written to Zoho. Reads are cached by the browser for a minute at most.
+// Settings → Agenda (Dec 10, 2026, Mohammad): one row per Tier 1 department in the
+// "Agenda Topic Map" tab of the Project Roles Matrix sheet: its topics (one per line)
+// and which Zoho task list goes to which topic ("Task list → Topic", one per line).
+// Header-driven. Never written to Zoho. Reads are cached by the browser for a minute.
+// (The older "Agenda Settings" tab, with look-ahead days etc., is no longer read.)
 
-const TAB = 'Agenda Settings';
-const HEADER = ['Dept', 'Look ahead days', 'Tasks per card', 'Starred only', 'Hidden task lists', 'Task lists first', 'By', 'Updated'];
-const RANGE = `${TAB}!A1:H50`;
-const COLS: (keyof AgendaSettingsRow)[] = ['dept', 'days', 'per_card', 'starred_only', 'hide', 'first', 'by', 'updated'];
+const TAB = 'Agenda Topic Map';
+const HEADER = ['Dept', 'Topics', 'Connections', 'By', 'Updated'];
+const RANGE = `${TAB}!A1:E50`;
+const COLS: (keyof AgendaSettingsRow)[] = ['dept', 'topics', 'links', 'by', 'updated'];
+/** A leading apostrophe keeps Sheets from reading a name as a number, date or formula. */
+const text = (s: string) => (s ? `'${s}` : '');
 
 async function readTab(): Promise<unknown[][]> {
   try {
@@ -45,18 +49,18 @@ export async function saveAgendaSettings(r: AgendaSettingsRow): Promise<void> {
     await matrixAddTab(TAB).catch((err) => {
       if (!/already exists/i.test(String((err as Error)?.message || err))) throw err;
     });
-    await matrixValuesUpdate(`${TAB}!A1:H1`, [HEADER]);
+    await matrixValuesUpdate(`${TAB}!A1:E1`, [HEADER]);
     values = [HEADER];
   }
-  const line = [r.dept, r.days, r.per_card, r.starred_only, r.hide, r.first, r.by || '', new Date().toISOString().slice(0, 10)];
+  const line = [r.dept, text(r.topics), text(r.links), r.by || '', new Date().toISOString().slice(0, 10)];
   const head = values[0].map((h) => String(h ?? '').trim().toLowerCase());
   const deptCol = Math.max(0, head.indexOf('dept'));
   for (const [n, row] of values.slice(1).entries()) {
     const cell = Array.isArray(row) && row[deptCol] != null ? String(row[deptCol]).trim().toUpperCase() : '';
     if (cell === r.dept) {
-      await matrixValuesUpdate(`${TAB}!A${n + 2}:H${n + 2}`, [line]);
+      await matrixValuesUpdate(`${TAB}!A${n + 2}:E${n + 2}`, [line]);
       return;
     }
   }
-  await matrixValuesAppend(`${TAB}!A1:H1`, [line]);
+  await matrixValuesAppend(`${TAB}!A1:E1`, [line]);
 }
