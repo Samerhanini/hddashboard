@@ -95,7 +95,7 @@ Env vars (names only — get values from Samer or Vercel, never invent them):
 `ZOHO_PORTAL_ID`, `GOOGLE_SERVICE_ACCOUNT_JSON`, `ROSTER_SPREADSHEET_ID`,
 `ROSTER_SHEET_TAB_ID`, `QBO_CLIENT_ID`, `QBO_CLIENT_SECRET`,
 `QBO_REFRESH_TOKEN`, `QBO_REALM_ID`, `QBO_ENVIRONMENT`, `KV_REST_API_URL`,
-`KV_REST_API_TOKEN`, `CRM_SHEET_API_KEY`, `CRON_SECRET` (signs Vercel Cron calls; the
+`KV_REST_API_TOKEN` (or Upstash's `UPSTASH_REDIS_REST_URL` / `UPSTASH_REDIS_REST_TOKEN`), `CRM_SHEET_API_KEY`, `CRON_SECRET` (signs Vercel Cron calls; the
 Proforma nightly pull does nothing without it).
 
 ## Shipping a change
@@ -339,6 +339,23 @@ Proforma nightly pull does nothing without it).
   per service (Zoho Projects, Zoho CRM, Roles Matrix, Roster, Sanad, HDFM), whether Zoho token
   sharing (Vercel KV) is on, QuickBooks/AppFolio as sample/snapshot, and the viewer's own Google
   sign-in scopes. Service checks cached 2 minutes per server so the tab adds almost no Zoho calls.
+  **Agenda** tab (Dec 10, Mohammad): per-department Agenda board settings, one row per Tier 1
+  department plus an "All departments" default row (blank cell = default): Look ahead days (was
+  the fixed 14), unstarred tasks shown on each card before the fold (usual 0: since #193 only starred tasks show), open with Starred only, Hide task lists
+  (comma words matched in the Zoho task list name), Task lists first (comma words, in order).
+  Stored in the Roles Matrix **Agenda Settings** tab (`lib/agendaSettings.ts`,
+  `lib/server/agendaSettings.ts`, `/api/agenda-settings`: GET any signed-in user, POST Admins);
+  `AgendaBoard` applies them for the project's Tier 1 department.
+  **Activity** tab (Dec 10, Mohammad: "we are not technical people, so activity log should be user
+  friendly"): every Settings change as a plain sentence ("Samer gave Rana Khalil access to BS · 2h ago")
+  with the person's photo, grouped Today / Yesterday / date, filters Everything / People / Features /
+  Agenda and By person. Written by the access, features and agenda-settings save routes to the Roles
+  Matrix **Activity Log** tab (When | By | Area | Target | Change) via `lib/server/activityLog.ts`
+  (never blocks a save); read by `/api/activity` (Admins only). Keep new entries in plain words, no field names.
+  **Card style** (Dec 10, Mohammad): Settings uses cards everywhere (`.pt-set-*` in globals.css): a card
+  per person (department chips, extra projects, "See what they see"), per feature (Everyone / Selected
+  people / Admins only switch, coloured left edge), per department on Agenda, per service on Connections
+  (plain-language status; the technical reason only on hover).
 - **Features** (Settings page, Features tab; Dec 7, 2026): each
   project view (People, Agenda, Meetings, Schedule, Finance, Resources,
   Proforma, Documents, Media) is set to Everyone / Selected people / Admins

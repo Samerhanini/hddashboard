@@ -5,6 +5,7 @@ import type {
   MeetingDeptRow, MyMeetingEvent, MyTaskRow, PhaseRow, ProformaSection, ProjectRateRow, ProjectRow, PropertyPortfolioRow, QbArRow, QbSalesRow, RosterRow, SanadTaskRow, SavedLegalDocRow, TaskRow, TimeEntryRow, TodayEvent,
 } from './types';
 import type { AgendaSetupRow } from './agendaTopics';
+import type { AgendaSettingsRow } from './agendaSettings';
 import { useDataset } from './useDataset';
 import { RULES } from './validate';
 
@@ -104,3 +105,6 @@ export const useMySanadTasks = (on = true) => useDataset<SanadTaskRow>(on ? '/ap
 export const useAgendaSetup = (on: boolean) => useDataset<AgendaSetupRow>(on ? '/api/agenda-setup' : null);
 export const useAgendaMarks = (projectId: string | null) =>
   useDataset<AgendaMarkRow>(projectId ? `/api/agenda-topics?project=${encodeURIComponent(projectId)}` : null);
+
+/** Settings → Agenda: per-department Agenda board settings (Dec 10, 2026). */
+export const useAgendaSettings = (on = true) => useDataset<AgendaSettingsRow>(on ? '/api/agenda-settings' : null);

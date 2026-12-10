@@ -1,13 +1,14 @@
 'use client';
 
-import { TIER1_DEPTS, tier1Info } from '@/lib/departments';
+import { TIER1_DEPTS, tier1Info, tier1Of } from '@/lib/departments';
+import { agendaSettingsFor, listMatch } from '@/lib/agendaSettings';
 import { useEffect, useMemo, useState, type CSSProperties, type DragEvent } from 'react';
-import { AGENDA_WINDOW_DAYS, isTemplateTask, sameStaff, sanadKey } from '@/lib/agendaTopics';
+import { isTemplateTask, sameStaff, sanadKey } from '@/lib/agendaTopics';
 
 const NO_LIST = 'No task list';
 const listName = (tl: string | undefined) => (tl || '').trim() || NO_LIST;
 import { SANAD_DOT, ZOHO_DOT, isoWeek, primaryDept, rowInDept, sanadInProject } from '@/lib/rules';
-import { useAgendaMarks, useProjectTasks, useSanadTasks, useTaskNotes } from '@/lib/hooks';
+import { useAgendaMarks, useAgendaSettings, useProjectTasks, useSanadTasks, useTaskNotes } from '@/lib/hooks';
 import type { AgendaMarkRow, Dept, ProjectRow, SanadTaskRow, TaskRow } from '@/lib/types';
 import { useDashboard } from '../DashboardContext';
 
@@ -93,6 +94,11 @@ export default function AgendaBoard({ onByPhase, hasPhaseView = false, project: 
   const sn = useSanadTasks(!!projectId);
   const marks = useAgendaMarks(projectId);
   const tn = useTaskNotes(!!projectId);
+  // Settings → Agenda (Dec 10, 2026): look-ahead days, tasks per card, Starred only at
+  // start, hidden task lists and task lists first, per Tier 1 department.
+  const agSet = useAgendaSettings(!!projectId);
+  const projTier1 = tier1Of(projDept);
+  const cfg = useMemo(() => agendaSettingsFor(agSet.status === 'ok' ? agSet.data : [], projTier1), [agSet.status, agSet.data, projTier1]);
 
   const [mineOnly, setMineOnly] = useState(false);
   const [keyOnly, setKeyOnly] = useState(false);
@@ -116,8 +122,12 @@ export default function AgendaBoard({ onByPhase, hasPhaseView = false, project: 
   const [noteErr, setNoteErr] = useState('');
 
   useEffect(() => {
+    setKeyOnly(cfg.starredOnly);
     setRunning(false); setCur(0); setTicked(new Set()); setMore(new Set()); setWide(null); setLater(new Set()); setLocal(new Map()); setPicked(null); setEditNote(null); setErr('');
+  // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [projectId]);
+  // The settings arrive after the first paint: apply their Starred only once they do.
+  useEffect(() => { setKeyOnly(cfg.starredOnly); }, [cfg.starredOnly]);
 
   // Cards = the project's own Zoho task lists (Aldeeri, Dec 9, 2026: "just show task lists
   // from Zoho per project, we can unify later"). Ordered by phase (Zoho's phase order),
@@ -131,16 +141,20 @@ export default function AgendaBoard({ onByPhase, hasPhaseView = false, project: 
         if (t.project_id && t.project_id !== projectId) continue;
         if (isTemplateTask(t.task)) continue;
         const name = listName(t.tasklist);
+        if (name !== NO_LIST && listMatch(name, cfg.hide) >= 0) continue;
         if (!seen.has(name)) seen.set(name, { first: i++ });
       }
     }
     return [...seen.entries()]
-      .sort((a, b) => Number(a[0] === NO_LIST) - Number(b[0] === NO_LIST) || a[1].first - b[1].first)
+      .sort((a, b) => {
+        const rank = (n: string) => { const i = listMatch(n, cfg.first); return n === NO_LIST ? 1e9 : i < 0 ? 1e6 : i; };
+        return rank(a[0]) - rank(b[0]) || a[1].first - b[1].first;
+      })
       .map(([name]) => ({ code: name, title: name }));
-  }, [ts.status, ts.data, projectId]);
+  }, [ts.status, ts.data, projectId, cfg.hide, cfg.first]);
   const now = new Date();
   const today = localDay(now);
-  const horizon = localDay(new Date(now.getTime() + AGENDA_WINDOW_DAYS * 864e5));
+  const horizon = localDay(new Date(now.getTime() + cfg.days * 864e5));
   const thisYear = today.slice(0, 4);
 
   const markOf = useMemo(() => {
@@ -362,12 +376,14 @@ export default function AgendaBoard({ onByPhase, hasPhaseView = false, project: 
                   : n === 0 ? <div className="pt-sn-none">Nothing this week</div>
                   : <>
                     {starred.map(r)}
-                    {!keyOnly && others.length > 0 && (
+                    {/* Settings → Agenda "Tasks per card": that many unstarred tasks show before the fold (usual 0). */}
+                    {!keyOnly && !slot && others.slice(0, cfg.perCard).map(r)}
+                    {!keyOnly && others.length > (slot ? 0 : cfg.perCard) && (
                       <button type="button" className="pt-ag2-more pt-ag2-fold" aria-expanded={open} onClick={toggle}>
-                        {open ? '▾ Hide ' : '▸ '}{others.length} {starred.length ? 'other' : ''} task{others.length === 1 ? '' : 's'}{!open && lateN ? ` · ${lateN} late` : ''}
+                        {open ? '▾ Hide ' : '▸ '}{others.length - (slot ? 0 : cfg.perCard)} {starred.length || (!slot && cfg.perCard) ? 'other' : ''} task{others.length - (slot ? 0 : cfg.perCard) === 1 ? '' : 's'}{!open && lateN ? ` · ${lateN} late` : ''}
                       </button>
                     )}
-                    {open && !keyOnly && others.map(r)}
+                    {open && !keyOnly && others.slice(slot ? 0 : cfg.perCard).map(r)}
                   </>}
               </div>
               {open && c.later.length > 0 && (

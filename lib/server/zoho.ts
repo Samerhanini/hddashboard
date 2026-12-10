@@ -1,4 +1,4 @@
-import { hasEnv } from './env';
+import { hasEnv, kvConfigured, kvToken, kvUrl } from './env';
 
 // Zoho OAuth (Self Client refresh-token flow) shared by Zoho Projects and Zoho CRM.
 // Env: ZOHO_CLIENT_ID, ZOHO_CLIENT_SECRET, ZOHO_REFRESH_TOKEN, ZOHO_DC (com by default), ZOHO_PORTAL_ID.
@@ -62,12 +62,12 @@ async function refresh(): Promise<Token> {
 // dashboard out of Zoho ("Couldn't load your tasks", Dec 9, 2026). Now the token is shared
 // through Vercel KV when it is set up, and a failed renewal waits a minute before trying again.
 const KV_KEY = 'zoho:access-token';
-const kvReady = () => hasEnv('KV_REST_API_URL', 'KV_REST_API_TOKEN');
+const kvReady = kvConfigured;
 async function kv(cmd: unknown[]): Promise<unknown> {
   try {
-    const res = await fetch(process.env.KV_REST_API_URL!.trim(), {
+    const res = await fetch(kvUrl(), {
       method: 'POST',
-      headers: { Authorization: `Bearer ${process.env.KV_REST_API_TOKEN!.trim()}`, 'Content-Type': 'application/json' },
+      headers: { Authorization: `Bearer ${kvToken()}`, 'Content-Type': 'application/json' },
       body: JSON.stringify(cmd),
       cache: 'no-store',
     });

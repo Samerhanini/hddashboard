@@ -1268,6 +1268,64 @@ body{padding:12px 24px 24px}
 .pt-conn-error{color:#c0392b;color:oklch(from #c0392b max(l, var(--ink-l, 0)) c h)}
 .pt-conn-off{color:var(--color-fg-muted)}
 .pt-conn-sample{color:#d9822b;color:oklch(from #d9822b max(l, var(--ink-l, 0)) c h)}
+/* Settings → Agenda (Dec 10, 2026) */
+.pt-ag-set .pt-ag-set-num{width:64px}
+.pt-ag-set .pt-ag-set-default td{background:color-mix(in srgb,var(--color-fg) 4%,transparent)}
+.pt-ag-set td .pt-acc-status{display:block;margin-top:4px}
+.pt-ag-set td:nth-child(2){white-space:nowrap}
+/* Settings card style (Dec 10, 2026) */
+.pt-set-intro{display:flex;flex-direction:column;gap:10px}
+.pt-set-help summary{cursor:pointer;color:var(--color-fg-muted);font-size:var(--cds-font-size-body)}
+.pt-set-levels{display:grid;grid-template-columns:repeat(auto-fill,minmax(220px,1fr));gap:8px;margin-top:8px}
+.pt-set-level{display:flex;flex-direction:column;gap:2px;border:1px solid var(--color-border-line);border-radius:var(--cds-radius);background:var(--color-panel);padding:8px 10px;font-size:var(--cds-font-size-caption);color:var(--color-fg-muted)}
+.pt-set-level strong{color:var(--color-fg);font-size:var(--cds-font-size-body);font-weight:var(--cds-font-weight-medium)}
+.pt-set-group{display:flex;flex-direction:column;gap:10px}
+.pt-set-group-title{margin:8px 0 0;font-size:var(--cds-font-size-caption);font-weight:var(--cds-font-weight-medium);text-transform:uppercase;letter-spacing:.08em;color:var(--color-fg)}
+.pt-set-grid{display:grid;grid-template-columns:repeat(auto-fill,minmax(320px,1fr));gap:12px}
+.pt-set-card{border:1px solid var(--color-border-line);border-radius:10px;background:var(--color-panel);padding:14px;display:flex;flex-direction:column;gap:12px;box-shadow:0 1px 2px rgba(0,0,0,.04)}
+.pt-set-card-head{display:flex;align-items:center;gap:10px}
+.pt-set-card-title{flex:1;min-width:0}
+.pt-set-card-title .pt-feat-note{overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.pt-set-card-body{font-size:var(--cds-font-size-body);color:var(--color-fg-muted)}
+.pt-set-card-foot{display:flex;justify-content:space-between;align-items:center;margin-top:auto}
+.pt-set-field{display:flex;flex-direction:column;gap:4px;min-width:0}
+.pt-set-label{font-size:var(--cds-font-size-caption);color:var(--color-fg-muted)}
+.pt-set-row2{display:flex;gap:10px;flex-wrap:wrap}
+.pt-set-chips{display:flex;gap:6px;flex-wrap:wrap}
+.pt-set-chip{font:inherit;font-size:13px;font-weight:600;width:40px;height:32px;border-radius:8px;border:1px solid var(--color-border-line);background:var(--color-bg, transparent);color:var(--color-fg-muted);cursor:pointer}
+.pt-set-chip-on{color:#fff}
+.pt-set-chip:disabled{opacity:.5;cursor:default}
+.pt-set-link{font:inherit;font-size:var(--cds-font-size-caption);background:none;border:0;padding:0;color:var(--color-fg-muted);cursor:pointer}
+.pt-set-link:hover{color:var(--color-fg);text-decoration:underline}
+.pt-set-seg{display:inline-flex;border:1px solid var(--color-border-line);border-radius:8px;overflow:hidden;align-self:flex-start;flex-wrap:wrap}
+.pt-set-seg-btn{font:inherit;font-size:var(--cds-font-size-caption);padding:6px 10px;background:none;border:0;border-right:1px solid var(--color-border-line);color:var(--color-fg-muted);cursor:pointer}
+.pt-set-seg-btn:last-child{border-right:0}
+.pt-set-seg-on{background:var(--color-fg);color:var(--color-panel)}
+.pt-set-people{display:flex;gap:6px;flex-wrap:wrap}
+.pt-set-person{font:inherit;font-size:var(--cds-font-size-caption);display:inline-flex;align-items:center;gap:6px;padding:3px 10px 3px 3px;border-radius:999px;border:1px solid var(--color-border-line);background:none;color:var(--color-fg-muted);cursor:pointer}
+.pt-set-person-on{border-color:var(--color-fg);color:var(--color-fg);background:color-mix(in srgb,var(--color-fg) 6%,transparent)}
+.pt-feat-admins{border-left:3px solid #d9822b}
+.pt-feat-selected{border-left:3px solid #2f6fbd}
+.pt-feat-everyone{border-left:3px solid #3d9970}
+.pt-conn-card-ok{border-left:3px solid #3d9970}
+.pt-conn-card-error{border-left:3px solid #c0392b}
+.pt-conn-card-sample{border-left:3px solid #d9822b}
+.pt-set-code{width:36px;height:36px;flex:none;border-radius:8px;display:flex;align-items:center;justify-content:center;color:#fff;font-size:13px;font-weight:600}
+.pt-set-code-all{background:var(--color-fg-muted)}
+.pt-acc-add.pt-set-card{flex-direction:row;flex-wrap:wrap;align-items:center}
+.pt-set-filters{display:flex;gap:10px;align-items:center;flex-wrap:wrap}
+.pt-set-empty{color:var(--color-fg-muted)}
+.pt-act-list{gap:0;padding:4px 14px}
+.pt-act-item{display:flex;gap:10px;align-items:center;padding:10px 0;border-bottom:1px solid var(--color-border-line)}
+.pt-act-item:last-child{border-bottom:0}
+.pt-act-text{display:flex;flex-direction:column;gap:2px;font-size:var(--cds-font-size-body)}
+.pt-act-more{align-self:flex-start}
+.pt-set-card .pt-acc-input{box-sizing:border-box;max-width:100%}
+.pt-set-card .pt-set-field > .pt-acc-input:not(.pt-acc-select){width:100%}
+.pt-set-row2 > .pt-set-field{flex:1 1 90px}
+.pt-set-row2 .pt-acc-input{width:100%}
+.pt-set-card .pt-set-card-head .pt-acc-select{flex:none}
+.pt-conn-card-ok .pt-set-card-title .pt-feat-note,.pt-set-card[class*="pt-conn-card"] .pt-set-card-title .pt-feat-note{white-space:normal}
 /* Meetings page, tighter (Dec 10, 2026): compact calendar, transcript opens as a popup over the page. */
 .pt-sn-cal .pt-dm-scroll{max-height:372px}
 .pt-sn-cal .pt-dm-gday{padding:3px 0}
