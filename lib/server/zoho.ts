@@ -199,8 +199,11 @@ export async function zohoWrite<T = unknown>(method: 'PATCH' | 'DELETE', url: st
       cache: 'no-store',
     });
     const text = await res.text();
-    if (/OAUTH_?SCOPE|INVALID_OAUTHSCOPE|scope.?mismatch/i.test(text)) throw new ZohoScopeError(`Zoho ${res.status}: scope`);
-    if (res.status === 401 && attempt === 0) continue;
+    const scopeErr = /OAUTH_?SCOPE|INVALID_OAUTHSCOPE|scope.?mismatch/i.test(text);
+    // A shared access token made before Zoho was reconnected with write scopes can live up to an hour:
+    // on a scope refusal, renew once (getToken(true) skips that shared token) before giving up.
+    if ((scopeErr || res.status === 401) && attempt === 0) continue;
+    if (scopeErr) throw new ZohoScopeError(`Zoho ${res.status}: scope`);
     if (res.status === 204) return {} as T;
     if (!res.ok) throw Object.assign(new Error(`Zoho ${res.status} for ${new URL(url).pathname}: ${text.slice(0, 300)}`), { zohoStatus: res.status });
     return (text ? JSON.parse(text) : {}) as T;
