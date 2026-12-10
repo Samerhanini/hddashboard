@@ -18,9 +18,10 @@ const cssVars = (v: Record<string, string>) => v as CSSProperties;
 const localDay = (d: Date) => `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`;
 const addDays = (d: Date, n: number) => new Date(d.getFullYear(), d.getMonth(), d.getDate() + n);
 /** Monday of the week holding d (local time). */
-const mondayOf = (d: Date) => addDays(d, -((d.getDay() + 6) % 7));
+/** Start of the week. Dec 10, 2026 (Aldeeri): weeks start on Sunday. */
+const mondayOf = (d: Date) => addDays(d, -d.getDay());
 const MO = ['Jan', 'Feb', 'Mar', 'Apr', 'May', 'Jun', 'Jul', 'Aug', 'Sep', 'Oct', 'Nov', 'Dec'];
-const DOW = ['Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat', 'Sun'];
+const DOW = ['Sun', 'Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat'];
 const fmtTime = (d: Date) => d.toLocaleTimeString([], { hour: 'numeric', minute: '2-digit' }).replace(/\s?([AP])M/i, (_, a: string) => a.toLowerCase() + 'm');
 
 export default function DeptMeetingsView() {
@@ -181,7 +182,7 @@ export function MeetingsWeek({ code, allProjects, previewing, week, onWeek, embe
     <div className="pt-dm-week">
       <div className="pt-ag2-bar">
         {!embedded && <button type="button" className="pt-print-btn" aria-label="Previous week" onClick={() => setMonday((m) => addDays(m, -7))}>‹</button>}
-        <span className="pt-ag2-h">{embedded ? 'Calendar · ' : ''}{range}</span>
+        <span className="pt-ag2-h">{embedded ? 'Calendar' : range}</span>
         {!embedded && <button type="button" className="pt-print-btn" aria-label="Next week" onClick={() => setMonday((m) => addDays(m, 7))}>›</button>}
         {!embedded && !thisWeek && <button type="button" className="pt-print-btn" onClick={() => setMonday(() => mondayOf(new Date()))}>This week</button>}
         <span className="pt-ag2-cnt" style={{ background: 'var(--hub)' }}>{shown.length}</span>
@@ -189,11 +190,11 @@ export function MeetingsWeek({ code, allProjects, previewing, week, onWeek, embe
         <button type="button" className="pt-print-btn" aria-pressed={!deptOnly} onClick={() => setDeptOnly(false)}>My calendar</button>
         <button type="button" className="pt-print-btn" aria-pressed={deptOnly} onClick={() => setDeptOnly(true)}>{code} meetings only</button>
       </div>
-      <p className="pt-ag2-legend">
+      {!embedded && <p className="pt-ag2-legend">
         Your Google Calendar as it is, declined meetings faded, in your time zone; the left columns show New Jersey and Amman time. Tick the small department boxes on a meeting (several allowed); dashed boxes are guesses from the title, and a yellow edge means no department yet.{deptOnly ? ` Showing meetings ticked ${code} (or guessed ${code}).` : ''}
         {deptOnly && otherN > 0 && <> <button type="button" className="pt-dm-link" onClick={() => setDeptOnly(false)}>{otherN} other meeting{otherN === 1 ? '' : 's'} this week</button></>}
         {previewing && ' Preview shows your own calendar, not the previewed person’s.'}
-      </p>
+      </p>}
       {s.status === 'error' && <div className="pt-empty">Couldn’t load your calendar. {s.message || ''}</div>}
       {s.status === 'ok' && s.source === 'unavailable' && (
         <div className="pt-empty">The dashboard can’t read your calendar yet. Sign out and sign back in once to allow it.</div>
@@ -202,7 +203,7 @@ export function MeetingsWeek({ code, allProjects, previewing, week, onWeek, embe
         <p className="pt-dm-signin">To add, change or answer meetings here, sign out and sign back in once (the dashboard now asks to edit your calendar).</p>
       )}
       {tagErr && <p className="pt-note-err" role="alert">{tagErr}</p>}
-      <WeekGrid days={days} items={shown} loading={s.status === 'loading' || s.status === 'idle'} today={today} now={now} onTag={tagger}
+      <WeekGrid days={days} items={shown} loading={s.status === 'loading' || s.status === 'idle'} today={today} now={now} onTag={tagger} hourPx={embedded ? 28 : HOUR_PX}
         onOpen={(x) => setEdit({ item: x })}
         onCreate={(day, minutes) => setEdit({ item: null, day, minutes })} />
       {edit && (
@@ -279,7 +280,9 @@ function layoutDay(list: GridItem[], dayStart: Date) {
   return rows;
 }
 
-function WeekGrid({ days, items, loading, today, now, onOpen, onCreate, onTag }: { days: Date[]; items: GridItem[]; loading: boolean; today: string; now: number; onOpen: (x: GridItem) => void; onCreate: (day: Date, minutes: number) => void; onTag: Tagger }) {
+function WeekGrid({ days, items, loading, today, now, onOpen, onCreate, onTag, hourPx = HOUR_PX }: { days: Date[]; items: GridItem[]; loading: boolean; today: string; now: number; onOpen: (x: GridItem) => void; onCreate: (day: Date, minutes: number) => void; onTag: Tagger; hourPx?: number }) {
+  const HOUR_PX = hourPx;
+  const compact = hourPx < 45;
   const scroller = useRef<HTMLDivElement>(null);
   const first = days[0];
   // Open scrolled to 7 am (or the first meeting, if earlier); every hour stays reachable by scrolling.
@@ -303,7 +306,7 @@ function WeekGrid({ days, items, loading, today, now, onOpen, onCreate, onTag }:
           const key = localDay(d);
           return (
             <div key={key} className={'pt-dm-gday' + (key === today ? ' pt-dm-today' : '')}>
-              <span>{DOW[i]}</span><b>{d.getDate()}</b>
+              <span>{DOW[d.getDay()]}</span><b>{d.getDate()}</b>
             </div>
           );
         })}
@@ -339,7 +342,7 @@ function WeekGrid({ days, items, loading, today, now, onOpen, onCreate, onTag }:
                 {hours.map((_, i) => <div key={i} className="pt-dm-hline" style={{ top: i * HOUR_PX }} />)}
                 {key === today && <div className="pt-dm-now" style={{ top: nowTop }} />}
                 {laid.map(({ x, top, bottom, lane, lanes }) => (
-                  <MeetingBlock key={x.e.id} x={x} onTag={onTag} over={x.end.getTime() < now} onOpen={() => onOpen(x)}
+                  <MeetingBlock key={x.e.id} x={x} onTag={onTag} compact={compact} over={x.end.getTime() < now} onOpen={() => onOpen(x)}
                     style={{ top: top / 60 * HOUR_PX, height: Math.max(18, (bottom - top) / 60 * HOUR_PX - 2), left: `calc(${(lane / lanes) * 100}% + 2px)`, width: `calc(${100 / lanes}% - 4px)` }} />
                 ))}
               </div>
@@ -351,22 +354,23 @@ function WeekGrid({ days, items, loading, today, now, onOpen, onCreate, onTag }:
   );
 }
 
-function MeetingBlock({ x, onTag, over, style, onOpen }: { x: GridItem; onTag: Tagger; over: boolean; style: CSSProperties; onOpen: () => void }) {
+function MeetingBlock({ x, onTag, over, style, onOpen, compact = false }: { x: GridItem; onTag: Tagger; over: boolean; style: CSSProperties; onOpen: () => void; compact?: boolean }) {
   const { e, start, end, project, hit } = x;
   const sc = project ? squareLabel(project.name) : null;
   const answer = e.response === 'needsAction' ? 'Not answered' : e.response === 'tentative' ? 'Maybe' : e.response === 'declined' ? 'Declined' : '';
   const mins = (end.getTime() - start.getTime()) / 60000;
-  const short = mins <= 35;
-  const ticks = mins >= 45 && !e.allDay;
+  // Compact grid (Meetings page, Dec 10): about half the height, so ticks and details need longer meetings.
+  const short = mins <= (compact ? 60 : 35);
+  const ticks = mins >= (compact ? 120 : 45) && !e.allDay;
   const tip = [e.summary, `${fmtTime(start)} – ${fmtTime(end)} (yours) · NJ ${hourIn(start, ZONES[0].tz)}–${hourIn(end, ZONES[0].tz)} · Amman ${hourIn(start, ZONES[1].tz)}–${hourIn(end, ZONES[1].tz)}`,
     `${e.attendees} ${e.attendees === 1 ? 'person' : 'people'}${e.organizer ? ' · organizer ' + e.organizer : ''}${answer ? ' · ' + answer : ''}`, e.location].filter(Boolean).join('\n');
   return (
-    <div className={'pt-dm-ev' + (hit ? ' pt-dm-hit' : '') + (over ? ' pt-dm-over' : '') + (short ? ' pt-dm-ev-short' : '') + (e.response === 'needsAction' || e.response === 'tentative' ? ' pt-dm-ev-tent' : '') + (e.response === 'declined' ? ' pt-dm-ev-declined' : '') + (e.kind ? ' pt-dm-ev-' + e.kind : '') + (x.depts.length ? '' : ' pt-dm-untagged') + (ticks ? ' pt-dm-ev-ticks' : '') + (mins < 75 ? ' pt-dm-ev-1line' : '')} style={style} title={tip} role="button" tabIndex={0} data-ev-id={e.id} data-ev-day={x.day} data-ev-title={e.summary}
+    <div className={'pt-dm-ev' + (hit ? ' pt-dm-hit' : '') + (over ? ' pt-dm-over' : '') + (short ? ' pt-dm-ev-short' : '') + (e.response === 'needsAction' || e.response === 'tentative' ? ' pt-dm-ev-tent' : '') + (e.response === 'declined' ? ' pt-dm-ev-declined' : '') + (e.kind ? ' pt-dm-ev-' + e.kind : '') + (x.depts.length ? '' : ' pt-dm-untagged') + (ticks ? ' pt-dm-ev-ticks' : '') + (mins < (compact ? 150 : 75) ? ' pt-dm-ev-1line' : '')} style={style} title={tip} role="button" tabIndex={0} data-ev-id={e.id} data-ev-day={x.day} data-ev-title={e.summary}
       onClick={(ev) => { if ((ev.target as HTMLElement).closest('a')) return; onOpen(); }}
       onKeyDown={(ev) => { if (ev.key === 'Enter') onOpen(); }}>
       <span className="pt-dm-mt">{e.summary}</span>
       <span className="pt-dm-time">{fmtTime(start)}{short ? '' : ` – ${fmtTime(end)}`}</span>
-      {(end.getTime() - start.getTime()) >= 75 * 60000 && (
+      {mins >= (compact ? 150 : 75) && (
         <span className="pt-dm-meta">
           {sc && <span className="pt-dm-tag" title={project!.name}>{sc.code}</span>}
           {e.attendees > 1 && <span>{e.attendees} people</span>}
