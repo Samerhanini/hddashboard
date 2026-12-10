@@ -95,7 +95,7 @@ Env vars (names only — get values from Samer or Vercel, never invent them):
 `ZOHO_PORTAL_ID`, `GOOGLE_SERVICE_ACCOUNT_JSON`, `ROSTER_SPREADSHEET_ID`,
 `ROSTER_SHEET_TAB_ID`, `QBO_CLIENT_ID`, `QBO_CLIENT_SECRET`,
 `QBO_REFRESH_TOKEN`, `QBO_REALM_ID`, `QBO_ENVIRONMENT`, `KV_REST_API_URL`,
-`KV_REST_API_TOKEN` (or Upstash's `UPSTASH_REDIS_REST_URL` / `UPSTASH_REDIS_REST_TOKEN`), `CRM_SHEET_API_KEY`, `CRON_SECRET` (signs Vercel Cron calls; the
+`ZOHO_TASK_WRITES` (`on` lets the Agenda change Zoho tasks; off by default), `KV_REST_API_TOKEN` (or Upstash's `UPSTASH_REDIS_REST_URL` / `UPSTASH_REDIS_REST_TOKEN`), `CRM_SHEET_API_KEY`, `CRON_SECRET` (signs Vercel Cron calls; the
 Proforma nightly pull does nothing without it).
 
 ## Shipping a change
@@ -282,7 +282,9 @@ Proforma nightly pull does nothing without it).
   ✓ (close: the project's own closed status, else the portal's "Closed" 2317912000000016071; Undo puts the old status back),
   ✕ (delete, after "This can't be undone"). Each write reads the task first and stops if its name changed; the project
   must be visible to the person. Needs Zoho token scopes ZohoProjects.tasks.UPDATE + ZohoProjects.tasks.DELETE; without
-  them the route answers "The dashboard's Zoho connection can only read tasks so far". Dragging a Sanad item onto a task list card works again: `/api/agenda-topics` had only accepted
+  them the route answers "The dashboard's Zoho connection can only read tasks so far". **Switched OFF for now** (Aldeeri, Dec 10:
+  "make it read only for now, i think we need samer to adjust that"): the buttons show and the route writes only when the Vercel
+  env var `ZOHO_TASK_WRITES=on` (after Samer reconnects Zoho with the README scope list). Dragging a Sanad item onto a task list card works again: `/api/agenda-topics` had only accepted
   two-letter topic codes (the "Invalid agenda change" error); it now takes the task list name, saved as plain text.
   Weekly forum updates (Dec 10, Mohammad: "some of our departments write weekly updates on projects in forums ...
   mapped 2 ways"): Settings → Agenda has a per-department Hide / Show switch (column F "Forum updates" = On on the
@@ -427,7 +429,7 @@ Proforma nightly pull does nothing without it).
   2026: "yes, give access for a 2 way comm to zoho, to delete or complete is
   fine … or change owner or date is fine"): from the Agenda a Manager+ can close a
   Zoho task (Undo reopens it), delete it (asks first), change its owner, change its
-  due date — `lib/server/zohoTaskWrite.ts`, `/api/agenda/zoho-task`. Nothing else
+  due date — `lib/server/zohoTaskWrite.ts`, `/api/agenda/zoho-task`; OFF until env `ZOHO_TASK_WRITES=on`. Nothing else
   is written to Zoho. Sanad tasks stay in the dashboard and Sanad's sheet, in their own colour.
 - **Never show `budget.cost_per_hour`** (internal staff cost). Billable rates
   only (`invoice` field, falling back to `budget.rate_per_hour`).

@@ -13,6 +13,13 @@ type Any = any;
 /** The portal's own "Closed" status (Standard layout); used when a project has no closed task to copy from. */
 const PORTAL_CLOSED_STATUS = '2317912000000016071';
 
+/**
+ * The on/off switch (Dec 10, 2026, Aldeeri: "ok make it read only for now, i think we need samer to adjust
+ * that"). Zoho task writes are OFF unless the Vercel env var ZOHO_TASK_WRITES is "on". Turn it on only after
+ * Zoho is reconnected with ZohoProjects.tasks.UPDATE + DELETE (README scope list).
+ */
+export const zohoTaskWritesOn = () => (process.env.ZOHO_TASK_WRITES || '').trim().toLowerCase() === 'on';
+
 export class TaskWriteError extends Error {
   constructor(message: string, public status = 400) { super(message); }
 }
