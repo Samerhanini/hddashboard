@@ -29,6 +29,10 @@ export const useProjectHours = (projectId: string | null) =>
 export const useProjectTimeEntries = (projectId: string | null) =>
   useDataset<TimeEntryRow>(projectId ? `/api/projects/${projectId}/time-entries` : null);
 
+/** The people on a Zoho project (Agenda's change-owner picker). */
+export const useProjectPeople = (projectId: string | null) =>
+  useDataset<{ id: string; name: string; email: string }>(projectId ? `/api/projects/${projectId}/people` : null);
+
 export const useProjectRates = (projectId: string | null) =>
   useDataset<ProjectRateRow>(projectId ? `/api/projects/${projectId}/rates` : null);
 
