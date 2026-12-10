@@ -253,7 +253,11 @@ Proforma nightly pull does nothing without it).
   are dragged onto a task list card). Dec 10 (Aldeeri): task lists with no tasks (this week or later)
   are left off; "Starred only" (was "Key only") shows just starred tasks; Run meeting moves the current task list
   into a highlighted, expanded "Now discussing" slot above the board (all its tasks shown), and Next / Previous
-  move the next card into the slot. The Agenda Setup sheet below is kept in place but not read by the board.
+  move the next card into the slot. Later Dec 10 (Aldeeri: "the page is a bit overwhelming"): each card shows only its
+  starred tasks; every other task folds under one "▸ N other tasks · L late" line (Later folds inside it); the Sanad items box
+  shows only when something is waiting; one short legend line; one "My items only" toggle. While a meeting runs, every card stays
+  on the board: the one in the slot is highlighted with a NOW tag, discussed ones get a green tick, and clicking a card jumps to it.
+  The Agenda Setup sheet below is kept in place but not read by the board.
   Since Dec 9 (Aldeeri) the topics per department are set on the **Hanini Hub — Agenda Setup**
   Google Sheet (`1ovQlolRdSnLB18rppHJkClnghyY28FGT-n_RSJRnsek`, owned by Aldeeri, service
   account = viewer; `AGENDA_SETUP_SHEET_ID` overrides; first tab is read;
