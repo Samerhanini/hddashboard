@@ -1459,3 +1459,14 @@ body{padding:12px 24px 24px}
 /* Settings → Agenda: the forum switch row */
 .pt-set-forum{display:flex;flex-wrap:wrap;align-items:center;gap:12px;padding:10px 0;margin-bottom:8px;border-bottom:1px solid var(--color-border-line)}
 .pt-set-forum .pt-set-card-title{flex:1;min-width:240px}
+
+/* Public legal pages (/privacy, /terms): plain readable document, no sign-in. */
+.pt-legal-doc{min-height:100vh;background:var(--color-bg);color:var(--color-fg);font-family:var(--font-anthropic-sans);padding:48px 20px 64px}
+.pt-legal-doc-inner{max-width:680px;margin:0 auto}
+.pt-legal-doc h1{font-family:var(--font-anthropic-serif);font-weight:400;font-size:32px;line-height:1.25;margin:0 0 4px}
+.pt-legal-doc h2{font-size:18px;margin:28px 0 8px}
+.pt-legal-doc p,.pt-legal-doc li{font-size:15px;line-height:1.65;color:var(--color-fg)}
+.pt-legal-doc ul{padding-left:20px}
+.pt-legal-doc .pt-legal-sub{color:var(--color-fg-muted);font-size:14px;margin:0 0 24px}
+.pt-legal-doc .pt-legal-note{margin-top:32px;padding-top:16px;border-top:1px solid var(--color-border-line);color:var(--color-fg-muted);font-size:13px;line-height:1.5}
+.pt-legal-doc a{color:var(--color-fg)}
