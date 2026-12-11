@@ -732,6 +732,24 @@ export interface AppfolioWorkOrderRow {
   completed_on: string;
 }
 
+/** One scheduled recurring job of the Hub (Settings → Recurring, Dec 11, 2026). */
+export interface RecurringJob {
+  id: string;
+  name: string;
+  /** What it does, in one line. */
+  what: string;
+  /** Human schedule, e.g. 'Every hour, midnight–6 AM Eastern'. */
+  schedule: string;
+  /** Where it runs, e.g. the Vercel cron path. */
+  where: string;
+  /** Who runs it: 'Hub' (Vercel Cron), 'Sina', 'Claude'. */
+  agent: string;
+  /** Last completed run, ISO time, '' when it hasn't finished one yet. */
+  lastDone: string;
+  /** What it last worked on, e.g. the scenario name for the nightly pull. */
+  lastDetail: string;
+}
+
 /** What every /api/* read route returns. */
 export interface ApiRows<T> {
   rows: T[];
