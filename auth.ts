@@ -25,6 +25,10 @@ export const authConfigured = !!(process.env.AUTH_SECRET && process.env.AUTH_GOO
  * on the first consent and the calendar keeps working between sign-ins). The
  * access token lives in the encrypted JWT cookie and is only read server-side
  * (lib/server/userGoogle.ts); it is not on the session object.
+ *
+ * The People page's contact cards (Dec 10, 2026) read the signed-in user's own
+ * Gmail the same way (lib/server/gmailActivity.ts): GMAIL_SCOPE below. Sessions
+ * from before it was added need one sign-out/sign-in to grant it.
  */
 declare module '@auth/core/jwt' {
   interface JWT {
@@ -44,6 +48,8 @@ const CALENDAR_SCOPE = 'https://www.googleapis.com/auth/calendar.readonly';
  * Sessions from before this need one sign-out/sign-in to grant it.
  */
 export const CALENDAR_EVENTS_SCOPE = 'https://www.googleapis.com/auth/calendar.events';
+/** Read-only Gmail, for the recent emails on a People contact card (Dec 10, 2026). */
+export const GMAIL_SCOPE = 'https://www.googleapis.com/auth/gmail.readonly';
 /** Read-only company directory, for staff photos on the avatar icons (lib/server/avatars.ts). */
 const DIRECTORY_SCOPE = 'https://www.googleapis.com/auth/directory.readonly';
 /**
@@ -98,7 +104,7 @@ export const { handlers, auth, signIn, signOut } = NextAuth({
           // 'select_account' keeps the account chooser. Without 'consent',
           // Google reused the old grant and the dashboard never got a token.
           prompt: 'consent select_account',
-          scope: `openid email profile ${CALENDAR_SCOPE} ${CALENDAR_EVENTS_SCOPE} ${DIRECTORY_SCOPE} ${DRIVE_SCOPE}`,
+          scope: `openid email profile ${CALENDAR_SCOPE} ${CALENDAR_EVENTS_SCOPE} ${DIRECTORY_SCOPE} ${DRIVE_SCOPE} ${GMAIL_SCOPE}`,
           access_type: 'offline',
         },
       },
