@@ -5,7 +5,7 @@ import { legalDeptForProject } from '@/lib/rules';
 import { forumOn, parseAgendaMap, type AgendaMap, type AgendaSettingsRow } from '@/lib/agendaSettings';
 import AgendaTopicMapper, { type TaskListInfo } from './AgendaTopicMapper';
 import { useEffect, useRef, useState } from 'react';
-import { ACCESS_LEVELS, FEATURE_ACCESS, FEATURES, featurePeople, type AccessLevel, type AccessRule, type Feature, type FeatureAccess, type FeatureRule, type ProjectRow } from '@/lib/types';
+import { ACCESS_LEVELS, FEATURE_ACCESS, FEATURES, featurePeople, type AccessLevel, type AccessRule, type Feature, type FeatureAccess, type FeatureRule, type ProjectRow, type RecurringJob } from '@/lib/types';
 import { useDataset } from '@/lib/useDataset';
 import { useDashboard } from '../DashboardContext';
 import Avatar from '../Avatar';
@@ -21,13 +21,14 @@ const toDraft = (r: AccessRule): Draft => ({
   role: r.role,
 });
 
-type SettingsTab = 'people' | 'departments' | 'features' | 'agenda' | 'connections' | 'activity';
+type SettingsTab = 'people' | 'departments' | 'features' | 'agenda' | 'connections' | 'recurring' | 'activity';
 const TABS: { value: SettingsTab; label: string }[] = [
   { value: 'people', label: 'People' },
   { value: 'departments', label: 'Departments' },
   { value: 'features', label: 'Features' },
   { value: 'agenda', label: 'Agenda' },
   { value: 'connections', label: 'Connections' },
+  { value: 'recurring', label: 'Recurring' },
   { value: 'activity', label: 'Activity' },
 ];
 const TAB_KEY = 'pt-settings-tab';
@@ -336,6 +337,7 @@ export default function SettingsView({ onBack }: { onBack: () => void }) {
       {tab === 'features' && <FeaturesPanel people={acc.status === 'ok' ? acc.data : []} />}
       {tab === 'agenda' && <AgendaPanel />}
       {tab === 'connections' && <ConnectionsPanel />}
+      {tab === 'recurring' && <RecurringPanel />}
       {tab === 'activity' && <ActivityPanel people={acc.status === 'ok' ? acc.data : []} />}
     </div>
   );
@@ -586,6 +588,51 @@ function ConnectionsPanel() {
             ))}
           </div>
         </>
+      )}
+    </>
+  );
+}
+
+/**
+ * Settings — Recurring (Dec 11, 2026): the Hub's scheduled recurring jobs
+ * (Vercel Cron). Read-only: the schedule itself lives in the app's setup
+ * (vercel.json); the last finished run comes from the nightly pull's state tab.
+ */
+function RecurringPanel() {
+  const rs = useDataset<RecurringJob>('/api/recurring');
+  const fmtDone = (iso: string) => {
+    if (!iso) return '';
+    const d = new Date(iso);
+    if (Number.isNaN(d.getTime())) return '';
+    return d.toLocaleString('en-US', { timeZone: 'America/New_York', month: 'short', day: 'numeric', hour: 'numeric', minute: '2-digit' });
+  };
+  return (
+    <>
+      <p className="pt-subpage-note">
+        The jobs that run on a schedule for the company. Nothing here changes anything — the schedule lives in the app’s setup.
+        {' '}<button type="button" className="pt-acc-retry" onClick={() => rs.refresh()}>Check again</button>
+      </p>
+      {rs.status === 'error' && <p className="pt-subpage-err">{rs.message}</p>}
+      {rs.status !== 'ok' ? (rs.status !== 'error' && <p className="pt-subpage-note">Loading…</p>) : (
+        rs.data.length === 0 ? (
+          <p className="pt-subpage-note">No recurring jobs scheduled.</p>
+        ) : (
+          <div className="pt-set-grid">
+            {rs.data.map((j) => (
+              <div key={j.id} className="pt-set-card">
+                <div className="pt-set-card-head">
+                  <div className="pt-set-card-title">
+                    <div className="pt-acc-name">{j.name}</div>
+                    <div className="pt-feat-note">{j.schedule}</div>
+                  </div>
+                  <span className="pt-conn-pill pt-conn-ok">{j.agent}</span>
+                </div>
+                <div className="pt-set-card-body">{j.what}</div>
+                <div className="pt-feat-note">{j.where}{j.lastDone ? ` · Last finished ${fmtDone(j.lastDone)}${j.lastDetail ? ` — ${j.lastDetail}` : ''}` : j.agent === 'Hub' ? ' · Hasn’t finished a run yet.' : ''}</div>
+              </div>
+            ))}
+          </div>
+        )
       )}
     </>
   );
