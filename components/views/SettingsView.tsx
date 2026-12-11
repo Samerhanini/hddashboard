@@ -619,16 +619,16 @@ function RecurringPanel() {
         ) : (
           <div className="pt-set-grid">
             {rs.data.map((j) => (
-              <div key={j.id} className="pt-set-card">
+              <div key={j.id} className="pt-set-card" style={j.stopped ? { opacity: 0.6 } : undefined}>
                 <div className="pt-set-card-head">
                   <div className="pt-set-card-title">
                     <div className="pt-acc-name">{j.name}</div>
                     <div className="pt-feat-note">{j.schedule}</div>
                   </div>
-                  <span className="pt-conn-pill pt-conn-ok">{j.agent}</span>
+                  <span className={`pt-conn-pill ${j.stopped ? 'pt-conn-off' : 'pt-conn-ok'}`}>{j.stopped ? `${j.agent} · Stopped` : j.agent}</span>
                 </div>
                 <div className="pt-set-card-body">{j.what}</div>
-                <div className="pt-feat-note">{j.where}{j.lastDone ? ` · Last finished ${fmtDone(j.lastDone)}${j.lastDetail ? ` — ${j.lastDetail}` : ''}` : j.agent === 'Hub' ? ' · Hasn’t finished a run yet.' : ''}</div>
+                <div className="pt-feat-note">{j.where}{j.lastDone ? ` · Last finished ${fmtDone(j.lastDone)}${j.lastDetail ? ` — ${j.lastDetail}` : ''}` : j.agent === 'Hub' && !j.stopped ? ' · Hasn’t finished a run yet.' : ''}</div>
               </div>
             ))}
           </div>
