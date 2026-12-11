@@ -331,6 +331,39 @@ export interface CrmContactRow {
 export const PEOPLE_SECTIONS = ['Development', 'Design', 'Construction', 'Property Management'] as const;
 export type PeopleSection = (typeof PEOPLE_SECTIONS)[number];
 
+/** One recent email with a contact, from the signed-in user's own Gmail. */
+export interface ContactEmailItem {
+  from: string;
+  subject: string;
+  date: string;
+  snippet?: string;
+}
+
+/** Issue-task status; dots reuse the Agenda colors (Open green, In Progress yellow, In Review red). */
+export type ContactIssueStatus = 'Open' | 'In Progress' | 'In Review';
+
+export interface ContactIssueTask {
+  title: string;
+  status: ContactIssueStatus;
+}
+
+/** One issue on a contact card, with the tasks attached to it. */
+export interface ContactIssue {
+  title: string;
+  tasks: ContactIssueTask[];
+}
+
+/** Recent activity for one People contact (GET /api/contact-activity). */
+export interface ContactActivity {
+  email: string;
+  emails: ContactEmailItem[];
+  /** Calls are always [] for now: no calls are logged in Zoho for any contact. */
+  calls: [];
+  issues: ContactIssue[];
+  /** 'live' once Gmail answered, 'unavailable' when the sign-in has no Gmail token yet. */
+  source: 'live' | 'unavailable';
+}
+
 export interface AgendaNoteRow {
   id: string;
   project: string;
