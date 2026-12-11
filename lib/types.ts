@@ -536,7 +536,7 @@ export type Feature = View | 'sanad' | 'timesheets' | 'dept-meetings';
 export type FeatureAccess = 'everyone' | 'selected' | 'admins';
 
 export const FEATURES: { value: Feature; label: string; note?: string; /** Access when the Features tab has no row for it (Everyone if unset). */ defaultAccess?: FeatureAccess }[] = [
-  { value: 'overview', label: 'People' },
+  { value: 'overview', label: 'Team' },
   { value: 'agenda', label: 'Agenda' },
   { value: 'meetings', label: 'Meetings', note: 'button inside Agenda' },
   { value: 'schedule', label: 'Schedule' },
