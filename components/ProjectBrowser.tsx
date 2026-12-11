@@ -5,6 +5,7 @@ import { format } from 'd3';
 import { afMatch, deptBadgeInverted, isOpportunityProject, portfolioMatches, deptFamilyProjects, homeDeptOf, projectBadge, qbMatch, rowDept, tileTitle } from '@/lib/rules';
 import { DEPT_COLORS } from '@/lib/types';
 import { useAfLoans, useAfSpend, useQbAr, useQbSales } from '@/lib/hooks';
+import { qbCompanyForDept } from '@/lib/qbCompanies';
 import type { ProjectRow } from '@/lib/types';
 import { useDashboard } from './DashboardContext';
 
@@ -75,14 +76,15 @@ export default function ProjectBrowser() {
   );
 }
 
-/** In the Finance view, tiles with QuickBooks (UC) or AppFolio (HD) activity are highlighted green. */
+/** In the Finance view, tiles with QuickBooks (the department's company) or AppFolio (HD) activity are highlighted green. */
 function useDashboardWithFinance() {
   const ctx = useDashboard();
   const finOn = ctx.view === 'finance';
   // Only fetched while the Finance view is open, for the department that uses it.
-  const qs = useQbSales(finOn && ctx.dept === 'UC'), qa = useQbAr(finOn && ctx.dept === 'UC');
+  const qbCo = finOn ? qbCompanyForDept(ctx.dept)?.key ?? null : null;
+  const qs = useQbSales(qbCo), qa = useQbAr(qbCo);
   const as = useAfSpend(finOn && ctx.dept === 'HD'), al = useAfLoans(finOn && ctx.dept === 'HD');
-  const qbOn = finOn && ctx.dept === 'UC' && qs.status === 'ok' && qa.status === 'ok';
+  const qbOn = !!qbCo && qs.status === 'ok' && qa.status === 'ok';
   const afOn = finOn && ctx.dept === 'HD' && as.status === 'ok' && al.status === 'ok';
   const hasFinance = (p: ProjectRow) => {
     if (!finOn) return false;

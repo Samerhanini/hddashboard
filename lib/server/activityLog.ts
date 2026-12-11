@@ -8,7 +8,7 @@ import { matrixAddTab, matrixValuesAppend, matrixValuesGet, matrixValuesUpdate, 
 const TAB = 'Activity Log';
 const HEADER = ['When', 'By', 'Area', 'Target', 'Change'];
 
-export type ActivityArea = 'Access' | 'Features' | 'Agenda';
+export type ActivityArea = 'Access' | 'Features' | 'Agenda' | 'Connections';
 export interface ActivityRow { when: string; by: string; area: string; target: string; change: string }
 
 async function readTab(range: string): Promise<unknown[][] | null> {

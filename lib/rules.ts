@@ -319,15 +319,33 @@ export function canSeeProperties(rule: AccessRule | null): boolean {
   return depts.includes('ALL') || projs.includes('ALL') || depts.includes('SK');
 }
 
-/** ptQbMatch: "UC153...-J04..." -> the QuickBooks customer starting "153 " and containing "J04". */
+/**
+ * qbMatch: the QuickBooks customer row for a project. Projects are named like UC153HAL-J04-CON
+ * (building 153, street HAL…, job J04); QuickBooks customers like "153 Halsey J04 …" or a job
+ * under a parent customer ("153 Halsey:J04 …"). The building number must lead the name (or its
+ * parent); the job number must appear when the project has one (J4 = J04); without a job the
+ * street must match too (HD744BRO → "744 Broad…") and a parent's "Total for …" row is preferred.
+ */
 export function qbMatch<T extends QbSalesRow | QbArRow>(rows: T[] | null | undefined, p: ProjectRow | null | undefined): T | null {
   if (!rows || !p) return null;
   const n = String(p.name || '').toUpperCase();
-  const m1 = n.match(/^[A-Z]{2}(\d+)/);
-  const m2 = n.match(/-(J\d+)/);
-  if (!m1 || !m2) return null;
-  const num = m1[1], job = m2[1];
-  return rows.find((r) => !r.is_total && new RegExp('^' + num + '\\s').test(r.customer) && new RegExp('\\b' + job + '\\b', 'i').test(r.customer)) || null;
+  const m1 = n.match(/^[A-Z]{2}(\d+)([A-Z]*)/);
+  if (!m1) return null;
+  const num = m1[1], street = m1[2].slice(0, 3);
+  const jm = n.match(/-J0*(\d+)\b/);
+  const job = jm ? jm[1] : null;
+  const numRe = new RegExp('^' + num + '\\b');
+  const jobRe = job ? new RegExp('\\bJ0*' + job + '\\b', 'i') : null;
+  const streetRe = street ? new RegExp('^' + num + '\\s+' + street, 'i') : null;
+  const full = (r: T) => String(r.full_name || r.customer || '');
+  const segs = (r: T) => full(r).split(':').map((x) => x.replace(/^Total for\s+/i, '').trim());
+  const top = (r: T) => segs(r)[0];
+  if (jobRe) {
+    return rows.find((r) => !r.is_total && segs(r).some((x) => numRe.test(x)) && jobRe.test(r.customer)) || null;
+  }
+  if (!streetRe) return null;
+  const hits = rows.filter((r) => streetRe.test(top(r)) && !/\bJ\d+\b/i.test(full(r).split(':').slice(1).join(':') || ''));
+  return hits.find((r) => r.is_total) || hits.find((r) => !r.full_name || !r.full_name.includes(':')) || null;
 }
 
 /** ptAfKey: "HD609BRO-..." -> { num: '609', abbr: 'BRO' }. */

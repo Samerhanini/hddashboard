@@ -243,9 +243,18 @@ Proforma nightly pull does nothing without it).
   (as of 2026-12-05). Fresh exports come from AppFolio CSVs via the local
   scripts `build_appfolio_snapshots.py` / `build_appfolio_sk_snapshots.py`
   (kept in the repo root, never deployed).
-- **QuickBooks Online** (UrbanCore Builders LLC): sales + A/R, figures for UC
-  projects only. **Sales/AR are still sample data** — the live connection is
-  the one unconnected piece.
+- **QuickBooks Online** (Dec 11, 2026, Samer: "connect each UC project finance tab to UC QB account"
+  + "urban core, brick studios, Hanini development, and hanini group", all under one QuickBooks
+  accountant login): one QuickBooks app for the hub (`QBO_CLIENT_ID` / `QBO_CLIENT_SECRET`), four
+  companies in `lib/qbCompanies.ts` (UC → Urban Core, BS → Brick Studios, HD → Hanini Development,
+  HG → Hanini Group, no department yet). Each is connected once in Settings → Connections (Connect opens
+  QuickBooks in a new tab; Super Admin/Admin; `/api/quickbooks/connect|callback|disconnect`); company id
+  + rotating refresh token + shared access token live in KV (`qbo:<KEY>:*`, `lib/server/quickbooks.ts`).
+  Read only: the hub only runs the CustomerSales and AgedReceivables reports (`/api/quickbooks/sales|ar
+  ?company=`, cached 10 min). The project Finance tab shows the department's company (QuickBooks card now
+  shows for HD too, above AppFolio). Matching (`qbMatch`): building number + job number (UC153HAL-J04 →
+  "153 Halsey J04" or "153 Halsey:J04 …"); without a job, building + street, parent total preferred.
+  Until Urban Core is connected it shows sample rows; the others show "not connected yet".
 - **Meetings tab**: Gemini "Notes by Gemini" docs from the Google Meet Drive
   folder, parsed into summary + next steps. 8 notes are still unreadable (403,
   not shared with the service account); ~1/3 of notes are owned by others.
@@ -498,7 +507,7 @@ rename to codes · #55 Settings team list name-only · #54 Tier 1 icons redo.
 - **Logo**: recommended direction is to keep the red "h" and build the hub
   into the letter (arch as hub node with spokes); a concept image exists but a
   designer must vectorize it before it can replace `app/icon.png`.
-- **QuickBooks sales/AR still sample** (see above).
+- **QuickBooks**: code ready for four companies; Samer creates the QuickBooks app + connects each company (see Data sources).
 - **8 Gemini meeting notes still 403** (share them, or domain-wide delegation
   via `GOOGLE_IMPERSONATE_USER`).
 - **HG team Access rows**: 21 people seeded Dec 4; only Samer's row (Super

@@ -5,6 +5,8 @@ import { loadAfSpend } from './finance';
 import { hdfmValuesGet, matrixValuesGet, sheetsReady, sheetsValuesGet, valuesBatchGet, rosterTab } from './googleSheets';
 import { sanadSpreadsheetId } from './sanad';
 import { hasScope, userGoogleAccess } from './userGoogle';
+import { QB_COMPANIES } from '../qbCompanies';
+import { qboAppReady, qboGet, qbConnection } from './quickbooks';
 import { projectsBase, zohoApiDomain, zohoGet, zohoReady } from './zoho';
 
 // Settings → Connections (Dec 10, 2026): is each outside service answering
@@ -25,6 +27,8 @@ export interface Connection {
   ms?: number;
   /** Technical reason for an error (no secrets), shown on hover only. */
   why?: string;
+  /** QuickBooks company cards: Connect / Disconnect buttons. */
+  qb?: { company: string; connected: boolean; canConnect: boolean };
 }
 
 const TIMEOUT = 10_000;
@@ -75,8 +79,13 @@ async function serviceChecks(): Promise<Connection[]> {
       async () => { await valuesBatchGet(sanadSpreadsheetId(), ['Tasks!A1:A1']); return 'Working normally'; }),
     probe('hdfm', 'HDFM model', 'Proforma tab', sheetsReady(), noSheets,
       async () => { await hdfmValuesGet('Client Input!A1:A1'); return 'Working normally'; }),
-    probe('quickbooks', 'QuickBooks', 'Finance sales and A/R (UrbanCore)', true, '',
-      async () => 'Not connected yet, so Finance shows example sales and A/R').then((c) => ({ ...c, state: 'sample' as const })),
+    ...QB_COMPANIES.map((c) => qbConnection(c.key).catch(() => null).then((conn) =>
+      probe(`quickbooks-${c.key}`, `QuickBooks · ${c.name}`,
+        c.depts.length ? `Finance tab for ${c.depts.filter((d) => !d.endsWith('O')).join(', ')} projects (read only)` : 'Group-level figures (read only)',
+        !!conn,
+        !qboAppReady() ? 'Not connected. The hub’s QuickBooks app isn’t set up on the server yet.' : 'Not connected yet. Click Connect and pick this company in QuickBooks.',
+        async () => { await qboGet(c.key, `companyinfo/${conn!.realmId}`); return `Working normally${conn!.companyName ? ` · ${conn!.companyName}` : ''}`; })
+        .then((r): Connection => ({ ...r, qb: { company: c.key, connected: !!conn, canConnect: qboAppReady() } })))),
     probe('appfolio', 'AppFolio', 'Properties page (Skye)', true, '',
       async () => {
         const s = await loadAfSpend();

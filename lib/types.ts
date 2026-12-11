@@ -263,12 +263,18 @@ export interface ProjectRateRow {
 
 export interface QbSalesRow {
   customer: string;
+  /** "Parent:Job" path in QuickBooks (live rows only). */
+  full_name?: string;
+  /** QuickBooks customer id (live rows only). */
+  id?: string;
   is_total: boolean;
   total_sales: number;
 }
 
 export interface QbArRow {
   customer: string;
+  full_name?: string;
+  id?: string;
   is_total: boolean;
   current: number;
   d1_30: number;

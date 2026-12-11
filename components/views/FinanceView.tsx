@@ -4,28 +4,33 @@ import * as d3 from 'd3';
 import { afMatch, COLORS, qbMatch } from '@/lib/rules';
 import { useAfLoans, useAfSpend, useQbAr, useQbSales } from '@/lib/hooks';
 import type { AppfolioLoanRow, AppfolioSpendRow } from '@/lib/types';
+import { qbCompanyForDept } from '@/lib/qbCompanies';
 import { useDashboard } from '../DashboardContext';
 
 const fmtNum = d3.format(',');
 const fmtUsd = d3.format('$,.0f');
 
-/** QuickBooks card (qbTitle + qbBody). Shown for UC and BS; figures only for UC. */
+/** QuickBooks card: the project's figures from its department's QuickBooks company (lib/qbCompanies.ts). */
 export function QuickBooksCard() {
   const { project, dept, selectView, hasFeature } = useDashboard();
-  const s = useQbSales(), a = useQbAr();
-  const loading = s.status === 'loading' || a.status === 'loading';
+  const co = qbCompanyForDept(dept);
+  const s = useQbSales(co?.key ?? null), a = useQbAr(co?.key ?? null);
+  const loading = !!co && (s.status === 'loading' || a.status === 'loading');
+  const live = s.source === 'live';
 
   let body: React.ReactNode = null;
   const msg = (t: string) => <div className="pt-empty">{t}</div>;
-  if (loading) body = null;
-  else if (s.status === 'error' || a.status === 'error') body = msg('Failed to load');
+  if (!co) body = msg('This department has no QuickBooks company linked to the hub.');
+  else if (loading) body = null;
+  else if (s.status === 'error' || a.status === 'error') body = msg('Couldn’t load QuickBooks right now. Try again in a minute.');
   else if (project && s.status === 'ok' && a.status === 'ok') {
-    if (dept !== 'UC') body = msg('QuickBooks is connected to UrbanCore Builders LLC, so figures appear for UC projects only.');
+    if (s.source === 'sample' && !s.data.length) body = msg(`${co.name} isn’t connected to the hub yet. An admin can connect it in Settings → Connections.`);
     else {
       const sale = qbMatch(s.data, project), ar = qbMatch(a.data, project);
-      if (!sale && !ar) body = msg('No QuickBooks customer matches this project. QuickBooks names UC jobs like “153 Halsey J04”, matched by building number and job number.');
+      if (!sale && !ar) body = msg(`No ${co.name} QuickBooks customer matches this project. Customers are matched by building number and job number, e.g. UC153HAL-J04 → “153 Halsey J04”.`);
       else {
-        const cust = (sale || ar)!.customer;
+        const cust = (sale || ar)!;
+        const custName = String(cust.full_name || cust.customer).replace(/^Total for\s+/i, '');
         const buckets: [string, number][] = ar ? [['Current', ar.current], ['1–30 days', ar.d1_30], ['31–60 days', ar.d31_60], ['61–90 days', ar.d61_90], ['91+ days', ar.d91_plus]] : [];
         const colors = ['var(--color-good, #3c8d5a)', COLORS[0], COLORS[1 % COLORS.length], 'var(--color-warn)', 'var(--color-bad)'];
         body = (
@@ -45,7 +50,7 @@ export function QuickBooksCard() {
                 </div>
               </>
             )}
-            <div className="pt-empty">QuickBooks customer: {cust}</div>
+            <div className="pt-empty">QuickBooks customer: {custName}</div>
           </>
         );
       }
@@ -60,7 +65,7 @@ export function QuickBooksCard() {
           {hasFeature('resources') && <button type="button" className="pt-print-btn" onClick={() => selectView('resources')}>Resources</button>}
         </div>
       </div>
-      <p className="pt-sub">From QuickBooks Online · UrbanCore Builders LLC · all dates</p>
+      <p className="pt-sub">{co ? `From QuickBooks Online · ${co.name} · all dates${live ? '' : s.status === 'ok' && s.data.length ? ' · sample data' : ''}` : 'QuickBooks Online'}</p>
       <div className={loading ? 'dash-skeleton' : undefined} style={loading ? { minHeight: 80 } : undefined}>{body}</div>
     </section>
   );
