@@ -402,6 +402,29 @@ body{margin:0;background:var(--color-bg);padding:24px}
 .pt-people-cat{font:inherit;font-size:var(--cds-font-size-caption);color:var(--color-fg-muted);background:var(--color-panel);border:1px solid var(--color-border-line);border-radius:999px;padding:2px 10px;cursor:pointer}
 .pt-people-cat:hover{color:var(--color-fg);border-color:var(--color-fg-muted)}
 .pt-people-cat-on{color:var(--color-fg);border-color:var(--color-fg);box-shadow:inset 0 0 0 1px var(--color-fg)}
+/* People contact cards (Dec 10, 2026): one card per contact, expanding to recent activity. */
+.pt-people-cards{display:flex;flex-direction:column;gap:8px;margin-top:12px}
+.pt-people-card{background:var(--color-panel);border:1px solid var(--color-border-line);border-radius:var(--cds-radius);overflow:hidden}
+.pt-people-card-head{display:flex;flex-wrap:wrap;align-items:baseline;gap:2px 12px;width:100%;background:none;border:0;padding:12px 14px;cursor:pointer;font:inherit;color:var(--color-fg);text-align:left}
+.pt-people-card-head:hover{border-color:var(--color-fg-muted)}
+.pt-people-card-chev{flex:none;color:var(--color-fg-muted)}
+.pt-people-card-name{font-weight:var(--cds-font-weight-medium)}
+.pt-people-card-meta{color:var(--color-fg-muted);font-size:var(--cds-font-size-caption)}
+.pt-people-card-body{border-top:1px solid var(--color-border-line);padding:12px 14px}
+.pt-people-act{display:flex;flex-direction:column;gap:16px}
+.pt-people-act-h{font-size:var(--cds-font-size-caption);font-weight:600;letter-spacing:.06em;text-transform:uppercase;color:var(--color-fg-muted);margin:0 0 6px}
+.pt-people-act .pt-empty{padding:0}
+.pt-people-act-list{list-style:none;margin:0;padding:0;display:flex;flex-direction:column;gap:6px}
+.pt-people-act-mail{display:flex;flex-direction:column;gap:2px}
+.pt-people-act-mail-top{display:flex;justify-content:space-between;gap:12px}
+.pt-people-act-mail-from{font-weight:var(--cds-font-weight-medium);min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.pt-people-act-mail-date{flex:none;color:var(--color-fg-muted);font-size:var(--cds-font-size-caption)}
+.pt-people-act-mail-sub{min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.pt-people-act-mail-snip{color:var(--color-fg-muted);font-size:var(--cds-font-size-caption);overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.pt-people-issue{margin-bottom:8px}
+.pt-people-issue:last-child{margin-bottom:0}
+.pt-people-issue-title{font-weight:var(--cds-font-weight-medium);margin:0 0 4px}
+.pt-people-issue-status{color:var(--color-fg-muted);font-size:var(--cds-font-size-caption);margin-left:8px}
 .pt-portfolio-btns{display:flex;flex-wrap:wrap;gap:6px}
 .pt-portfolio-btns .pt-square{font-size:15px;font-weight:600}
 .pt-square-portfolio-hg{--sq:#2f6fbd}
