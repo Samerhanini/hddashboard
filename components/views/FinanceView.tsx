@@ -30,7 +30,7 @@ export function QuickBooksCard() {
       if (!sale && !ar) body = msg(`No ${co.name} QuickBooks customer matches this project. Customers are matched by building number and job number, e.g. UC153HAL-J04 → “153 Halsey J04”.`);
       else {
         const cust = (sale || ar)!;
-        const custName = String(cust.full_name || cust.customer).replace(/^Total for\s+/i, '');
+        const custName = String(cust.full_name || cust.customer).replace(/^Total(\s+for)?\s+/i, '');
         const buckets: [string, number][] = ar ? [['Current', ar.current], ['1–30 days', ar.d1_30], ['31–60 days', ar.d31_60], ['61–90 days', ar.d61_90], ['91+ days', ar.d91_plus]] : [];
         const colors = ['var(--color-good, #3c8d5a)', COLORS[0], COLORS[1 % COLORS.length], 'var(--color-warn)', 'var(--color-bad)'];
         body = (

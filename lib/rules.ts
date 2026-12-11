@@ -321,10 +321,13 @@ export function canSeeProperties(rule: AccessRule | null): boolean {
 
 /**
  * qbMatch: the QuickBooks customer row for a project. Projects are named like UC153HAL-J04-CON
- * (building 153, street HAL…, job J04); QuickBooks customers like "153 Halsey J04 …" or a job
- * under a parent customer ("153 Halsey:J04 …"). The building number must lead the name (or its
- * parent); the job number must appear when the project has one (J4 = J04); without a job the
- * street must match too (HD744BRO → "744 Broad…") and a parent's "Total for …" row is preferred.
+ * (building 153, street HAL…, job J04). In UrbanCore's QuickBooks (checked Dec 11, 2026) jobs are
+ * projects under the building's LLC: "153 Halsey Street LLC" → "153 Halsey J04 (3rd&4th Floors)";
+ * buildings without jobs are a single customer ("77 University Urban Renewal LLC").
+ * - With a job: the job row whose name has the building number and the job (J4 = J04).
+ * - Otherwise, or when QuickBooks has no jobs at all under that building: the building's customer
+ *   (building number + first 3 letters of the street), its "Total …" row when it has jobs.
+ * A building that has jobs, but not this one, gives no match (its total would be other jobs' money).
  */
 export function qbMatch<T extends QbSalesRow | QbArRow>(rows: T[] | null | undefined, p: ProjectRow | null | undefined): T | null {
   if (!rows || !p) return null;
@@ -335,17 +338,20 @@ export function qbMatch<T extends QbSalesRow | QbArRow>(rows: T[] | null | undef
   const jm = n.match(/-J0*(\d+)\b/);
   const job = jm ? jm[1] : null;
   const numRe = new RegExp('^' + num + '\\b');
-  const jobRe = job ? new RegExp('\\bJ0*' + job + '\\b', 'i') : null;
-  const streetRe = street ? new RegExp('^' + num + '\\s+' + street, 'i') : null;
-  const full = (r: T) => String(r.full_name || r.customer || '');
-  const segs = (r: T) => full(r).split(':').map((x) => x.replace(/^Total for\s+/i, '').trim());
-  const top = (r: T) => segs(r)[0];
-  if (jobRe) {
-    return rows.find((r) => !r.is_total && segs(r).some((x) => numRe.test(x)) && jobRe.test(r.customer)) || null;
+  const strip = (x: string) => x.replace(/^Total(\s+for)?\s+/i, '').trim();
+  const segs = (r: T) => String(r.full_name || r.customer || '').split(':').map(strip);
+  const isJob = (x: string) => /\bJ\d+\b/i.test(x);
+  if (job) {
+    const jobRe = new RegExp('\\bJ0*' + job + '\\b', 'i');
+    const hit = rows.find((r) => !r.is_total && segs(r).some((x) => numRe.test(x)) && jobRe.test(r.customer));
+    if (hit) return hit;
   }
-  if (!streetRe) return null;
-  const hits = rows.filter((r) => streetRe.test(top(r)) && !/\bJ\d+\b/i.test(full(r).split(':').slice(1).join(':') || ''));
-  return hits.find((r) => r.is_total) || hits.find((r) => !r.full_name || !r.full_name.includes(':')) || null;
+  if (!street) return null;
+  const streetRe = new RegExp('^' + num + '\\s+' + street, 'i');
+  const building = rows.filter((r) => { const s = segs(r); return streetRe.test(s[0]) && s.length === 1 && !isJob(s[0]); });
+  const hasJobs = rows.some((r) => { const s = segs(r); return streetRe.test(s[0]) && s.slice(1).some(isJob); });
+  if (job && hasJobs) return null;
+  return building.find((r) => r.is_total) || building[0] || null;
 }
 
 /** ptAfKey: "HD609BRO-..." -> { num: '609', abbr: 'BRO' }. */
