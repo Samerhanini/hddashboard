@@ -26,7 +26,7 @@ interface SectionDef {
 const SECTIONS: SectionDef[] = [
   { id: 'project-overview', view: 'overview', Component: OverviewView },
   { id: 'project-hours', view: 'resources', Component: ResourcesView },
-  { id: 'project-quickbooks', view: 'finance', hide: ['HD'], Component: QuickBooksCard },
+  { id: 'project-quickbooks', view: 'finance', Component: QuickBooksCard },
   { id: 'project-appfolio', view: 'finance', only: ['HD'], Component: AppFolioCard },
   { id: 'project-phases', view: 'schedule', Component: ScheduleView },
   { id: 'project-meetings', view: 'meetings', Component: MeetingsView },

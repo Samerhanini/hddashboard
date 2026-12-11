@@ -551,7 +551,7 @@ function FeaturesPanel({ people }: { people: AccessRule[] }) {
   );
 }
 
-type Connection = { id: string; name: string; uses: string; state: 'ok' | 'error' | 'off' | 'sample'; detail: string; ms?: number; why?: string };
+type Connection = { id: string; name: string; uses: string; state: 'ok' | 'error' | 'off' | 'sample'; detail: string; ms?: number; why?: string; qb?: { company: string; connected: boolean; canConnect: boolean } };
 const CONN_LABEL: Record<Connection['state'], string> = { ok: 'Working', error: 'Not working', off: 'Not set up', sample: 'Not live' };
 
 /**
@@ -562,16 +562,35 @@ const CONN_LABEL: Record<Connection['state'], string> = { ok: 'Working', error: 
 function ConnectionsPanel() {
   const cs = useDataset<Connection>('/api/connections');
   const bad = cs.data.filter((c) => c.state === 'error').length;
+  const [qbBusy, setQbBusy] = useState('');
+  const [qbErr, setQbErr] = useState('');
+  // QuickBooks Connect opens in a new tab; check again when the person comes back.
+  const refresh = cs.refresh;
+  useEffect(() => {
+    const onFocus = () => refresh();
+    window.addEventListener('focus', onFocus);
+    return () => window.removeEventListener('focus', onFocus);
+  }, [refresh]);
+  const qbDisconnect = async (c: Connection) => {
+    if (!c.qb || !window.confirm(`Disconnect ${c.name.replace(/^QuickBooks · /, '')} from QuickBooks? Its Finance figures stop until someone connects it again.`)) return;
+    setQbBusy(c.qb.company); setQbErr('');
+    try {
+      const res = await fetch('/api/quickbooks/disconnect?company=' + encodeURIComponent(c.qb.company), { method: 'POST' });
+      if (!res.ok) setQbErr(((await res.json().catch(() => ({}))) as { error?: string }).error || 'Couldn’t disconnect right now.');
+    } finally { setQbBusy(''); refresh(); }
+  };
   return (
     <>
       <p className="pt-subpage-note">
         Is everything the dashboard reads from working right now? Green is good; red needs a look.
-        Nothing here changes anything.{' '}
+        Checking changes nothing. QuickBooks companies have a Connect button: sign in to QuickBooks and pick
+        that company (the hub only reads it).{' '}
         <button type="button" className="pt-acc-retry" onClick={() => cs.refresh()}>Check again</button>
       </p>
       {cs.status === 'error' && <p className="pt-subpage-err">{cs.message}</p>}
       {cs.status !== 'ok' ? (cs.status !== 'error' && <p className="pt-subpage-note">Checking…</p>) : (
         <>
+          {qbErr && <p className="pt-subpage-err">{qbErr}</p>}
           {bad > 0 && <p className="pt-subpage-err">{bad} connection{bad === 1 ? ' is' : 's are'} not working.</p>}
           <div className="pt-set-grid">
             {cs.data.map((c) => (
@@ -584,6 +603,18 @@ function ConnectionsPanel() {
                   <span className={'pt-conn-pill pt-conn-' + c.state}>{CONN_LABEL[c.state]}</span>
                 </div>
                 <div className="pt-set-card-body" title={c.why}>{c.detail}</div>
+                {c.qb && c.qb.canConnect && (
+                  <div className="pt-set-card-body" style={{ display: 'flex', gap: 8 }}>
+                    <a className="pt-print-btn" href={'/api/quickbooks/connect?company=' + encodeURIComponent(c.qb.company)} target="_blank" rel="noopener">
+                      {c.qb.connected ? 'Reconnect' : 'Connect'}
+                    </a>
+                    {c.qb.connected && (
+                      <button type="button" className="pt-print-btn" disabled={qbBusy === c.qb.company} onClick={() => qbDisconnect(c)}>
+                        {qbBusy === c.qb.company ? 'Disconnecting…' : 'Disconnect'}
+                      </button>
+                    )}
+                  </div>
+                )}
               </div>
             ))}
           </div>

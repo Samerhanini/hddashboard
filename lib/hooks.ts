@@ -44,8 +44,8 @@ export const useProjectRates = (projectId: string | null) =>
 /** projects: every Zoho project (name, status, portfolio) — the LOI Project Name search. */
 export const useProjects = (on = true) => useDataset<ProjectRow>(on ? '/api/projects' : null);
 
-export const useQbSales = (on = true) => useDataset<QbSalesRow>(on ? '/api/quickbooks/sales' : null);
-export const useQbAr = (on = true) => useDataset<QbArRow>(on ? '/api/quickbooks/ar' : null);
+export const useQbSales = (company: string | null = 'UC') => useDataset<QbSalesRow>(company ? '/api/quickbooks/sales?company=' + encodeURIComponent(company) : null);
+export const useQbAr = (company: string | null = 'UC') => useDataset<QbArRow>(company ? '/api/quickbooks/ar?company=' + encodeURIComponent(company) : null);
 export const useAfSpend = (on = true) => useDataset<AppfolioSpendRow>(on ? '/api/appfolio/spend' : null);
 export const useAfLoans = (on = true) => useDataset<AppfolioLoanRow>(on ? '/api/appfolio/loans' : null);
 export const usePropertyPortfolios = (on = true) => useDataset<PropertyPortfolioRow>(on ? '/api/property-portfolios' : null);
