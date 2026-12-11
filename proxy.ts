@@ -38,5 +38,5 @@ export const proxy = auth((req) => {
 
 export const config = {
   // Everything except the sign-in page, Auth.js's own routes and static files.
-  matcher: ['/((?!signin|api/auth|_next/static|_next/image|favicon.ico|apple-icon.png|icon.png|hanini-wordmark.png|brands/|icons/|robots.txt|manifest.webmanifest).*)'],
+  matcher: ['/((?!signin|privacy|terms|api/auth|_next/static|_next/image|favicon.ico|apple-icon.png|icon.png|hanini-wordmark.png|brands/|icons/|robots.txt|manifest.webmanifest).*)'],
 };
