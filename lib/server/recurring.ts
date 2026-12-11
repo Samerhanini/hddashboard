@@ -79,5 +79,9 @@ export async function loadRecurringJobs(): Promise<RecurringJob[]> {
   } catch {
     // No state yet — the job just hasn't finished a run.
   }
-  return JOBS.map((j) => ({ ...j, lastDone, lastDetail }));
+  // The last run belongs to the nightly pull only — the agent jobs don't
+  // report one, so theirs stays blank rather than showing the pull's run.
+  return JOBS.map((j) =>
+    j.id === 'proforma-nightly' ? { ...j, lastDone, lastDetail } : { ...j, lastDone: '', lastDetail: '' },
+  );
 }
