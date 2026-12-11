@@ -748,6 +748,8 @@ export interface RecurringJob {
   lastDone: string;
   /** What it last worked on, e.g. the scenario name for the nightly pull. */
   lastDetail: string;
+  /** True when the job has been stopped (shown greyed, marked Stopped). */
+  stopped?: boolean;
 }
 
 /** What every /api/* read route returns. */
