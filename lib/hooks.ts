@@ -1,7 +1,7 @@
 'use client';
 
 import type {
-  AgendaMarkRow, AgendaNoteRow, AppfolioIncomeStatementRow, AppfolioLeaseExpirationRow, AppfolioLoanRow, AppfolioRentRollRow, AppfolioSpendRow, AppfolioWorkOrderRow, CrmContactRow, HoursRow, LegalDocRow, ManualTaskNote, MeetingRow,
+  AgendaMarkRow, AgendaNoteRow, AppfolioIncomeStatementRow, AppfolioLeaseExpirationRow, AppfolioLoanRow, AppfolioRentRollRow, AppfolioSpendRow, AppfolioWorkOrderRow, ContactActivity, CrmContactRow, HoursRow, LegalDocRow, ManualTaskNote, MeetingRow,
   MeetingDeptRow, MyMeetingEvent, MyTaskRow, PhaseRow, ProformaSection, ProjectRateRow, ProjectRow, PropertyPortfolioRow, QbArRow, QbSalesRow, RosterRow, SanadTaskRow, SavedLegalDocRow, TaskRow, TimeEntryRow, TodayEvent,
 } from './types';
 import type { AgendaSetupRow } from './agendaTopics';
@@ -103,6 +103,31 @@ export const useMeetingDepts = (on = true) => useDataset<MeetingDeptRow>(on ? '/
 
 /** people: every CRM contact in one of the four People departments (People page). */
 export const usePeople = (on = true) => useDataset<CrmContactRow>(on ? '/api/people' : null);
+
+/** Contact activity: recent Gmail, calls and issues for one People contact (People card). */
+export const useContactActivity = (email: string | null) => {
+  const fetcher = async (u: string): Promise<ContactActivity> => {
+    const res = await fetch(u, { credentials: 'same-origin' });
+    if (res.status === 401) {
+      window.location.href = '/signin?callbackUrl=' + encodeURIComponent(window.location.pathname + window.location.hash);
+      throw new Error('Signed out');
+    }
+    const body = await res.json().catch(() => ({}));
+    if (!res.ok) throw new Error((body && body.error) || `Request failed (${res.status})`);
+    return body as ContactActivity;
+  };
+  const { data, error } = useSWR<ContactActivity>(
+    email ? `/api/contact-activity?email=${encodeURIComponent(email)}` : null,
+    fetcher,
+    { revalidateOnFocus: false },
+  );
+  if (!email) return { status: 'idle' as const, activity: null as ContactActivity | null };
+  if (error) {
+    return { status: 'error' as const, activity: null as ContactActivity | null, message: error instanceof Error ? error.message : String(error) };
+  }
+  if (!data) return { status: 'loading' as const, activity: null as ContactActivity | null };
+  return { status: 'ok' as const, activity: data };
+};
 
 /** Sanad (Google Chat task bot): every open task, read-only (Agenda). */
 export const useSanadTasks = (on = true) => useDataset<SanadTaskRow>(on ? '/api/sanad' : null);
