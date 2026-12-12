@@ -75,6 +75,10 @@ export default function ComplianceView() {
         {nextDue ? ` · Next due ${nextDue.next_due} (${nextDue.entity})` : ''}
         {comp.asOf ? ` · Sheet as of ${comp.asOf}` : ''}
       </p>
+      <p className="pt-sub">
+        Year in <span className="pt-comp-doc">green</span> = document on file in HG-Hub Compliance (click to open) ·
+        <span className="pt-comp-missing"> red</span> = filed or past due, document missing · plain = not due yet
+      </p>
       <div className="pt-tabs" role="tablist" aria-label="Filing type">
         {TABS.map((t) => (
           <button key={t} type="button" role="tab" aria-selected={tab === t}
@@ -129,11 +133,28 @@ export default function ComplianceView() {
                   <td className="pt-nowrap">{r.annual_due}</td>
                   <td className="pt-nowrap">{r.next_due}</td>
                   <td className="pt-nowrap"><span className={statusClass(r.status)}>{r.status}</span></td>
-                  {r.years.map((y) => (
-                    <td key={y.year} className={'pt-nowrap pt-comp-year' + (/^Filed/i.test(y.value) ? ' pt-comp-filed' : '')} title={y.value || undefined}>
-                      {yearCell(y.value)}
-                    </td>
-                  ))}
+                  {r.years.map((y) => {
+                    // Green = document on file (click opens it). Red = filed,
+                    // or due date already passed, with no document. Future
+                    // Due years and empty years stay plain — nothing to file
+                    // yet. No red at all when Drive couldn't be checked.
+                    const due = y.value.match(/^Due\s+(\d{4}-\d{2}-\d{2})/i);
+                    const missing = !y.doc_url && r.docs_checked !== false &&
+                      (/^Filed/i.test(y.value) || (!!due && due[1] <= new Date().toISOString().slice(0, 10)));
+                    return (
+                      <td key={y.year}
+                        className={'pt-nowrap pt-comp-year' + (missing ? ' pt-comp-missing' : '')}
+                        title={y.doc_name || y.value || undefined}>
+                        {y.doc_url ? (
+                          <a className="pt-comp-doc" href={y.doc_url} target="_blank" rel="noreferrer">
+                            {yearCell(y.value) || y.year}
+                          </a>
+                        ) : (
+                          yearCell(y.value)
+                        )}
+                      </td>
+                    );
+                  })}
                 </tr>
               ))}
             </tbody>
