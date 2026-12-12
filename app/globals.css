@@ -343,7 +343,9 @@ body{margin:0;background:var(--color-bg);padding:24px}
 .pt-topbar-left{flex:none;position:relative;display:flex;flex-direction:column;gap:6px}
 .pt-topbar-greet{position:absolute;top:54px;left:0;display:flex;align-items:center;height:48px;margin:0;color:var(--color-fg-muted);font-size:var(--cds-font-size-body);white-space:nowrap}
 .pt-topbar-row{display:flex;gap:var(--cds-gap-sm);align-items:center}
-.pt-topbar .pt-views{flex:1;min-width:0}
+.pt-topbar .pt-views{flex:1;min-width:0;gap:5px}
+/* T5 view tiles are 50 tall so they line up with the Tier 1 first row (Dec 11, 2026). */
+.pt-topbar .pt-view{height:50px;box-sizing:border-box}
 .pt-nav-toggle{flex:none;width:48px;height:48px;display:flex;align-items:center;justify-content:center;color:var(--color-fg-muted);background:var(--color-panel);border:1px solid var(--color-border-line);border-radius:var(--cds-radius);cursor:pointer}
 .pt-nav-toggle svg{width:22px;height:22px}
 .pt-nav-toggle:hover{color:var(--color-fg);border-color:var(--color-fg-muted)}
