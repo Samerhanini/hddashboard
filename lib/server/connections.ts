@@ -2,6 +2,7 @@ import { CALENDAR_EVENTS_SCOPE, DRIVE_SCOPE } from '@/auth';
 import { cached } from './cache';
 import { hasEnv, kvConfigured } from './env';
 import { loadAfSpend } from './finance';
+import { appfolioReady, loadAfProperties } from './appfolio';
 import { hdfmValuesGet, matrixValuesGet, sheetsReady, sheetsValuesGet, valuesBatchGet, rosterTab } from './googleSheets';
 import { sanadSpreadsheetId } from './sanad';
 import { hasScope, userGoogleAccess } from './userGoogle';
@@ -86,11 +87,20 @@ async function serviceChecks(): Promise<Connection[]> {
         !qboAppReady() ? 'Not connected. The hub’s QuickBooks app isn’t set up on the server yet.' : 'Not connected yet. Click Connect and pick this company in QuickBooks.',
         async () => { await qboGet(c.key, `companyinfo/${conn!.realmId}`); return `Working normally${conn!.companyName ? ` · ${conn!.companyName}` : ''}`; })
         .then((r): Connection => ({ ...r, qb: { company: c.key, connected: !!conn, canConnect: qboAppReady() } })))),
-    probe('appfolio', 'AppFolio', 'Properties page (Skye)', true, '',
-      async () => {
-        const s = await loadAfSpend();
-        return s.source === 'sample' ? 'No AppFolio export loaded, so example data is shown' : `Using the AppFolio export from ${s.asOf}`;
-      }).then((c) => ({ ...c, state: c.state === 'ok' ? ('sample' as const) : c.state })),
+    // AppFolio: live Reports API probe once the credentials are set (the property
+    // directory doubles as the spend/loans property list, cached 10 minutes);
+    // until then the card reports the snapshot the Properties page is showing.
+    appfolioReady()
+      ? probe('appfolio', 'AppFolio', 'Properties page (Skye, read only)', true, '',
+          async () => {
+            const { properties } = await loadAfProperties();
+            return `Working normally · ${properties.length} properties`;
+          })
+      : probe('appfolio', 'AppFolio', 'Properties page (Skye)', true, '',
+          async () => {
+            const s = await loadAfSpend();
+            return s.source === 'sample' ? 'No AppFolio export loaded, so example data is shown' : `Using the AppFolio export from ${s.asOf}`;
+          }).then((c) => ({ ...c, state: c.state === 'ok' ? ('sample' as const) : c.state })),
   ]);
 }
 

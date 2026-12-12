@@ -4,6 +4,7 @@ import type { ApiRows, AppfolioIncomeStatementRow, AppfolioLeaseExpirationRow, A
 import { cached } from './cache';
 import type { QbCompanyKey } from '../qbCompanies';
 import { columnTitles, flattenReport, qbConnection, qboGet, runReport, type ReportLine } from './quickbooks';
+import { afDate, afIsoDate, afNum, afStr, appfolioReady, loadAfProperties, runAfReport, slug, streetKey, type AfRow } from './appfolio';
 import { sampleAfIncomeStatement, sampleAfLeases, sampleAfLoans, sampleAfRentRoll, sampleAfSpend, sampleAfWorkOrders, sampleQbAr, sampleQbContracts, sampleQbOwnerContracts, sampleQbSales } from '../fixtures/finance';
 
 // QuickBooks (qbSales, qbAR): live from the QuickBooks Reports API for the company asked for
@@ -159,7 +160,10 @@ export async function loadQbOwnerContracts(co: QbCompanyKey = 'UC'): Promise<Api
   }, 10 * 60 * 1000);
 }
 
-// AppFolio: static JSON snapshots in data/. Falls back to sample rows while the files are missing.
+// AppFolio: live from the Reports API (lib/server/appfolio.ts) once the credentials are
+// set, mapped into the exact shapes the snapshot files use so the SK views don't change.
+// Any failure — not configured, API error, empty or unrecognizable answer — falls back
+// to the static JSON snapshots in data/ (sample rows while those files are missing).
 // Accepts either a plain array of rows or { "as_of": "2026-11-17", "rows": [...] }.
 const SNAPSHOT_DATE = process.env.APPFOLIO_SNAPSHOT_DATE || '2026-11-17';
 
@@ -176,16 +180,189 @@ async function readSnapshot<T>(file: string, sample: T[]): Promise<ApiRows<T>> {
   return { rows, source: 'snapshot', asOf };
 }
 
-export const loadAfSpend = () => readSnapshot<AppfolioSpendRow>('appfolio_spend.json', sampleAfSpend);
-export const loadAfLoans = () => readSnapshot<AppfolioLoanRow>('appfolio_loans.json', sampleAfLoans);
+/** Live first (cached 10 minutes), snapshot on any failure. Empty live rows count as failure. */
+async function afLive<T>(key: string, load: () => Promise<ApiRows<T>>, fallback: () => Promise<ApiRows<T>>): Promise<ApiRows<T>> {
+  if (!appfolioReady()) return fallback();
+  try {
+    const live = await cached(`appfolio:${key}`, load, 10 * 60 * 1000);
+    if (!live.rows.length) throw new Error('empty');
+    return live;
+  } catch (e) {
+    console.error(`AppFolio ${key} live load failed, using snapshot`, e instanceof Error ? e.message : e);
+    return fallback();
+  }
+}
 
-// SK views (Dec 5 2026): snapshots from the Dec 5 AppFolio exports — Income
-// Statement YTD 2026, Rent Roll, Lease Expirations, Work Orders.
+const r2 = (n: number) => Math.round(n * 100) / 100;
+
+// Spend: the property list from Property Directory, with Bill Detail aggregated per
+// property (all time, plus the current-year subset) — the shape of the Nov 26 snapshot.
+async function liveAfSpend(): Promise<ApiRows<AppfolioSpendRow>> {
+  const [{ properties }, bills] = await Promise.all([
+    loadAfProperties(),
+    runAfReport('bill_detail', { occurred_on_from: '2000-01-01', occurred_on_to: today() }),
+  ]);
+  const yearStart = `${new Date().getFullYear()}-01-01`;
+  interface Agg { bills: Set<string>; spent: number; billsYtd: Set<string>; spentYtd: number }
+  const byProperty = new Map<string, Agg>();
+  bills.rows.forEach((row, i) => {
+    const name = afStr(row, 'property_name', 'property');
+    if (!name) return;
+    const amount = afNum(row, 'amount', 'total_amount', 'bill_amount', 'total') ?? 0;
+    const occurred = afIsoDate(row, 'occurred_on', 'bill_date', 'date', 'posted_on') || '';
+    // Bill Detail may be one row per bill or per line item; count distinct bills when ids exist.
+    const billId = afStr(row, 'bill_id', 'id') || `row-${i}`;
+    const key = name.toUpperCase();
+    let agg = byProperty.get(key);
+    if (!agg) { agg = { bills: new Set(), spent: 0, billsYtd: new Set(), spentYtd: 0 }; byProperty.set(key, agg); }
+    agg.bills.add(billId);
+    agg.spent += amount;
+    if (occurred >= yearStart) { agg.billsYtd.add(billId); agg.spentYtd += amount; }
+  });
+  const seen = new Set<string>();
+  const rows: AppfolioSpendRow[] = properties.map((p) => {
+    seen.add(p.name.toUpperCase());
+    const agg = byProperty.get(p.name.toUpperCase());
+    const k = streetKey(p.street || p.name);
+    return {
+      property_id: p.id || slug(p.name), property: p.name, street: p.street, city: p.city,
+      bldg_num: k.bldg, street_abbr: k.abbr,
+      bills_to_date: agg?.bills.size || 0, spent_to_date: r2(agg?.spent || 0),
+      bills_ytd: agg?.billsYtd.size || 0, spend_ytd: r2(agg?.spentYtd || 0),
+    };
+  });
+  // Properties with bills that the directory didn't list (hidden/renamed) still show.
+  for (const [key, agg] of byProperty) {
+    if (seen.has(key)) continue;
+    const found = bills.rows.find((row) => afStr(row, 'property_name', 'property').toUpperCase() === key);
+    const property = found ? afStr(found, 'property_name', 'property') : key;
+    const k = streetKey(property);
+    rows.push({
+      property_id: slug(property), property, street: '', city: '',
+      bldg_num: k.bldg, street_abbr: k.abbr,
+      bills_to_date: agg.bills.size, spent_to_date: r2(agg.spent),
+      bills_ytd: agg.billsYtd.size, spend_ytd: r2(agg.spentYtd),
+    });
+  }
+  return { rows, source: 'live', asOf: bills.asOf };
+}
+
+// Loans: the Loans report, joined to the property directory for street/city so the
+// building-number + street join in the views keeps working.
+async function liveAfLoans(): Promise<ApiRows<AppfolioLoanRow>> {
+  const [{ properties }, loans] = await Promise.all([loadAfProperties(), runAfReport('loans')]);
+  const byName = new Map(properties.map((p) => [p.name.toUpperCase(), p]));
+  const rows: AppfolioLoanRow[] = loans.rows.map((row, i) => {
+    const propertyName = afStr(row, 'property_name', 'property');
+    const p = byName.get(propertyName.toUpperCase());
+    const street = p?.street || afStr(row, 'property_address', 'address', 'street_address') || propertyName;
+    const k = streetKey(street);
+    const lender = afStr(row, 'lender', 'lender_name', 'loan_holder', 'holder');
+    return {
+      loan_id: afStr(row, 'loan_id', 'id') || `${slug(propertyName)}-${slug(lender)}-${i}`,
+      lender,
+      street: p?.street || street,
+      bldg_num: k.bldg,
+      street_abbr: k.abbr,
+      balance: afNum(row, 'balance', 'current_balance', 'principal_balance', 'loan_balance', 'amount'),
+      interest_rate: afNum(row, 'interest_rate', 'rate'),
+      monthly_payment: afNum(row, 'monthly_payment', 'payment_amount', 'payment'),
+      maturity_date: afIsoDate(row, 'maturity_date', 'maturity', 'loan_maturity_date'),
+    };
+  }).filter((r) => r.lender || r.balance !== null);
+  return { rows, source: 'live', asOf: loans.asOf };
+}
+
+// Income Statement: consolidated, cash basis, year to date — the Dec 5 snapshot's basis.
+// Hierarchy depth comes from a level column when present, else the name's indentation;
+// totals are the rows AppFolio labels Total/NOI/Net Income (or flags itself).
+async function liveAfIncomeStatement(): Promise<ApiRows<AppfolioIncomeStatementRow>> {
+  const now = new Date();
+  const r = await runAfReport('income_statement', {
+    accounting_basis: 'Cash',
+    period_from: `${now.getFullYear()}-01`,
+    period_to: `${now.getFullYear()}-${String(now.getMonth() + 1).padStart(2, '0')}`,
+  });
+  const rows: AppfolioIncomeStatementRow[] = r.rows.map((row) => {
+    // Not afStr: the name's leading spaces may be the only hierarchy signal.
+    const rawName = String(row.account_name ?? row.name ?? row.account ?? row.gl_account_name ?? '');
+    const name = rawName.trim();
+    const indent = rawName.length - rawName.trimStart().length;
+    const level = afNum(row, 'level', 'depth') ?? Math.round(indent / 4);
+    const flagged = row.is_total === true || row.is_total === 'true' || row.total === true;
+    return {
+      name,
+      amount: afNum(row, 'amount', 'total', 'balance', 'value'),
+      level,
+      is_total: flagged || /^(total\b|noi\b|net (operating )?income\b)/i.test(name),
+    };
+  }).filter((row) => row.name);
+  return { rows, source: 'live', asOf: r.asOf };
+}
+
+async function liveAfRentRoll(): Promise<ApiRows<AppfolioRentRollRow>> {
+  const r = await runAfReport('rent_roll', { property_visibility: 'active' });
+  const rows: AppfolioRentRollRow[] = r.rows.map((row) => ({
+    property: afStr(row, 'property_name', 'property'),
+    unit: afStr(row, 'unit_name', 'unit', 'unit_number'),
+    beds_baths: afStr(row, 'beds_baths', 'bed_bath', 'beds_baths_sqft')
+      || [afStr(row, 'bedrooms', 'beds'), afStr(row, 'bathrooms', 'baths')].filter(Boolean).join('/'),
+    tenant: afStr(row, 'tenant_name', 'tenant', 'resident_name', 'occupant'),
+    status: afStr(row, 'status', 'unit_status', 'occupancy_status'),
+    sqft: afStr(row, 'sqft', 'square_feet', 'unit_sqft', 'size'),
+    rent: afNum(row, 'rent', 'lease_rent', 'monthly_rent', 'market_rent'),
+    deposit: afNum(row, 'deposit', 'security_deposit', 'deposit_amount'),
+    lease_from: afDate(row, 'lease_from', 'lease_start', 'lease_start_date', 'start_date'),
+    lease_to: afDate(row, 'lease_to', 'lease_end', 'lease_end_date', 'end_date', 'lease_expires'),
+    move_in: afDate(row, 'move_in', 'move_in_date'),
+    move_out: afDate(row, 'move_out', 'move_out_date'),
+    past_due: afNum(row, 'past_due', 'amount_due', 'balance_due', 'delinquent_amount'),
+  })).filter((row) => row.property);
+  return { rows, source: 'live', asOf: r.asOf };
+}
+
+// Lease expirations: the Leasing view shows leases expiring in the current calendar
+// year (the Dec 5 snapshot's scope), so live rows are filtered the same way.
+async function liveAfLeases(): Promise<ApiRows<AppfolioLeaseExpirationRow>> {
+  const r = await runAfReport('lease_expiration_detail_by_month');
+  const year = new Date().getFullYear();
+  const rows: AppfolioLeaseExpirationRow[] = r.rows.map((row) => ({
+    property: afStr(row, 'property_name', 'property'),
+    unit: afStr(row, 'unit_name', 'unit', 'unit_number'),
+    tenant: afStr(row, 'tenant_name', 'tenant', 'resident_name'),
+    move_in: afDate(row, 'move_in', 'move_in_date', 'lease_start', 'lease_from'),
+    lease_expires: afDate(row, 'lease_expires', 'lease_expiration_date', 'expiration_date', 'lease_end', 'lease_to'),
+    rent: afNum(row, 'rent', 'lease_rent', 'monthly_rent'),
+  })).filter((row) => row.property && row.lease_expires.endsWith(`/${year}`));
+  return { rows, source: 'live', asOf: r.asOf };
+}
+
+// Work orders: all statuses except Canceled, all time — the Dec 5 snapshot's scope.
+async function liveAfWorkOrders(): Promise<ApiRows<AppfolioWorkOrderRow>> {
+  const r = await runAfReport('work_order');
+  const rows: AppfolioWorkOrderRow[] = r.rows.map((row: AfRow) => ({
+    property: afStr(row, 'property_name', 'property'),
+    priority: afStr(row, 'priority'),
+    job: afStr(row, 'job_description', 'description', 'job', 'title', 'work_order_description'),
+    status: afStr(row, 'status', 'work_order_status'),
+    unit: afStr(row, 'unit_name', 'unit', 'unit_number'),
+    created_at: afDate(row, 'created_at', 'created_date', 'created_on', 'date_created'),
+    scheduled_start: afDate(row, 'scheduled_start', 'scheduled_start_date', 'schedule_start', 'scheduled_date'),
+    scheduled_end: afDate(row, 'scheduled_end', 'scheduled_end_date', 'schedule_end'),
+    completed_on: afDate(row, 'completed_on', 'completed_date', 'completion_date', 'date_completed'),
+  })).filter((row) => row.property && !/^cancel/i.test(row.status));
+  return { rows, source: 'live', asOf: r.asOf };
+}
+
+export const loadAfSpend = () => afLive('spend', liveAfSpend, () => readSnapshot<AppfolioSpendRow>('appfolio_spend.json', sampleAfSpend));
+export const loadAfLoans = () => afLive('loans', liveAfLoans, () => readSnapshot<AppfolioLoanRow>('appfolio_loans.json', sampleAfLoans));
+
+// SK views (Dec 5 2026): Income Statement YTD, Rent Roll, Lease Expirations, Work Orders.
 export const loadAfIncomeStatement = () =>
-  readSnapshot<AppfolioIncomeStatementRow>('appfolio_income_statement.json', sampleAfIncomeStatement);
+  afLive('income-statement', liveAfIncomeStatement, () => readSnapshot<AppfolioIncomeStatementRow>('appfolio_income_statement.json', sampleAfIncomeStatement));
 export const loadAfRentRoll = () =>
-  readSnapshot<AppfolioRentRollRow>('appfolio_rent_roll.json', sampleAfRentRoll);
+  afLive('rent-roll', liveAfRentRoll, () => readSnapshot<AppfolioRentRollRow>('appfolio_rent_roll.json', sampleAfRentRoll));
 export const loadAfLeases = () =>
-  readSnapshot<AppfolioLeaseExpirationRow>('appfolio_lease_expirations.json', sampleAfLeases);
+  afLive('lease-expirations', liveAfLeases, () => readSnapshot<AppfolioLeaseExpirationRow>('appfolio_lease_expirations.json', sampleAfLeases));
 export const loadAfWorkOrders = () =>
-  readSnapshot<AppfolioWorkOrderRow>('appfolio_work_orders.json', sampleAfWorkOrders);
+  afLive('work-orders', liveAfWorkOrders, () => readSnapshot<AppfolioWorkOrderRow>('appfolio_work_orders.json', sampleAfWorkOrders));
