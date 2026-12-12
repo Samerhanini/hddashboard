@@ -425,7 +425,7 @@ body{margin:0;background:var(--color-bg);padding:24px}
 .pt-people-issue:last-child{margin-bottom:0}
 .pt-people-issue-title{font-weight:var(--cds-font-weight-medium);margin:0 0 4px}
 .pt-people-issue-status{color:var(--color-fg-muted);font-size:var(--cds-font-size-caption);margin-left:8px}
-.pt-portfolio-btns{display:flex;flex-wrap:wrap;gap:6px}
+.pt-portfolio-btns{display:flex;flex-wrap:wrap;gap:5px}
 .pt-portfolio-btns .pt-square{font-size:15px;font-weight:600}
 .pt-square-portfolio-hg{--sq:#2f6fbd}
 .pt-square-portfolio-ax{--sq:#a44a8f}
@@ -436,10 +436,10 @@ body{margin:0;background:var(--color-bg);padding:24px}
 /* Access tiers (Dec 4, 2026): all three tiers use the same 48px square
  * buttons, four per row. The tiers stack in one .pt-tiers column with a
  * tight 6px gap (the sidebar's own 24px gap used to sit between every row). */
-.pt-tiers{display:flex;flex-direction:column;gap:6px}
+.pt-tiers{display:flex;flex-direction:column;gap:5px}
 /* Tier titles: small elegant caps — 10px, wide tracking, muted. */
 .pt-tier-title{font-size:10px;font-weight:500;letter-spacing:.14em;text-transform:uppercase;color:var(--color-fg-muted);margin:0}
-.pt-tier-btns{display:flex;flex-wrap:wrap;align-items:center;gap:6px}
+.pt-tier-btns{display:flex;flex-wrap:wrap;align-items:center;gap:5px}
 /* Every sidebar square is 50x50 (Dec 11, 2026); the Legal page brand squares stay 48. */
 .pt-tiers .pt-square{width:50px;height:50px}
 .pt-tier-sep{border-top:3px solid var(--color-border-line)}
@@ -631,7 +631,7 @@ body{padding:12px 24px 24px}
 }
 
 /* ---- sidebar project/property tiles: 215 wide, 40 tall, one per row (Dec 11, 2026) ---- */
-.pt-sidebar .pt-icons{grid-template-columns:215px;gap:6px}
+.pt-sidebar .pt-icons{grid-template-columns:215px;gap:5px}
 .pt-sidebar .pt-icons .pt-empty{grid-column:1/-1}
 .pt-sidebar .pt-icon-wrap{width:215px;height:40px;min-height:0}
 .pt-sidebar .pt-icon{width:215px;height:40px;box-sizing:border-box;padding:4px 22px 4px 8px}
