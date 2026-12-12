@@ -1,81 +1,74 @@
 import { NextResponse } from 'next/server';
 import { auth } from '@/auth';
 import { canManageAccessRole, loadAccessRules, roleFor } from '@/lib/server/access';
-import { runAfReport, type AfRow } from '@/lib/server/appfolio';
+import { afNum, afStr, runAfReport, type AfReportOptions, type AfRow } from '@/lib/server/appfolio';
+import { loadAfLoans, loadAfSpend } from '@/lib/server/finance';
 import { requireSession } from '@/lib/server/session';
 
 // TEMPORARY — REMOVE AFTER MAPPING (added Dec 11, 2026).
-// Round 1 verified every report's column keys and the loaders now map them exactly.
-// Round 2 (this version) probes the three open questions from that run:
-//   1. income_statement returned 177 flat rows with no level column — does it carry
-//      the headline totals (Total Operating Income / NOI / Net Income), and does an
-//      income_statement_date_range variant return the snapshot's hierarchy instead?
-//   2. lease_expiration_detail_by_month answered 400 unfiltered — which filters
-//      does it require? (Leases are derived from the rent roll meanwhile.)
-//   3. work_order unfiltered returned only 69 open/recent rows — which filter
-//      returns completed history (snapshot: 2,646 rows)?
-// Unknown filters may be ignored rather than rejected, so each probe reports its
-// row count and a status/name summary to tell "worked" from "ignored". Super Admin
-// / Admin only, read only, never returns credentials or headers. Delete this route
-// once every dataset is verified live.
+// Round 1 verified every report's column keys; round 2 settled income statement
+// (no headline totals — Samer decides), lease expirations (derived from rent
+// roll), and work orders (open only — Samer decides). Leasing is live.
+// Round 3 (this version): why is SK Overview (spend) still on its snapshot?
+// All-time Bill Detail is the only report past AppFolio's 5,000-row page
+// (~8,300 bills at the Nov 26, 2026 snapshot) and spend is the only loader
+// still falling back, so following next_page_url is the prime suspect; the
+// loader now asks for ?paginate_results=false instead. These probes compare
+// both ways, check a YTD-only window as a fallback, summarize loans/spend
+// mapping, and report each loader's live-vs-snapshot outcome. Super Admin /
+// Admin only, read only, never returns credentials or headers. Delete this
+// route once every dataset is verified live.
 
 const isoDay = (d: Date) => d.toISOString().slice(0, 10);
 
-interface Probe { label: string; resource: string; filters: Record<string, unknown> }
+interface Probe {
+  label: string;
+  resource: string;
+  filters: Record<string, unknown>;
+  opts?: AfReportOptions;
+  summarize: (rows: AfRow[]) => Record<string, unknown>;
+}
+
+function billSummary(rows: AfRow[]): Record<string, unknown> {
+  const txns = new Set<string>();
+  const byProperty = new Map<string, number>();
+  for (const row of rows) {
+    const txn = afStr(row, 'txn_id');
+    if (txn) txns.add(txn);
+    const name = afStr(row, 'property_name');
+    if (name) byProperty.set(name, (byProperty.get(name) || 0) + (afNum(row, 'paid') ?? 0) + (afNum(row, 'unpaid') ?? 0));
+  }
+  const ranked = [...byProperty.entries()].sort((a, b) => b[1] - a[1]);
+  return {
+    distinctTxnIds: txns.size,
+    propertiesWithBills: byProperty.size,
+    propertiesNonZero: ranked.filter(([, total]) => total !== 0).length,
+    topProperty: ranked[0] ? { property: ranked[0][0], spent: Math.round(ranked[0][1] * 100) / 100 } : null,
+    propertyNamesSample: ranked.slice(0, 5).map(([name]) => name),
+  };
+}
 
 function probes(): Probe[] {
   const now = new Date();
-  const year = now.getFullYear();
-  const month = (d: Date) => `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}`;
+  const allTime = { occurred_on_from: '2000-01-01', occurred_on_to: isoDay(now) };
   return [
-    // 1. Income statement: headline totals present? Date Range variant hierarchy?
-    { label: 'income_statement (loader filters)', resource: 'income_statement', filters: { accounting_basis: 'Cash', period_from: `${year}-01`, period_to: month(now) } },
-    { label: 'income_statement_date_range period dates', resource: 'income_statement_date_range', filters: { accounting_basis: 'Cash', period_from: `${year}-01-01`, period_to: isoDay(now) } },
-    { label: 'income_statement_date_range occurred_on', resource: 'income_statement_date_range', filters: { accounting_basis: 'Cash', occurred_on_from: `${year}-01-01`, occurred_on_to: isoDay(now) } },
-    // 2. Lease expirations: required filters?
-    { label: 'lease_expiration period months', resource: 'lease_expiration_detail_by_month', filters: { period_from: `${year}-01`, period_to: `${year}-12` } },
-    { label: 'lease_expiration lease_expiration dates', resource: 'lease_expiration_detail_by_month', filters: { lease_expiration_from: `${year}-01-01`, lease_expiration_to: `${year}-12-31` } },
-    { label: 'lease_expiration from_date/to_date', resource: 'lease_expiration_detail_by_month', filters: { from_date: `${year}-01-01`, to_date: `${year}-12-31` } },
-    // 3. Work orders: completed history?
-    { label: 'work_order status Completed', resource: 'work_order', filters: { status: 'Completed' } },
-    { label: 'work_order statuses array', resource: 'work_order', filters: { statuses: ['Completed', 'Completed No Need To Bill'] } },
-    { label: 'work_order completed_on range', resource: 'work_order', filters: { completed_on_from: '2000-01-01', completed_on_to: isoDay(now) } },
-    { label: 'work_order created_at range', resource: 'work_order', filters: { created_at_from: '2000-01-01', created_at_to: isoDay(now) } },
+    // The old loader way vs the new loader way, same window.
+    { label: 'bill_detail all-time paginated (old loader way)', resource: 'bill_detail', filters: allTime, summarize: billSummary },
+    { label: 'bill_detail all-time paginate_results=false (new loader way)', resource: 'bill_detail', filters: allTime, opts: { paginateResults: false, timeoutSec: 180 }, summarize: billSummary },
+    // If all-time is simply too big/slow, would a YTD window work?
+    { label: 'bill_detail YTD paginate_results=false', resource: 'bill_detail', filters: { occurred_on_from: `${now.getFullYear()}-01-01`, occurred_on_to: isoDay(now) }, opts: { paginateResults: false, timeoutSec: 180 }, summarize: billSummary },
+    {
+      label: 'loans mapped summary',
+      resource: 'loans',
+      filters: {},
+      summarize: (rows) => ({
+        nonZeroBalances: rows.filter((r) => afNum(r, 'ending_balance')).length,
+        lendersPresent: rows.filter((r) => afStr(r, 'vendor')).length,
+        lenderSample: [...new Set(rows.map((r) => afStr(r, 'vendor')).filter(Boolean))].slice(0, 5),
+        totalBalance: Math.round(rows.reduce((sum, r) => sum + (afNum(r, 'ending_balance') ?? 0), 0) * 100) / 100,
+      }),
+    },
   ];
-}
-
-/** Per-probe summary that distinguishes "filter worked" from "filter ignored". */
-function summarize(resource: string, rows: AfRow[]): Record<string, unknown> {
-  if (resource.startsWith('income_statement')) {
-    const names = rows.map((r) => String(r.account_name ?? '')).filter(Boolean);
-    const byFirstDigit: Record<string, number> = {};
-    for (const r of rows) {
-      const digit = String(r.account_number ?? '').charAt(0) || '?';
-      byFirstDigit[digit] = Math.round(((byFirstDigit[digit] || 0) + (Number(r.year_to_date) || 0)) * 100) / 100;
-    }
-    return { accountNames: names, yearToDateByAccountFirstDigit: byFirstDigit };
-  }
-  if (resource === 'work_order') {
-    const statusCounts: Record<string, number> = {};
-    for (const r of rows) statusCounts[String(r.status ?? '')] = (statusCounts[String(r.status ?? '')] || 0) + 1;
-    return { statusCounts };
-  }
-  return {};
-}
-
-/** First-row values for eyeballing which column holds what; long values truncated. */
-function sampleRow(row: AfRow | undefined): Record<string, unknown> | null {
-  if (!row) return null;
-  const out: Record<string, unknown> = {};
-  for (const [key, value] of Object.entries(row)) {
-    if (value === null || typeof value === 'number' || typeof value === 'boolean') {
-      out[key] = value;
-    } else {
-      const text = typeof value === 'string' ? value : JSON.stringify(value);
-      out[key] = text.length > 80 ? `${text.slice(0, 80)}…` : text;
-    }
-  }
-  return out;
 }
 
 export async function GET() {
@@ -91,18 +84,40 @@ export async function GET() {
     // Sequential with a pause: the Reports API allows 7 requests per 15 seconds,
     // and the SK loaders may be calling it at the same time.
     const results = [];
-    for (const { label, resource, filters } of probes()) {
+    for (const { label, resource, filters, opts, summarize } of probes()) {
       if (results.length) await new Promise((resolve) => setTimeout(resolve, 2200));
+      const started = Date.now();
       try {
-        const r = await runAfReport(resource, filters);
-        const keys = [...new Set(r.rows.slice(0, 50).flatMap((row) => Object.keys(row)))].sort();
-        results.push({ label, resource, filters, rowCount: r.rows.length, asOf: r.asOf, keys, ...summarize(resource, r.rows), firstRow: sampleRow(r.rows[0]) });
+        const r = await runAfReport(resource, filters, opts);
+        results.push({ label, resource, filters, opts: opts ?? null, rowCount: r.rows.length, asOf: r.asOf, elapsedMs: Date.now() - started, ...summarize(r.rows) });
       } catch (err) {
-        results.push({ label, resource, filters, error: err instanceof Error ? err.message : 'failed' });
+        results.push({ label, resource, filters, opts: opts ?? null, elapsedMs: Date.now() - started, error: err instanceof Error ? err.message : 'failed' });
       }
     }
+    // What the views actually get right now. afLive swallows the live error
+    // (console only), so source/asOf here plus the probe errors above are the
+    // diagnosis. Spend retrying live is expected: failures are never cached.
+    await new Promise((resolve) => setTimeout(resolve, 2200));
+    const spend = await loadAfSpend();
+    const loans = await loadAfLoans();
+    const loaders = {
+      spend: {
+        source: spend.source,
+        asOf: spend.asOf,
+        rowCount: spend.rows.length,
+        propertiesNonZero: spend.rows.filter((r) => r.spent_to_date !== 0 || r.spend_ytd !== 0).length,
+        topProperty: [...spend.rows].sort((a, b) => b.spent_to_date - a.spent_to_date)[0] ?? null,
+      },
+      loans: {
+        source: loans.source,
+        asOf: loans.asOf,
+        rowCount: loans.rows.length,
+        nonZeroBalances: loans.rows.filter((r) => r.balance).length,
+        lendersPresent: loans.rows.filter((r) => r.lender).length,
+      },
+    };
     return NextResponse.json(
-      { note: 'Temporary AppFolio mapping debug — remove after mapping.', generatedAt: new Date().toISOString(), reports: results },
+      { note: 'Temporary AppFolio mapping debug — remove after mapping.', generatedAt: new Date().toISOString(), reports: results, loaders },
       { headers: { 'Cache-Control': 'no-store' } },
     );
   } catch (err) {

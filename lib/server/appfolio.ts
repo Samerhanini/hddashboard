@@ -11,7 +11,8 @@ import { hasEnv } from './env';
 //   POST https://{database}.appfolio.com/api/v2/reports/{resource}.json
 //   HTTP Basic Auth (Client ID = username, Client Secret = password), JSON filter body.
 //   Paginated reports answer { results: [...], next_page_url } once past 5,000 rows;
-//   some financial reports answer a bare JSON array. Amounts are strings with two
+//   ?paginate_results=false unwraps to one response. Some financial reports answer
+//   a bare JSON array. Amounts are strings with two
 //   decimals. Rate limit 7 requests per 15 seconds. X-Report-Data-As-Of says how
 //   fresh the run is; X-Request-Timeout (1–180s) caps the report's SQL time.
 //
@@ -34,7 +35,7 @@ export interface AfReport {
 
 const MAX_PAGES = 40; // 40 × 5,000 rows is far past anything Skye has; a guard, not a limit we expect to hit.
 
-async function afPost(url: string, filters: Record<string, unknown> | null): Promise<{ json: unknown; asOf: string }> {
+async function afPost(url: string, filters: Record<string, unknown> | null, timeoutSec = 90): Promise<{ json: unknown; asOf: string }> {
   const auth = 'Basic ' + Buffer.from(`${process.env.APPFOLIO_CLIENT_ID!.trim()}:${process.env.APPFOLIO_CLIENT_SECRET!.trim()}`).toString('base64');
   const res = await fetch(url, {
     method: 'POST',
@@ -42,11 +43,11 @@ async function afPost(url: string, filters: Record<string, unknown> | null): Pro
       Authorization: auth,
       Accept: 'application/json',
       'Content-Type': 'application/json',
-      'X-Request-Timeout': '90',
+      'X-Request-Timeout': String(timeoutSec),
     },
     body: filters ? JSON.stringify(filters) : undefined,
     cache: 'no-store',
-    signal: AbortSignal.timeout(95_000),
+    signal: AbortSignal.timeout((timeoutSec + 5) * 1000),
   });
   if (!res.ok) {
     // Status only — the body could echo request details; never log credentials.
@@ -62,14 +63,28 @@ async function afPost(url: string, filters: Record<string, unknown> | null): Pro
  * Throws when AppFolio isn't configured or answers with an error — callers
  * (the finance loaders) catch and fall back to the snapshot files.
  */
-export async function runAfReport(resource: string, filters: Record<string, unknown> = {}): Promise<AfReport> {
+export interface AfReportOptions {
+  /**
+   * false asks AppFolio for every row in one response (?paginate_results=false,
+   * per the Reports API docs) instead of 5,000-row pages with a next_page_url.
+   * Bill Detail all-time is the one report past a page (~8,300 bills at the
+   * Nov 26, 2026 snapshot, more line items), and it is also the one loader
+   * still falling back to its snapshot — every report verified live so far
+   * fits on one page, so following next_page_url is the prime suspect.
+   */
+  paginateResults?: boolean;
+  /** X-Request-Timeout seconds (AppFolio allows 1–180); default 90. */
+  timeoutSec?: number;
+}
+
+export async function runAfReport(resource: string, filters: Record<string, unknown> = {}, opts: AfReportOptions = {}): Promise<AfReport> {
   if (!appfolioReady()) throw new Error('AppFolio is not configured on this server.');
   const rows: AfRow[] = [];
   let asOf = new Date().toISOString().slice(0, 10);
-  let url: string | null = `${base()}/${resource}.json`;
+  let url: string | null = `${base()}/${resource}.json${opts.paginateResults === false ? '?paginate_results=false' : ''}`;
   let body: Record<string, unknown> | null = filters;
   for (let page = 0; url && page < MAX_PAGES; page++) {
-    const r: { json: unknown; asOf: string } = await afPost(url, body);
+    const r: { json: unknown; asOf: string } = await afPost(url, body, opts.timeoutSec);
     asOf = r.asOf;
     body = null; // next_page_url already carries its filters
     const json = r.json as { results?: unknown; next_page_url?: unknown } | unknown[] | null;
