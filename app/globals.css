@@ -57,6 +57,18 @@ body{margin:0;background:var(--color-bg);padding:24px}
 .pt-table td.pt-num,.pt-table th.pt-num{text-align:right;font-variant-numeric:tabular-nums}
 .pt-table td.pt-nowrap{white-space:nowrap}
 .pt-pill{display:inline-block;padding:1px 8px;border-radius:999px;border:1px solid var(--color-border-line);white-space:nowrap}
+/* Compliance master view (Dec 12, 2026): status pills + year history. */
+.pt-comp-bar{display:flex;align-items:center;gap:10px;margin:0 0 var(--cds-gap-md)}
+.pt-comp-search{min-width:280px}
+.pt-comp-count{font-size:var(--cds-font-size-caption);color:var(--color-fg-muted)}
+.pt-comp-wrap{max-height:calc(100vh - 220px)}
+.pt-comp-bad{color:var(--color-bad);border-color:color-mix(in srgb, var(--color-bad) 45%, var(--color-border-line));background:color-mix(in srgb, var(--color-bad) 10%, var(--color-panel))}
+.pt-comp-warn{color:var(--color-warn);border-color:color-mix(in srgb, var(--color-warn) 45%, var(--color-border-line));background:color-mix(in srgb, var(--color-warn) 10%, var(--color-panel))}
+.pt-comp-good{color:var(--color-good);border-color:color-mix(in srgb, var(--color-good) 40%, var(--color-border-line))}
+.pt-comp-grey{color:var(--color-fg-muted)}
+.pt-comp-dissolved{opacity:.55}
+.pt-comp-year{font-size:11px}
+.pt-comp-filed{color:var(--color-good)}
 .pt-empty{color:var(--color-fg-muted);font-size:var(--cds-font-size-caption);padding:var(--cds-pad-md) 0}
 .pt-tabs{display:flex;gap:var(--cds-gap-xs);flex-wrap:wrap;border-bottom:1px solid var(--color-border-line);margin-top:var(--cds-gap-md)}
 .pt-tab{font:inherit;font-size:var(--cds-font-size-body);font-weight:var(--cds-font-weight-medium);color:var(--color-fg-muted);background:none;border:none;border-bottom:2px solid transparent;padding:var(--cds-pad-sm) var(--cds-pad-md);margin-bottom:-1px;cursor:pointer;border-radius:0}
@@ -380,6 +392,7 @@ body{margin:0;background:var(--color-bg);padding:24px}
 .pt-square-legal{--sq:#3d9970}
 .pt-square-settings{--sq:#d9822b}
 .pt-square-people{--sq:#0f766e}
+.pt-square-compliance{--sq:#b91c1c}
 .pt-square-sanad{--sq:#7b4fd6}
 .pt-square-timesheets{--sq:#b45309}
 
