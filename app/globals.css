@@ -62,6 +62,12 @@ body{margin:0;background:var(--color-bg);padding:24px}
 .pt-comp-search{min-width:280px}
 .pt-comp-count{font-size:var(--cds-font-size-caption);color:var(--color-fg-muted)}
 .pt-comp-wrap{max-height:calc(100vh - 220px)}
+/* Compact one-line table (Dec 12, 2026, Samer): no wrapping, tight columns;
+   the wrap scrolls horizontally so the page never does. */
+.pt-comp-table{width:max-content;min-width:100%;font-size:12px;line-height:1.25}
+.pt-comp-table th,.pt-comp-table td{padding:3px 6px;white-space:nowrap;vertical-align:middle}
+.pt-comp-table td.pt-comp-entity{max-width:220px;overflow:hidden;text-overflow:ellipsis}
+.pt-comp-table th.pt-comp-year,.pt-comp-table td.pt-comp-year{padding-left:4px;padding-right:4px}
 .pt-comp-bad{color:var(--color-bad);border-color:color-mix(in srgb, var(--color-bad) 45%, var(--color-border-line));background:color-mix(in srgb, var(--color-bad) 10%, var(--color-panel))}
 .pt-comp-warn{color:var(--color-warn);border-color:color-mix(in srgb, var(--color-warn) 45%, var(--color-border-line));background:color-mix(in srgb, var(--color-warn) 10%, var(--color-panel))}
 .pt-comp-good{color:var(--color-good);border-color:color-mix(in srgb, var(--color-good) 40%, var(--color-border-line))}

@@ -120,7 +120,7 @@ export default function ComplianceView() {
             <tbody>
               {shown.map((r, i) => (
                 <tr key={`${r.deal_name}-${i}`} className={r.status === 'Dissolved' ? 'pt-comp-dissolved' : undefined}>
-                  <td>{r.entity}</td>
+                  <td className="pt-comp-entity" title={r.entity}>{r.entity}</td>
                   <td className="pt-nowrap">{r.registration}</td>
                   <td className="pt-nowrap">{r.category}</td>
                   <td>{r.agency}</td>
