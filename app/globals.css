@@ -75,6 +75,9 @@ body{margin:0;background:var(--color-bg);padding:24px}
 .pt-comp-dissolved{opacity:.55}
 .pt-comp-year{font-size:11px}
 .pt-comp-filed{color:var(--color-good)}
+/* Document on file = green link; filed/past-due without one = red (Dec 12, 2026). */
+.pt-comp-doc{color:var(--color-good);text-decoration:underline;text-underline-offset:2px}
+.pt-comp-missing{color:var(--color-bad)}
 .pt-empty{color:var(--color-fg-muted);font-size:var(--cds-font-size-caption);padding:var(--cds-pad-md) 0}
 .pt-tabs{display:flex;gap:var(--cds-gap-xs);flex-wrap:wrap;border-bottom:1px solid var(--color-border-line);margin-top:var(--cds-gap-md)}
 .pt-tab{font:inherit;font-size:var(--cds-font-size-body);font-weight:var(--cds-font-weight-medium);color:var(--color-fg-muted);background:none;border:none;border-bottom:2px solid transparent;padding:var(--cds-pad-sm) var(--cds-pad-md);margin-bottom:-1px;cursor:pointer;border-radius:0}

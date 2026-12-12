@@ -749,8 +749,14 @@ export interface ComplianceRow {
   next_due: string;
   /** Overdue / Due within 30 days / Scheduled / No tasks in Zoho / Dissolve Needed / Dissolved. */
   status: string;
-  /** Filing history by year: "Filed YYYY-MM-DD" or "Due YYYY-MM-DD" per year column. */
-  years: { year: string; value: string }[];
+  /** Filing history by year: "Filed YYYY-MM-DD" or "Due YYYY-MM-DD" per year
+   * column. doc_url/doc_name are set when the filing document is in the
+   * HG-Hub "Compliance" Drive folder (Dec 12, 2026) — the year cell then
+   * links to it. */
+  years: { year: string; value: string; doc_url?: string; doc_name?: string }[];
+  /** False when the Compliance Drive folder could not be read, so the view
+   * does not paint every filed year red on a Drive hiccup. */
+  docs_checked?: boolean;
 }
 
 /** One row of the AppFolio Income Statement (Date Range) snapshot: the P&L.
