@@ -15,10 +15,9 @@ import { hasEnv } from './env';
 //   decimals. Rate limit 7 requests per 15 seconds. X-Report-Data-As-Of says how
 //   fresh the run is; X-Request-Timeout (1–180s) caps the report's SQL time.
 //
-// Column names below are defensive guesses from the report names and the Dec 5, 2026
-// CSV exports the snapshots were built from — the first production deploy is what
-// verifies them. Every loader falls back to its snapshot file on any failure, so a
-// wrong guess shows slightly old data, never a broken page.
+// Column names were verified against the live reports Dec 11, 2026 via the
+// temporary /api/appfolio/debug endpoint. Every loader falls back to its snapshot
+// file on any failure, so a bad answer shows slightly old data, never a broken page.
 
 export const appfolioReady = () => hasEnv('APPFOLIO_CLIENT_ID', 'APPFOLIO_CLIENT_SECRET');
 
@@ -87,9 +86,9 @@ export async function runAfReport(resource: string, filters: Record<string, unkn
   return { rows, asOf };
 }
 
-// ---- Defensive field access -------------------------------------------------
-// Report columns are snake_case; the exact names per report are unverified until
-// the first production deploy, so each field tries several plausible names.
+// ---- Field access -----------------------------------------------------------
+// Report columns are snake_case, verified live Dec 11, 2026. The accessors still
+// accept fallback names so a renamed column degrades to the snapshot, not a crash.
 
 /** First non-empty string among the named columns ('' when none). */
 export function afStr(row: AfRow, ...names: string[]): string {
@@ -169,10 +168,10 @@ export async function loadAfProperties(): Promise<{ properties: AfProperty[]; as
     const r = await runAfReport('property_directory', { property_visibility: 'active' });
     const properties = r.rows
       .map((row) => ({
-        id: afStr(row, 'property_id', 'id'),
-        name: afStr(row, 'property_name', 'name', 'property'),
-        street: afStr(row, 'address', 'street_address', 'address_line_1', 'property_address', 'street'),
-        city: afStr(row, 'city', 'property_city'),
+        id: afStr(row, 'property_id'),
+        name: afStr(row, 'property_name'),
+        street: afStr(row, 'property_street'),
+        city: afStr(row, 'property_city'),
       }))
       .filter((p) => p.name);
     if (!properties.length) throw new Error('AppFolio property directory came back empty.');

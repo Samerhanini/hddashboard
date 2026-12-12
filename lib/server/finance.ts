@@ -211,12 +211,13 @@ async function liveAfSpend(): Promise<ApiRows<AppfolioSpendRow>> {
   interface Agg { bills: Set<string>; spent: number; billsYtd: Set<string>; spentYtd: number }
   const byProperty = new Map<string, Agg>();
   bills.rows.forEach((row, i) => {
-    const name = afStr(row, 'property_name', 'property');
+    const name = afStr(row, 'property_name');
     if (!name) return;
-    const amount = afNum(row, 'amount', 'total_amount', 'bill_amount', 'total') ?? 0;
-    const occurred = afIsoDate(row, 'occurred_on', 'bill_date', 'date', 'posted_on') || '';
-    // Bill Detail may be one row per bill or per line item; count distinct bills when ids exist.
-    const billId = afStr(row, 'bill_id', 'id') || `row-${i}`;
+    // Verified live Dec 11, 2026: one row per bill line item; the line amount is
+    // paid + unpaid, bills are distinct txn_id, the date is bill_date.
+    const amount = (afNum(row, 'paid') ?? 0) + (afNum(row, 'unpaid') ?? 0);
+    const occurred = afIsoDate(row, 'bill_date') || '';
+    const billId = afStr(row, 'txn_id') || `row-${i}`;
     const key = name.toUpperCase();
     let agg = byProperty.get(key);
     if (!agg) { agg = { bills: new Set(), spent: 0, billsYtd: new Set(), spentYtd: 0 }; byProperty.set(key, agg); }
@@ -239,11 +240,12 @@ async function liveAfSpend(): Promise<ApiRows<AppfolioSpendRow>> {
   // Properties with bills that the directory didn't list (hidden/renamed) still show.
   for (const [key, agg] of byProperty) {
     if (seen.has(key)) continue;
-    const found = bills.rows.find((row) => afStr(row, 'property_name', 'property').toUpperCase() === key);
-    const property = found ? afStr(found, 'property_name', 'property') : key;
-    const k = streetKey(property);
+    const found = bills.rows.find((row) => afStr(row, 'property_name').toUpperCase() === key);
+    const property = found ? afStr(found, 'property_name') : key;
+    const street = found ? afStr(found, 'property_street') : '';
+    const k = streetKey(street || property);
     rows.push({
-      property_id: slug(property), property, street: '', city: '',
+      property_id: slug(property), property, street, city: found ? afStr(found, 'property_city') : '',
       bldg_num: k.bldg, street_abbr: k.abbr,
       bills_to_date: agg.bills.size, spent_to_date: r2(agg.spent),
       bills_ytd: agg.billsYtd.size, spend_ytd: r2(agg.spentYtd),
@@ -263,21 +265,23 @@ async function liveAfLoans(): Promise<ApiRows<AppfolioLoanRow>> {
   const [{ properties }, loans] = await Promise.all([loadAfProperties(), runAfReport('loans')]);
   const byName = new Map(properties.map((p) => [p.name.toUpperCase(), p]));
   const rows: AppfolioLoanRow[] = loans.rows.map((row, i) => {
-    const propertyName = afStr(row, 'property_name', 'property');
+    // Verified live Dec 11, 2026 (30 loans): vendor is the lender, ending_balance
+    // the balance. loan_number arrives encrypted-looking and is never shown.
+    const propertyName = afStr(row, 'property_name');
     const p = byName.get(propertyName.toUpperCase());
-    const street = p?.street || afStr(row, 'property_address', 'address', 'street_address') || propertyName;
+    const street = afStr(row, 'property_street') || p?.street || propertyName;
     const k = streetKey(street);
-    const lender = afStr(row, 'lender', 'lender_name', 'loan_holder', 'holder');
+    const lender = afStr(row, 'vendor');
     return {
-      loan_id: afStr(row, 'loan_id', 'id') || `${slug(propertyName)}-${slug(lender)}-${i}`,
+      loan_id: afStr(row, 'loan_id') || `${slug(propertyName)}-${slug(lender)}-${i}`,
       lender,
-      street: p?.street || street,
+      street,
       bldg_num: k.bldg,
       street_abbr: k.abbr,
-      balance: afNum(row, 'balance', 'current_balance', 'principal_balance', 'loan_balance', 'amount'),
-      interest_rate: afNum(row, 'interest_rate', 'rate'),
-      monthly_payment: afNum(row, 'monthly_payment', 'payment_amount', 'payment'),
-      maturity_date: afIsoDate(row, 'maturity_date', 'maturity', 'loan_maturity_date'),
+      balance: afNum(row, 'ending_balance'),
+      interest_rate: afNum(row, 'interest_rate'),
+      monthly_payment: afNum(row, 'monthly_payment'),
+      maturity_date: afIsoDate(row, 'maturity_date'),
     };
   }).filter((r) => r.lender || r.balance !== null);
   // Guard: lenders mapped but every balance blank/zero means the balance column missed.
@@ -286,8 +290,12 @@ async function liveAfLoans(): Promise<ApiRows<AppfolioLoanRow>> {
 }
 
 // Income Statement: consolidated, cash basis, year to date — the Dec 5 snapshot's basis.
-// Hierarchy depth comes from a level column when present, else the name's indentation;
-// totals are the rows AppFolio labels Total/NOI/Net Income (or flags itself).
+// Verified live Dec 11, 2026: 177 rows, amount in year_to_date, NO level/indentation
+// column (the snapshot's hierarchy came from the Date Range export), so rows render
+// flat and totals are the rows AppFolio labels Total/NOI/Net Income. Whether the
+// report carries the headline total rows at all is being probed via the debug
+// endpoint (income_statement_date_range variants) — until it does, the guard below
+// keeps the snapshot, whose headline the P&L view looks up by exact name.
 async function liveAfIncomeStatement(): Promise<ApiRows<AppfolioIncomeStatementRow>> {
   const now = new Date();
   const r = await runAfReport('income_statement', {
@@ -296,65 +304,76 @@ async function liveAfIncomeStatement(): Promise<ApiRows<AppfolioIncomeStatementR
     period_to: `${now.getFullYear()}-${String(now.getMonth() + 1).padStart(2, '0')}`,
   });
   const rows: AppfolioIncomeStatementRow[] = r.rows.map((row) => {
-    // Not afStr: the name's leading spaces may be the only hierarchy signal.
-    const rawName = String(row.account_name ?? row.name ?? row.account ?? row.gl_account_name ?? '');
-    const name = rawName.trim();
-    const indent = rawName.length - rawName.trimStart().length;
-    const level = afNum(row, 'level', 'depth') ?? Math.round(indent / 4);
-    const flagged = row.is_total === true || row.is_total === 'true' || row.total === true;
+    const name = afStr(row, 'account_name');
     return {
       name,
-      amount: afNum(row, 'amount', 'total', 'balance', 'value'),
-      level,
-      is_total: flagged || /^(total\b|noi\b|net (operating )?income\b)/i.test(name),
+      amount: afNum(row, 'year_to_date'),
+      level: 0,
+      is_total: /^(total\b|noi\b|net (operating )?income\b)/i.test(name),
     };
   }).filter((row) => row.name);
-  // Guard: account names mapped but every amount blank/zero means the amount column
-  // missed (seen live Dec 11, 2026: P&L headline dashes) — fall back to the snapshot.
+  // Guards: amounts must map (the Dec 11, 2026 blank-P&L miss), and the three
+  // headline rows the P&L view looks up by exact name must be present — a
+  // leaf-accounts-only answer would show headline dashes, so it falls back too.
   if (!rows.some((row) => row.amount)) throw new Error('AppFolio income statement mapped with no amounts.');
+  const headlines = ['Total Operating Income', 'NOI - Net Operating Income', 'Net Income'];
+  if (!headlines.every((h) => rows.some((row) => row.name === h && row.amount !== null))) {
+    throw new Error('AppFolio income statement has no headline total rows.');
+  }
   return { rows, source: 'live', asOf: r.asOf };
 }
 
 async function liveAfRentRoll(): Promise<ApiRows<AppfolioRentRollRow>> {
   const r = await runAfReport('rent_roll', { property_visibility: 'active' });
-  const rows: AppfolioRentRollRow[] = r.rows.map((row) => ({
-    property: afStr(row, 'property_name', 'property'),
-    unit: afStr(row, 'unit_name', 'unit', 'unit_number'),
-    beds_baths: afStr(row, 'beds_baths', 'bed_bath', 'beds_baths_sqft')
-      || [afStr(row, 'bedrooms', 'beds'), afStr(row, 'bathrooms', 'baths')].filter(Boolean).join('/'),
-    tenant: afStr(row, 'tenant_name', 'tenant', 'resident_name', 'occupant'),
-    status: afStr(row, 'status', 'unit_status', 'occupancy_status'),
-    sqft: afStr(row, 'sqft', 'square_feet', 'unit_sqft', 'size'),
-    rent: afNum(row, 'rent', 'lease_rent', 'monthly_rent', 'market_rent'),
-    deposit: afNum(row, 'deposit', 'security_deposit', 'deposit_amount'),
-    lease_from: afDate(row, 'lease_from', 'lease_start', 'lease_start_date', 'start_date'),
-    lease_to: afDate(row, 'lease_to', 'lease_end', 'lease_end_date', 'end_date', 'lease_expires'),
-    move_in: afDate(row, 'move_in', 'move_in_date'),
-    move_out: afDate(row, 'move_out', 'move_out_date'),
-    past_due: afNum(row, 'past_due', 'amount_due', 'balance_due', 'delinquent_amount'),
-  })).filter((row) => row.property);
+  // Verified live Dec 11, 2026: 418 rows. rent is the lease rent (null when
+  // vacant, as in the snapshot — market_rent is a different number, never a
+  // fallback); sqft is a number, formatted like the snapshot's "2,390".
+  const rows: AppfolioRentRollRow[] = r.rows.map((row) => {
+    const sqft = afNum(row, 'sqft');
+    return {
+      property: afStr(row, 'property_name'),
+      unit: afStr(row, 'unit'),
+      beds_baths: afStr(row, 'bd_ba'),
+      tenant: afStr(row, 'tenant'),
+      status: afStr(row, 'status'),
+      sqft: sqft === null ? '' : sqft.toLocaleString('en-US'),
+      rent: afNum(row, 'rent'),
+      deposit: afNum(row, 'deposit'),
+      lease_from: afDate(row, 'lease_from'),
+      lease_to: afDate(row, 'lease_to'),
+      move_in: afDate(row, 'move_in'),
+      move_out: afDate(row, 'move_out'),
+      past_due: afNum(row, 'past_due'),
+    };
+  }).filter((row) => row.property);
   // Guard: properties mapped but no unit name anywhere means the unit column missed
   // (418 units across the portfolio — a real rent roll always names units).
   if (!rows.some((row) => row.unit)) throw new Error('AppFolio rent roll mapped with no unit names.');
   return { rows, source: 'live', asOf: r.asOf };
 }
 
-// Lease expirations: the Leasing view shows leases expiring in the current calendar
-// year (the Dec 5 snapshot's scope), so live rows are filtered the same way.
+// Lease expirations: derived from the rent roll (lease_to in the current calendar
+// year, status Current) — the lease_expiration_detail_by_month report answers 400
+// without required filters we haven't identified, and derivation reproduces the
+// Dec 5 snapshot exactly: its 18 rows are the rent roll's 19 leases expiring in
+// 2026 minus one Notice-Unrented. Tenant names come in rent-roll order
+// ("Yiyao Hu", where the snapshot export had "Hu, Yiyao").
 async function liveAfLeases(): Promise<ApiRows<AppfolioLeaseExpirationRow>> {
-  const r = await runAfReport('lease_expiration_detail_by_month');
+  const r = await runAfReport('rent_roll', { property_visibility: 'active' });
   const year = new Date().getFullYear();
-  const mapped: AppfolioLeaseExpirationRow[] = r.rows.map((row) => ({
-    property: afStr(row, 'property_name', 'property'),
-    unit: afStr(row, 'unit_name', 'unit', 'unit_number'),
-    tenant: afStr(row, 'tenant_name', 'tenant', 'resident_name'),
-    move_in: afDate(row, 'move_in', 'move_in_date', 'lease_start', 'lease_from'),
-    lease_expires: afDate(row, 'lease_expires', 'lease_expiration_date', 'expiration_date', 'lease_end', 'lease_to'),
-    rent: afNum(row, 'rent', 'lease_rent', 'monthly_rent'),
-  }));
-  // Guard, checked before the year filter: rows came back but no expiration date
-  // mapped at all means the date column missed. (Dates mapped but none this year is
-  // a legitimately empty list; afLive's empty check falls back the same way.)
+  const mapped: AppfolioLeaseExpirationRow[] = r.rows
+    .filter((row) => afStr(row, 'status') === 'Current')
+    .map((row) => ({
+      property: afStr(row, 'property_name'),
+      unit: afStr(row, 'unit'),
+      tenant: afStr(row, 'tenant'),
+      move_in: afDate(row, 'move_in'),
+      lease_expires: afDate(row, 'lease_to'),
+      rent: afNum(row, 'rent'),
+    }));
+  // Guard, checked before the year filter: rent-roll rows came back but no lease
+  // dates mapped at all means the lease_to column missed. (Dates mapped but none
+  // expiring this year is a legitimately empty list; afLive falls back the same.)
   if (mapped.length && !mapped.some((row) => row.lease_expires)) {
     throw new Error('AppFolio lease expirations mapped with no expiration dates.');
   }
@@ -363,24 +382,32 @@ async function liveAfLeases(): Promise<ApiRows<AppfolioLeaseExpirationRow>> {
 }
 
 // Work orders: all statuses except Canceled, all time — the Dec 5 snapshot's scope.
+// Verified live Dec 11, 2026: the unfiltered report returns only 69 rows (open /
+// recent), not the snapshot's 2,646 with completed history. Filter variants that
+// might return completed orders are being probed via the debug endpoint; until
+// one works, the completed guard below keeps the snapshot so the view's
+// Open/Completed/All counts don't collapse.
 async function liveAfWorkOrders(): Promise<ApiRows<AppfolioWorkOrderRow>> {
   const r = await runAfReport('work_order');
   const rows: AppfolioWorkOrderRow[] = r.rows.map((row: AfRow) => ({
-    property: afStr(row, 'property_name', 'property'),
+    property: afStr(row, 'property_name'),
     priority: afStr(row, 'priority'),
-    job: afStr(row, 'job_description', 'description', 'job', 'title', 'work_order_description'),
-    status: afStr(row, 'status', 'work_order_status'),
-    unit: afStr(row, 'unit_name', 'unit', 'unit_number'),
-    created_at: afDate(row, 'created_at', 'created_date', 'created_on', 'date_created'),
-    scheduled_start: afDate(row, 'scheduled_start', 'scheduled_start_date', 'schedule_start', 'scheduled_date'),
-    scheduled_end: afDate(row, 'scheduled_end', 'scheduled_end_date', 'schedule_end'),
-    completed_on: afDate(row, 'completed_on', 'completed_date', 'completion_date', 'date_completed'),
+    job: afStr(row, 'job_description', 'service_request_description'),
+    status: afStr(row, 'status'),
+    unit: afStr(row, 'unit_name'),
+    created_at: afDate(row, 'created_at'),
+    scheduled_start: afDate(row, 'scheduled_start'),
+    scheduled_end: afDate(row, 'scheduled_end'),
+    completed_on: afDate(row, 'completed_on', 'work_completed_on'),
   })).filter((row) => row.property && !/^cancel/i.test(row.status));
-  // Guard: properties mapped but no status and no created date anywhere means those
-  // columns missed. Based on field presence across all rows, so a legitimately short
-  // open list (or none open) still passes as long as history mapped.
+  // Guards: no status/created date anywhere means those columns missed; and no
+  // completed orders at all means the report's default open-only scope (above) —
+  // either way the snapshot shows instead of a collapsed view.
   if (rows.length && !rows.some((row) => row.status || row.created_at)) {
     throw new Error('AppFolio work orders mapped with no status or created dates.');
+  }
+  if (!rows.some((row) => /^completed/i.test(row.status))) {
+    throw new Error('AppFolio work orders came back without completed history.');
   }
   return { rows, source: 'live', asOf: r.asOf };
 }
