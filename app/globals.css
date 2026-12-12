@@ -630,12 +630,12 @@ body{padding:12px 24px 24px}
   .pt-clients-wrap .pt-caret{display:none}
 }
 
-/* ---- sidebar project/property tiles: 110 wide, 40 tall, two across (Dec 11, 2026) ---- */
-.pt-sidebar .pt-icons{grid-template-columns:repeat(2,110px);gap:4px}
+/* ---- sidebar project/property tiles: 215 wide, 40 tall, one per row (Dec 11, 2026) ---- */
+.pt-sidebar .pt-icons{grid-template-columns:215px;gap:6px}
 .pt-sidebar .pt-icons .pt-empty{grid-column:1/-1}
-.pt-sidebar .pt-icon-wrap{width:110px;height:40px;min-height:0}
-.pt-sidebar .pt-icon{width:110px;height:40px;box-sizing:border-box;padding:4px 22px 4px 6px;gap:6px}
-.pt-sidebar .pt-icon-badge{width:24px;height:24px;border-radius:6px;font-size:10px}
+.pt-sidebar .pt-icon-wrap{width:215px;height:40px;min-height:0}
+.pt-sidebar .pt-icon{width:215px;height:40px;box-sizing:border-box;padding:4px 22px 4px 8px}
+.pt-sidebar .pt-icon-badge{width:28px;height:28px;border-radius:6px;font-size:10px}
 .pt-sidebar .pt-icon-name{line-height:1.25}
 .pt-sidebar .pt-icon-meta{line-height:1.25}
 
