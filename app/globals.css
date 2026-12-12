@@ -371,7 +371,7 @@ body{margin:0;background:var(--color-bg);padding:24px}
 .pt-square-on{color:var(--sq,var(--color-fg));color:oklch(from var(--sq,var(--color-fg)) max(l, var(--ink-l, 0)) c h);border-color:var(--sq,var(--color-fg));border-color:oklch(from var(--sq,var(--color-fg)) max(l, var(--ink-l, 0)) c h);box-shadow:inset 0 0 0 1px var(--sq,var(--color-fg));box-shadow:inset 0 0 0 1px oklch(from var(--sq,var(--color-fg)) max(l, var(--ink-l, 0)) c h)}
 .pt-square-home{--sq:#2f6fbd}
 .pt-square-properties{--sq:#800020}
-.pt-square-projects{--sq:#a44a8f;width:40px;height:40px}
+.pt-square-projects{--sq:#a44a8f}
 .pt-square-legal{--sq:#3d9970}
 .pt-square-settings{--sq:#d9822b}
 .pt-square-people{--sq:#0f766e}
@@ -440,13 +440,15 @@ body{margin:0;background:var(--color-bg);padding:24px}
 /* Tier titles: small elegant caps — 10px, wide tracking, muted. */
 .pt-tier-title{font-size:10px;font-weight:500;letter-spacing:.14em;text-transform:uppercase;color:var(--color-fg-muted);margin:0}
 .pt-tier-btns{display:flex;flex-wrap:wrap;align-items:center;gap:6px}
+/* Every sidebar square is 50x50 (Dec 11, 2026); the Legal page brand squares stay 48. */
+.pt-tiers .pt-square{width:50px;height:50px}
 .pt-tier-sep{border-top:3px solid var(--color-border-line)}
 /* Picked square stays strong; the rest of its row fade back a little (Dec 8, 2026). Hover brings one back. */
 .pt-tier-btns .pt-square,.pt-portfolio-btns .pt-square{transition:opacity .15s}
 .pt-tier-btns:has(.pt-square-on) .pt-square:not(.pt-square-on):not(.pt-square-blank),
 .pt-portfolio-btns:has(.pt-square-on) .pt-square:not(.pt-square-on){opacity:.6}
 .pt-tier-btns:has(.pt-square-on) .pt-square:hover,.pt-portfolio-btns:has(.pt-square-on) .pt-square:hover{opacity:1}
-.pt-square-tier-home{--sq:#2f6fbd;width:50px;height:50px}
+.pt-square-tier-home{--sq:#2f6fbd}
 .pt-square-tier-dev{--sq:var(--dept-hd)}
 .pt-square-tier-design{--sq:var(--dept-bs)}
 .pt-square-tier-build{--sq:var(--dept-uc)}
@@ -628,10 +630,14 @@ body{padding:12px 24px 24px}
   .pt-clients-wrap .pt-caret{display:none}
 }
 
-/* ---- sidebar project tiles: smaller, but still bigger than dept rows (Nov 27, 2026) ---- */
-.pt-sidebar .pt-icon{padding:6px 8px}
-.pt-sidebar .pt-icon-badge{width:28px;height:28px;border-radius:6px;font-size:10px}
-.pt-sidebar .pt-icon-wrap{min-height:0}
+/* ---- sidebar project/property tiles: 110 wide, 40 tall, two across (Dec 11, 2026) ---- */
+.pt-sidebar .pt-icons{grid-template-columns:repeat(2,110px);gap:4px}
+.pt-sidebar .pt-icons .pt-empty{grid-column:1/-1}
+.pt-sidebar .pt-icon-wrap{width:110px;height:40px;min-height:0}
+.pt-sidebar .pt-icon{width:110px;height:40px;box-sizing:border-box;padding:4px 22px 4px 6px;gap:6px}
+.pt-sidebar .pt-icon-badge{width:24px;height:24px;border-radius:6px;font-size:10px}
+.pt-sidebar .pt-icon-name{line-height:1.25}
+.pt-sidebar .pt-icon-meta{line-height:1.25}
 
 /* ---- dark mode (Dec 3, 2026): header switch sets <html data-theme="dark">; choice kept in localStorage.
    A calm, warm dark version of the light palette: same hues, softened. Screen only, so printing
