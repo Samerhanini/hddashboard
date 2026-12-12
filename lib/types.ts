@@ -48,7 +48,7 @@ export const OP_HIDDEN_VIEWS: View[] = ['overview', 'agenda', 'schedule', 'profo
 /** Pages behind the sidebar navigation: Home (welcome), Properties (AppFolio),
  *  Projects (the project dashboard), Documents (form documents), Settings
  *  (access, admin only), People (CRM contacts). Home is the landing page. */
-export type Page = 'home' | 'properties' | 'main' | 'documents' | 'settings' | 'people' | 'sanad' | 'timesheets' | 'meetings';
+export type Page = 'home' | 'properties' | 'main' | 'documents' | 'settings' | 'people' | 'compliance' | 'sanad' | 'timesheets' | 'meetings';
 
 export interface ProjectRow {
   id: string;
@@ -722,6 +722,35 @@ export interface AppfolioLoanRow {
 export interface PropertyPortfolioRow {
   property: string;
   portfolio: string;
+}
+
+/**
+ * One row of the "HG-Hub Compliance" sheet (Dec 12, 2026): one entity
+ * registration from Zoho CRM's LLC Compliance pipeline, with its annual due
+ * date and filing history by year. Zoho stays the source of truth; the sheet
+ * is refreshed manually and feeds this view. EINs stay on the sheet only —
+ * they are stripped server-side and never sent to the browser.
+ */
+export interface ComplianceRow {
+  entity: string;
+  registration: string;
+  deal_name: string;
+  category: string;
+  agency: string;
+  jurisdiction: string;
+  jurisdiction_id: string;
+  entity_type: string;
+  registered_agent: string;
+  filing_date: string;
+  standing: string;
+  /** Annual due month/day as written on the sheet, e.g. "Sep 1". */
+  annual_due: string;
+  /** Next due date, YYYY-MM-DD when known. */
+  next_due: string;
+  /** Overdue / Due within 30 days / Scheduled / No tasks in Zoho / Dissolve Needed / Dissolved. */
+  status: string;
+  /** Filing history by year: "Filed YYYY-MM-DD" or "Due YYYY-MM-DD" per year column. */
+  years: { year: string; value: string }[];
 }
 
 /** One row of the AppFolio Income Statement (Date Range) snapshot: the P&L.
