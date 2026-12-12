@@ -523,8 +523,9 @@ button.pt-welcome-link:hover .pt-welcome-name{text-decoration:underline}
 .pt-loi-logo{display:block;height:34px;width:auto;margin-bottom:18px}
 .pt-loi-addr{font-size:11px;color:#5B6675}
 .pt-loi-tagline{font-size:10px;font-weight:600;letter-spacing:.32em;color:var(--brand-ink,#1F4D6F);margin:0 0 14px 2px}
-.pt-brands{margin-top:var(--cds-gap-md,16px)}
-.pt-brands-h{font-size:var(--cds-font-size-caption);font-weight:600;letter-spacing:.06em;text-transform:uppercase;color:var(--color-fg-muted);margin:0 0 8px}
+/* Brand theme lines up with sidebar T2: heading matches .pt-tier-title, squares align with the T2 row. */
+.pt-brands{margin-top:11px}
+.pt-brands-h{font-size:10px;font-weight:500;letter-spacing:.14em;text-transform:uppercase;color:var(--color-fg-muted);margin:0 0 5px}
 .pt-brands-row{display:flex;gap:5px;flex-wrap:wrap}
 .pt-brands-row .pt-square{font-size:15px;font-weight:600}
 .pt-loi-h{font-family:Georgia,'Times New Roman',serif;color:var(--brand-ink,#1F4D6F);font-size:17px;margin:16px 0 8px}
