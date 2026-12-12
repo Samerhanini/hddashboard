@@ -13,6 +13,8 @@ const DEFAULT_SPREADSHEET_ID = '1h-64cziAfN6mlFV0nv_2m_DoNnB2BoUqiKVobIkWqQI';
 const MATRIX_SPREADSHEET_ID = '1UYTc4oaOUQYIeLAADJpOSRqazCxQoCpqcCXIHG9rFsY';
 /** HDFM master model (Sources & Uses on its Active tab). */
 const HDFM_SPREADSHEET_ID = '1EwP49TOyXo1Ic5OfBhBWCVbSycX00ZP_Dg1lkd2lB5Y';
+/** HG-Hub Compliance sheet (entity registrations + annual due dates, from Zoho CRM). */
+const COMPLIANCE_SPREADSHEET_ID = '1UKTil4Jj-ixOfXcB_Ewjq9o8xNmNanwZV_y1UMHVj7I';
 const DEFAULT_TOKEN_URI = 'https://oauth2.googleapis.com/token';
 
 export const sheetsReady = () => hasEnv('GOOGLE_SERVICE_ACCOUNT_JSON');
@@ -20,6 +22,7 @@ export const rosterSpreadsheetId = () => (process.env.ROSTER_SPREADSHEET_ID || D
 export const rosterTab = () => (process.env.ROSTER_SHEET_TAB || 'Roster').trim();
 export const matrixSpreadsheetId = () => (process.env.MATRIX_SPREADSHEET_ID || MATRIX_SPREADSHEET_ID).trim();
 export const hdfmSpreadsheetId = () => (process.env.HDFM_SPREADSHEET_ID || HDFM_SPREADSHEET_ID).trim();
+export const complianceSpreadsheetId = () => (process.env.COMPLIANCE_SPREADSHEET_ID || COMPLIANCE_SPREADSHEET_ID).trim();
 export const matrixTab = () => (process.env.MATRIX_PROJECT_TAB || 'Project').trim();
 export const matrixRolesTab = () => (process.env.MATRIX_ROLES_TAB || 'Roles x Projects').trim();
 export const matrixAgendaTab = () => (process.env.MATRIX_AGENDA_TAB || 'Agenda').trim();
@@ -121,6 +124,14 @@ export async function sheetsValuesGet(range: string): Promise<unknown[][]> {
 /** Values of a range in the Project Roles Matrix sheet (same service account). */
 export async function matrixValuesGet(range: string): Promise<unknown[][]> {
   const body = await sheetsFetchFor(matrixSpreadsheetId(), `/values/${encodeURIComponent(range)}`);
+  const values = body.values;
+  if (!Array.isArray(values)) return [];
+  return values.map((r) => (Array.isArray(r) ? r : []));
+}
+
+/** Values of a range in the HG-Hub Compliance sheet (same service account). */
+export async function complianceValuesGet(range: string): Promise<unknown[][]> {
+  const body = await sheetsFetchFor(complianceSpreadsheetId(), `/values/${encodeURIComponent(range)}`);
   const values = body.values;
   if (!Array.isArray(values)) return [];
   return values.map((r) => (Array.isArray(r) ? r : []));
