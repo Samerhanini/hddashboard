@@ -2,7 +2,7 @@
 // so each function notes the original it comes from. Shared by the browser and the API routes.
 
 import { tier1Of } from './departments';
-import type { AccessRule, Dept, LegalDocDept, ProjectRow, QbArRow, QbSalesRow } from './types';
+import type { AccessRule, Dept, LegalDocDept, ProjectRow, QbArRow, QbContractRow, QbOwnerContractRow, QbSalesRow } from './types';
 
 /** Series colours (dash.colors in the original; --series-* in globals.css). */
 /** Series colors as CSS variables (defined in globals.css), so they follow the light/dark theme. */
@@ -352,6 +352,35 @@ export function qbMatch<T extends QbSalesRow | QbArRow>(rows: T[] | null | undef
   const hasJobs = rows.some((r) => { const s = segs(r); return streetRe.test(s[0]) && s.slice(1).some(isJob); });
   if (job && hasJobs) return null;
   return building.find((r) => r.is_total) || building[0] || null;
+}
+
+/** Building number, street letters (3) and job number of a project name: UC153HAL-J04-CON → 153, HAL, 4. */
+export function projectBuildingJob(p: ProjectRow | null | undefined): { num: string; street: string; job: string | null } | null {
+  const n = String(p?.name || '').toUpperCase();
+  const m = n.match(/^[A-Z]{2}(\d+)([A-Z]{3})/);
+  if (!m) return null;
+  const jm = n.match(/-J0*(\d+)\b/);
+  return { num: m[1], street: m[2], job: jm ? jm[1] : null };
+}
+
+/** Subcontracts of a project: same building, and the same job when the project has one (S21 ↔ J21);
+ * bills with no job number count for every job at the building. When no bill carries the project's job
+ * (15 State bills say S01, its project is J02), the whole building is shown. */
+export function subcontractsForProject(rows: QbContractRow[] | null | undefined, p: ProjectRow | null | undefined): QbContractRow[] {
+  const k = projectBuildingJob(p);
+  if (!k || !rows) return [];
+  const building = rows.filter((r) => r.bldg === k.num && r.street === k.street);
+  if (!k.job || !building.some((r) => r.job === k.job)) return building;
+  return building.filter((r) => r.job === k.job || r.job === null);
+}
+
+/** Owner contracts of a project: QuickBooks customers at the building ("153 Halsey …"), and the job when the project has one. */
+export function ownerContractsForProject(rows: QbOwnerContractRow[] | null | undefined, p: ProjectRow | null | undefined): QbOwnerContractRow[] {
+  const k = projectBuildingJob(p);
+  if (!k || !rows) return [];
+  const bRe = new RegExp('^' + k.num + '\\s+' + k.street, 'i');
+  const jRe = k.job ? new RegExp('\\bJ0*' + k.job + '\\b', 'i') : null;
+  return rows.filter((r) => r.full_name.split(':').some((x) => bRe.test(x.trim())) && (!jRe || jRe.test(r.customer)));
 }
 
 /** ptAfKey: "HD609BRO-..." -> { num: '609', abbr: 'BRO' }. */

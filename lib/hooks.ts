@@ -2,7 +2,7 @@
 
 import type {
   AgendaMarkRow, AgendaNoteRow, AppfolioIncomeStatementRow, AppfolioLeaseExpirationRow, AppfolioLoanRow, AppfolioRentRollRow, AppfolioSpendRow, AppfolioWorkOrderRow, ContactActivity, CrmContactRow, HoursRow, LegalDocRow, ManualTaskNote, MeetingRow,
-  MeetingDeptRow, MyMeetingEvent, MyTaskRow, PhaseRow, ProformaSection, ProjectRateRow, ProjectRow, PropertyPortfolioRow, QbArRow, QbSalesRow, RosterRow, SanadTaskRow, SavedLegalDocRow, TaskRow, TimeEntryRow, TodayEvent,
+  MeetingDeptRow, MyMeetingEvent, MyTaskRow, PhaseRow, ProformaSection, ProjectRateRow, ProjectRow, PropertyPortfolioRow, QbArRow, QbContractRow, QbOwnerContractRow, QbSalesRow, RosterRow, SanadTaskRow, SavedLegalDocRow, TaskRow, TimeEntryRow, TodayEvent,
 } from './types';
 import type { AgendaSetupRow } from './agendaTopics';
 import type { AgendaSettingsRow } from './agendaSettings';
@@ -46,6 +46,8 @@ export const useProjects = (on = true) => useDataset<ProjectRow>(on ? '/api/proj
 
 export const useQbSales = (company: string | null = 'UC') => useDataset<QbSalesRow>(company ? '/api/quickbooks/sales?company=' + encodeURIComponent(company) : null);
 export const useQbAr = (company: string | null = 'UC') => useDataset<QbArRow>(company ? '/api/quickbooks/ar?company=' + encodeURIComponent(company) : null);
+export const useQbContracts = (company: string | null = 'UC') => useDataset<QbContractRow>(company ? '/api/quickbooks/contracts?company=' + encodeURIComponent(company) : null);
+export const useQbOwnerContracts = (company: string | null = 'UC') => useDataset<QbOwnerContractRow>(company ? '/api/quickbooks/owner-contracts?company=' + encodeURIComponent(company) : null);
 export const useAfSpend = (on = true) => useDataset<AppfolioSpendRow>(on ? '/api/appfolio/spend' : null);
 export const useAfLoans = (on = true) => useDataset<AppfolioLoanRow>(on ? '/api/appfolio/loans' : null);
 export const usePropertyPortfolios = (on = true) => useDataset<PropertyPortfolioRow>(on ? '/api/property-portfolios' : null);

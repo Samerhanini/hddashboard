@@ -2,7 +2,7 @@
 // appfolio_*.json fields listed in reference/datasets.json. Customer and property names line up with
 // the sample projects so the matching rules (ptQbMatch, ptAfMatch) find them.
 
-import type { AppfolioIncomeStatementRow, AppfolioLeaseExpirationRow, AppfolioLoanRow, AppfolioRentRollRow, AppfolioSpendRow, AppfolioWorkOrderRow, QbArRow, QbSalesRow } from '../types';
+import type { AppfolioIncomeStatementRow, AppfolioLeaseExpirationRow, AppfolioLoanRow, AppfolioRentRollRow, AppfolioSpendRow, AppfolioWorkOrderRow, QbArRow, QbContractRow, QbOwnerContractRow, QbSalesRow } from '../types';
 
 // QuickBooks names UC jobs like "153 Halsey J04" (building number, street, job number).
 export const sampleQbSales: QbSalesRow[] = [
@@ -57,4 +57,15 @@ export const sampleAfLeases: AppfolioLeaseExpirationRow[] = [
 export const sampleAfWorkOrders: AppfolioWorkOrderRow[] = [
   { property: '609 Broad Street', priority: 'Normal', job: 'Sample repair', status: 'Scheduled', unit: '1A', created_at: '12/01/2026', scheduled_start: '12/05/2026 at 10:00 AM', scheduled_end: '12/05/2026 at 11:00 AM', completed_on: '' },
   { property: '609 Broad Street', priority: 'Urgent', job: 'Sample completed fix', status: 'Completed', unit: '1B', created_at: '11/20/2026', scheduled_start: '', scheduled_end: '', completed_on: '12/02/2026' },
+];
+
+export const sampleQbContracts: QbContractRow[] = [
+  { key: '153HAL|4|1', bldg: '153', street: 'HAL', job: '4', vendor: 'Sample Electric Co.', code: 'S04SAM1', amount: 420000, billed: 315000, paid: 283500, bills: 6, last_bill: '2026-11-02' },
+  { key: '153HAL|4|2', bldg: '153', street: 'HAL', job: '4', vendor: 'Sample Plumbing LLC', code: 'S04PLU', amount: null, billed: 98200, paid: 98200, bills: 4, last_bill: '2026-10-15' },
+  { key: '153HAL|21|3', bldg: '153', street: 'HAL', job: '21', vendor: 'Sample HVAC Group', code: 'S21HVA1', amount: null, billed: 12801, paid: 12801, bills: 1, last_bill: '2026-10-26' },
+];
+
+export const sampleQbOwnerContracts: QbOwnerContractRow[] = [
+  { id: 's1', customer: '153 Halsey J04 Interior Fit-out', full_name: '153 Halsey:153 Halsey J04 Interior Fit-out', is_total: false, amount: 1900000, billed: 1284500, paid: 1150000, invoices: 9, last_invoice: '2026-11-01' },
+  { id: 's2', customer: '153 Halsey J05 Facade', full_name: '153 Halsey:153 Halsey J05 Facade', is_total: false, amount: null, billed: 212750, paid: 212750, invoices: 3, last_invoice: '2026-09-01' },
 ];
