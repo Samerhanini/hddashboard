@@ -180,7 +180,12 @@ async function readSnapshot<T>(file: string, sample: T[]): Promise<ApiRows<T>> {
   return { rows, source: 'snapshot', asOf };
 }
 
-/** Live first (cached 10 minutes), snapshot on any failure. Empty live rows count as failure. */
+/**
+ * Live first (cached 10 minutes), snapshot on any failure. Empty live rows count as
+ * failure, and so does a mapping miss: each live loader below throws when its mapped
+ * output is effectively empty (rows came back but the columns we guessed didn't), so
+ * a wrong column name shows the snapshot, never a blank view.
+ */
 async function afLive<T>(key: string, load: () => Promise<ApiRows<T>>, fallback: () => Promise<ApiRows<T>>): Promise<ApiRows<T>> {
   if (!appfolioReady()) return fallback();
   try {
@@ -244,6 +249,11 @@ async function liveAfSpend(): Promise<ApiRows<AppfolioSpendRow>> {
       bills_ytd: agg.billsYtd.size, spend_ytd: r2(agg.spentYtd),
     });
   }
+  // Guard: directory rows exist even if Bill Detail mapped to nothing — all-zero
+  // totals mean the amount/property columns missed, so fall back to the snapshot.
+  if (!rows.some((r) => r.spent_to_date !== 0 || r.spend_ytd !== 0)) {
+    throw new Error('AppFolio spend mapped to all-zero totals.');
+  }
   return { rows, source: 'live', asOf: bills.asOf };
 }
 
@@ -270,6 +280,8 @@ async function liveAfLoans(): Promise<ApiRows<AppfolioLoanRow>> {
       maturity_date: afIsoDate(row, 'maturity_date', 'maturity', 'loan_maturity_date'),
     };
   }).filter((r) => r.lender || r.balance !== null);
+  // Guard: lenders mapped but every balance blank/zero means the balance column missed.
+  if (!rows.some((r) => r.balance)) throw new Error('AppFolio loans mapped with no balances.');
   return { rows, source: 'live', asOf: loans.asOf };
 }
 
@@ -297,6 +309,9 @@ async function liveAfIncomeStatement(): Promise<ApiRows<AppfolioIncomeStatementR
       is_total: flagged || /^(total\b|noi\b|net (operating )?income\b)/i.test(name),
     };
   }).filter((row) => row.name);
+  // Guard: account names mapped but every amount blank/zero means the amount column
+  // missed (seen live Dec 11, 2026: P&L headline dashes) — fall back to the snapshot.
+  if (!rows.some((row) => row.amount)) throw new Error('AppFolio income statement mapped with no amounts.');
   return { rows, source: 'live', asOf: r.asOf };
 }
 
@@ -318,6 +333,9 @@ async function liveAfRentRoll(): Promise<ApiRows<AppfolioRentRollRow>> {
     move_out: afDate(row, 'move_out', 'move_out_date'),
     past_due: afNum(row, 'past_due', 'amount_due', 'balance_due', 'delinquent_amount'),
   })).filter((row) => row.property);
+  // Guard: properties mapped but no unit name anywhere means the unit column missed
+  // (418 units across the portfolio — a real rent roll always names units).
+  if (!rows.some((row) => row.unit)) throw new Error('AppFolio rent roll mapped with no unit names.');
   return { rows, source: 'live', asOf: r.asOf };
 }
 
@@ -326,14 +344,21 @@ async function liveAfRentRoll(): Promise<ApiRows<AppfolioRentRollRow>> {
 async function liveAfLeases(): Promise<ApiRows<AppfolioLeaseExpirationRow>> {
   const r = await runAfReport('lease_expiration_detail_by_month');
   const year = new Date().getFullYear();
-  const rows: AppfolioLeaseExpirationRow[] = r.rows.map((row) => ({
+  const mapped: AppfolioLeaseExpirationRow[] = r.rows.map((row) => ({
     property: afStr(row, 'property_name', 'property'),
     unit: afStr(row, 'unit_name', 'unit', 'unit_number'),
     tenant: afStr(row, 'tenant_name', 'tenant', 'resident_name'),
     move_in: afDate(row, 'move_in', 'move_in_date', 'lease_start', 'lease_from'),
     lease_expires: afDate(row, 'lease_expires', 'lease_expiration_date', 'expiration_date', 'lease_end', 'lease_to'),
     rent: afNum(row, 'rent', 'lease_rent', 'monthly_rent'),
-  })).filter((row) => row.property && row.lease_expires.endsWith(`/${year}`));
+  }));
+  // Guard, checked before the year filter: rows came back but no expiration date
+  // mapped at all means the date column missed. (Dates mapped but none this year is
+  // a legitimately empty list; afLive's empty check falls back the same way.)
+  if (mapped.length && !mapped.some((row) => row.lease_expires)) {
+    throw new Error('AppFolio lease expirations mapped with no expiration dates.');
+  }
+  const rows = mapped.filter((row) => row.property && row.lease_expires.endsWith(`/${year}`));
   return { rows, source: 'live', asOf: r.asOf };
 }
 
@@ -351,6 +376,12 @@ async function liveAfWorkOrders(): Promise<ApiRows<AppfolioWorkOrderRow>> {
     scheduled_end: afDate(row, 'scheduled_end', 'scheduled_end_date', 'schedule_end'),
     completed_on: afDate(row, 'completed_on', 'completed_date', 'completion_date', 'date_completed'),
   })).filter((row) => row.property && !/^cancel/i.test(row.status));
+  // Guard: properties mapped but no status and no created date anywhere means those
+  // columns missed. Based on field presence across all rows, so a legitimately short
+  // open list (or none open) still passes as long as history mapped.
+  if (rows.length && !rows.some((row) => row.status || row.created_at)) {
+    throw new Error('AppFolio work orders mapped with no status or created dates.');
+  }
   return { rows, source: 'live', asOf: r.asOf };
 }
 
