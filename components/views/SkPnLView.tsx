@@ -3,11 +3,12 @@
 import { useMemo } from 'react';
 import { useAfIncomeStatement } from '@/lib/hooks';
 
-// P&L — the AppFolio Income Statement (Date Range) snapshot. AppFolio has no
-// report literally named "Profit & Loss"; this is its P&L equivalent. The
-// statement is consolidated across all properties + corporate entities, YTD,
-// cash basis — it does not split by property, so the portfolio filter does
-// not change it.
+// P&L — AppFolio's Income Statement, live via the Reports API with the Dec 5,
+// 2026 snapshot as fallback (the loader derives the Operating Income / NOI /
+// Net Income headline from the live accounts). AppFolio has no report literally
+// named "Profit & Loss"; this is its P&L equivalent. The statement is
+// consolidated across all properties + corporate entities, YTD, cash basis —
+// it does not split by property, so the portfolio filter does not change it.
 
 const fmtUsd = new Intl.NumberFormat('en-US', { style: 'currency', currency: 'USD', maximumFractionDigits: 0 });
 
@@ -32,8 +33,8 @@ export default function SkPnLView() {
     <div>
       <h2 className="pt-h2">P &amp; L</h2>
       <p className="pt-sub">
-        Portfolio-wide · YTD Jan 1 – Dec 5, 2026 · cash basis
-        {s.asOf ? ` · Snapshot as of ${s.asOf}` : ''}
+        Portfolio-wide · YTD Jan 1{s.asOf ? ` – ${s.asOf}` : ''} · cash basis
+        {s.asOf ? ` · ${s.source === 'live' ? 'Live' : 'Snapshot'} as of ${s.asOf}` : ''}
       </p>
       {!loading && !error && (
         <p className="pt-sub">
@@ -50,7 +51,7 @@ export default function SkPnLView() {
             <thead>
               <tr>
                 <th>Account</th>
-                <th className="pt-num">Jan 1 – Dec 5, 2026</th>
+                <th className="pt-num">Jan 1{s.asOf ? ` – ${s.asOf}` : ''}</th>
               </tr>
             </thead>
             <tbody>
