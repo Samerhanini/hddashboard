@@ -444,7 +444,7 @@ body{margin:0;background:var(--color-bg);padding:24px}
 .pt-tier-btns{display:flex;flex-wrap:wrap;align-items:center;gap:5px}
 /* Every sidebar square is 50x50 (Dec 11, 2026); the Legal page brand squares stay 48. */
 .pt-tiers .pt-square{width:50px;height:50px}
-.pt-tier-sep{border-top:3px solid var(--color-border-line)}
+.pt-tier-sep{border-top:3px solid var(--color-border-line);margin-top:5px}
 /* Picked square stays strong; the rest of its row fade back a little (Dec 8, 2026). Hover brings one back. */
 .pt-tier-btns .pt-square,.pt-portfolio-btns .pt-square{transition:opacity .15s}
 .pt-tier-btns:has(.pt-square-on) .pt-square:not(.pt-square-on):not(.pt-square-blank),

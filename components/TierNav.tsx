@@ -122,6 +122,7 @@ export default function TierNav() {
           </button>
         )}
       </div>
+      <div className="pt-tier-sep" aria-hidden="true" />
     </div>
   );
 }
