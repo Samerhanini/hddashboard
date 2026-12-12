@@ -296,12 +296,74 @@ async function liveAfLoans(): Promise<ApiRows<AppfolioLoanRow>> {
 }
 
 // Income Statement: consolidated, cash basis, year to date — the Dec 5 snapshot's basis.
-// Verified live Dec 11, 2026: 177 rows, amount in year_to_date, NO level/indentation
-// column (the snapshot's hierarchy came from the Date Range export), so rows render
-// flat and totals are the rows AppFolio labels Total/NOI/Net Income. Whether the
-// report carries the headline total rows at all is being probed via the debug
-// endpoint (income_statement_date_range variants) — until it does, the guard below
-// keeps the snapshot, whose headline the P&L view looks up by exact name.
+// Verified live Dec 11, 2026: 177 flat rows (account_name, account_number,
+// month_to_date, year_to_date), no hierarchy, and only "Total Income"/"Total
+// Expense" total rows — no Operating Income / NOI / Net Income headline rows, so
+// the headline is derived here using the Dec 5 snapshot's own structure as the
+// definition (data/appfolio_income_statement.json):
+//   Total Operating Income = every income account (all income is operating there)
+//   NOI                    = Total Operating Income - operating expense accounts
+//   Net Income             = NOI - other expense (professional fees + debt expense)
+// Applied to the snapshot's leaf rows this reproduces its headline exactly
+// ($13,161,199.73 / $3,264,295.49 / -$3,020,599.19). Live leaves are the snapshot
+// leaves in the same order plus a few new accounts (Bond Fees, SubContractor Cost,
+// Uniforms, Professional Development, ...), classified below by the block they sit
+// in. Amount = year_to_date + month_to_date: year_to_date alone runs through the
+// last complete month (Rent - Residential YTD $4.234M + Dec MTD $0.534M vs the
+// snapshot's Jan 1-Dec 5 $4.669M), so the sum is Jan 1 through today.
+// Guards: derived income/expense must reconcile with AppFolio's own Total
+// Income/Total Expense rows, and accounts we cannot classify must be immaterial —
+// otherwise the snapshot serves, never a guessed headline.
+const AF_INCOME_ACCOUNTS = new Set([
+  'Early Termination Fee', 'HR-Staffing Fees', 'Insurance Reimbursement', 'Interest Income',
+  'Less: Concessions - Commercial', 'Less: Concessions - Residential', 'Other Income',
+  'Outsource Revenue', 'PM-Accounting Fees', 'PM-Asset Fees', 'PM-Housekeeping Fees',
+  'PM-Lease Fees', 'PM-Maint Fees', 'PM-Management Fees', 'PM-Renewal Fees', 'PM-Software Fees',
+  'PM-Staffing Fees', 'Prepaid Rent', 'Reimbursement CC', 'Rent - Office', 'Rent - Parking',
+  'Rent - Residential', 'Rent - Retail', 'Rent - Storage', 'Rent - Voucher', 'Snow Removal Reimb',
+  'Tenant - Survey Gift', 'Tenant App Fees', 'Tenant Charges - Insurance',
+  'Tenant Charges - Legal Fees', 'Tenant Charges - Opex', 'Tenant Charges - Sewer & Water',
+  'Tenant Charges - Trash', 'Tenant Charges -Tax', 'Tenant Cleaning Fee', 'Tenant Damages Fee',
+  'Tenant Electric & Gas Revenue', 'Tenant Internet', 'Tenant Key Fees', 'Tenant Late Fees',
+  'Tenant NSF Fees', 'Tenant Parking', 'Tenant Pet Fees', 'Tenant Prep of Summons /Warrant',
+  'Tenant Repair Fee', 'Tenant Vending & Laundry',
+]);
+// Professional fees + debt expense: the snapshot's "Other Income & Expense" section.
+const AF_OTHER_EXPENSE_ACCOUNTS = new Set([
+  'Accounting', 'Consultant', 'Interest Expense', 'Legal fees', 'Loan Fees Expense', 'Marketing',
+  'Member Loan Interest Expense', 'Mortgage Late Fees', 'Professional Development',
+]);
+// In both an operating block and the professional-fees block in the snapshot/live
+// order: first occurrence operating, second other. Account-number class breaks the
+// tie when present (operating 6xxx, professional/G&A 7xxx, debt 8xxx — the Dec 11
+// live sums by first digit, 6:$7.22M 7:$3.09M 8:$5.80M, match the snapshot's
+// operating / G&A+professional / debt blocks).
+const AF_CROSS_CLASS_ACCOUNTS = new Set(['Advertising', 'Broker Commissions']);
+// Operating expense accounts from the snapshot (management fees, general opex,
+// repair & maintenance, G&A/personnel), plus live-only accounts verified Dec 11,
+// 2026 in operating blocks (Bond Fees, Filing Fee, Misc Exp, SubContractor Cost,
+// Uniforms). Anything else unknown is classified by account-number class and
+// counted against the guard below.
+const AF_OPERATING_ACCOUNTS = new Set([
+  '401K Plan Expense', 'Annual Reports', 'Asset Management Fee', 'Bank Charges', 'Bond Fees',
+  'Computer/Printer Expenses', 'Donations', 'Electricity & Gas', 'Employee Insurance',
+  'Enviromental-Consultant', 'Filing Fee', 'Finance Charges', 'Fire-Security Alarm',
+  'General Supplies', 'Gross Salaries', 'Housekeeping Fee', 'Inspections', 'Insurance',
+  'Insurance - Auto', 'Insurance - Captive', 'Insurance - GL', 'Insurance - Workers Compensation',
+  'Land Survey-OP-Consultant', 'Landscaping', 'Lease Fee', 'Legal Tenant-Consultant', 'Licenses',
+  'Maintenance Fee', 'Management Fee', 'Meals & Entertainment', 'Misc Exp', 'Office Expense',
+  'Outsource Services', 'Payment Processing', 'Permits', 'Pest Control Service',
+  'Postage and Delivery', 'Property Accounting Fee', 'RM-Building Supplies', 'RM-Carpentry',
+  'RM-Chutes', 'RM-Electric', 'RM-Elevator', 'RM-Finishes', 'RM-Flooring', 'RM-General',
+  'RM-HVAC', 'RM-Janitorial', 'RM-Labor', 'RM-Masonry', 'RM-Plumbing', 'RM-Roof',
+  'RM-Unit Turnover', 'Reimbursement Expense', 'Renewal Fee', 'Rent Exp', 'Security Service',
+  'Snow Removal Exp', 'Software Costs', 'Software Fees', 'Staffing Fee', 'State Taxes - Other',
+  'SubContractor Cost', 'Subscriptions', 'Tax- SID', 'Tax-Real Estate', 'Telecommunications',
+  'Tenant - Background Check', 'Training & Tuition', 'Transfer Tax-State', 'Trash Removal',
+  'Travel', 'Travel - Gas', 'Travel - Meals', 'Travel - Transportation', 'Uniforms',
+  'Vehicle - Gas', 'Vehicle - Lease', 'Vehicle - Parts & Service', 'Water & Sewer',
+]);
+
 async function liveAfIncomeStatement(): Promise<ApiRows<AppfolioIncomeStatementRow>> {
   const now = new Date();
   const r = await runAfReport('income_statement', {
@@ -309,23 +371,67 @@ async function liveAfIncomeStatement(): Promise<ApiRows<AppfolioIncomeStatementR
     period_from: `${now.getFullYear()}-01`,
     period_to: `${now.getFullYear()}-${String(now.getMonth() + 1).padStart(2, '0')}`,
   });
-  const rows: AppfolioIncomeStatementRow[] = r.rows.map((row) => {
+  type Leaf = { name: string; amount: number; cls: 'income' | 'operating' | 'other' };
+  const leaves: Leaf[] = [];
+  const seen = new Map<string, number>();
+  let totalIncome: number | null = null;
+  let totalExpense: number | null = null;
+  let unknown = 0;
+  for (const row of r.rows) {
     const name = afStr(row, 'account_name');
-    return {
-      name,
-      amount: afNum(row, 'year_to_date'),
-      level: 0,
-      is_total: /^(total\b|noi\b|net (operating )?income\b)/i.test(name),
-    };
-  }).filter((row) => row.name);
-  // Guards: amounts must map (the Dec 11, 2026 blank-P&L miss), and the three
-  // headline rows the P&L view looks up by exact name must be present — a
-  // leaf-accounts-only answer would show headline dashes, so it falls back too.
-  if (!rows.some((row) => row.amount)) throw new Error('AppFolio income statement mapped with no amounts.');
-  const headlines = ['Total Operating Income', 'NOI - Net Operating Income', 'Net Income'];
-  if (!headlines.every((h) => rows.some((row) => row.name === h && row.amount !== null))) {
-    throw new Error('AppFolio income statement has no headline total rows.');
+    if (!name) continue;
+    const ytd = afNum(row, 'year_to_date');
+    const mtd = afNum(row, 'month_to_date');
+    if (ytd === null && mtd === null) continue;
+    const amount = (ytd ?? 0) + (mtd ?? 0);
+    if (name === 'Total Income') { totalIncome = amount; continue; }
+    if (name === 'Total Expense') { totalExpense = amount; continue; }
+    const digit = afStr(row, 'account_number').charAt(0);
+    const occurrence = (seen.get(name) ?? 0) + 1;
+    seen.set(name, occurrence);
+    let cls: Leaf['cls'];
+    if (AF_INCOME_ACCOUNTS.has(name)) cls = 'income';
+    else if (AF_OTHER_EXPENSE_ACCOUNTS.has(name)) cls = 'other';
+    else if (AF_CROSS_CLASS_ACCOUNTS.has(name)) {
+      cls = digit === '7' || digit === '8' ? 'other' : digit === '6' ? 'operating' : occurrence > 1 ? 'other' : 'operating';
+    } else if (AF_OPERATING_ACCOUNTS.has(name)) cls = 'operating';
+    else if (digit === '4') { cls = 'income'; unknown += Math.abs(amount); }
+    else if (digit === '8') { cls = 'other'; unknown += Math.abs(amount); }
+    else if (digit === '6' || digit === '7') { cls = 'operating'; unknown += Math.abs(amount); }
+    else { cls = 'operating'; unknown += Math.abs(amount); }
+    leaves.push({ name, amount, cls });
   }
+  const sum = (cls: Leaf['cls']) => leaves.filter((l) => l.cls === cls).reduce((a, l) => a + l.amount, 0);
+  const operatingIncome = sum('income');
+  const operatingExpense = sum('operating');
+  const otherExpense = sum('other');
+  const noi = operatingIncome - operatingExpense;
+  const net = noi - otherExpense;
+  // Guards: amounts mapped, AppFolio's own totals present and reconciled within
+  // $1,000 (rounding), unclassified accounts immaterial. Any miss -> snapshot.
+  if (!leaves.some((l) => l.amount)) throw new Error('AppFolio income statement mapped with no amounts.');
+  if (totalIncome === null || totalExpense === null) throw new Error('AppFolio income statement has no Total Income/Expense rows.');
+  if (Math.abs(operatingIncome - totalIncome) > 1000) throw new Error('AppFolio income statement income does not reconcile with Total Income.');
+  if (Math.abs(operatingExpense + otherExpense - totalExpense) > 1000) throw new Error('AppFolio income statement expense does not reconcile with Total Expense.');
+  if (unknown > Math.max(50_000, Math.abs(totalIncome) * 0.01)) throw new Error('AppFolio income statement has material unclassified accounts.');
+  const leaf = (l: Leaf): AppfolioIncomeStatementRow => ({ name: l.name, amount: l.amount, level: 2, is_total: false });
+  const head = (name: string): AppfolioIncomeStatementRow => ({ name, amount: null, level: 1, is_total: false });
+  const total = (name: string, amount: number): AppfolioIncomeStatementRow => ({ name, amount, level: 1, is_total: true });
+  const rows: AppfolioIncomeStatementRow[] = [
+    head('Income'),
+    ...leaves.filter((l) => l.cls === 'income').map(leaf),
+    total('Total Operating Income', operatingIncome),
+    head('Operating Expense'),
+    ...leaves.filter((l) => l.cls === 'operating').map(leaf),
+    total('Total Operating Expense', operatingExpense),
+    total('NOI - Net Operating Income', noi),
+    head('Other Expense'),
+    ...leaves.filter((l) => l.cls === 'other').map(leaf),
+    total('Total Other Expense', otherExpense),
+    total('Total Income', totalIncome),
+    total('Total Expense', totalExpense),
+    total('Net Income', net),
+  ];
   return { rows, source: 'live', asOf: r.asOf };
 }
 
