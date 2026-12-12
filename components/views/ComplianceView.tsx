@@ -31,27 +31,38 @@ function yearCell(value: string): string {
 export default function ComplianceView() {
   const comp = useCompliance();
   const [query, setQuery] = useState('');
+  const [tab, setTab] = useState('All');
+  const TABS = ['All', 'Annual Report', 'DCA Renewal', 'UEZ Renewal', 'MDRR Filing'];
+  const tabCounts = useMemo(() => {
+    const m = new Map<string, number>([['All', comp.data.length]]);
+    for (const r of comp.data) m.set(r.registration, (m.get(r.registration) || 0) + 1);
+    return m;
+  }, [comp.data]);
+  const inTab = useMemo(
+    () => (tab === 'All' ? comp.data : comp.data.filter((r) => r.registration === tab)),
+    [comp.data, tab],
+  );
 
   const counts = useMemo(() => {
     const m = new Map<string, number>();
-    for (const r of comp.data) m.set(r.status, (m.get(r.status) || 0) + 1);
+    for (const r of inTab) m.set(r.status, (m.get(r.status) || 0) + 1);
     return m;
-  }, [comp.data]);
+  }, [inTab]);
 
   const nextDue = useMemo(() => {
-    const dated = comp.data
+    const dated = inTab
       .filter((r) => r.next_due && r.status !== 'Dissolved')
       .sort((a, b) => a.next_due.localeCompare(b.next_due));
     return dated[0] || null;
-  }, [comp.data]);
+  }, [inTab]);
 
   const shown = useMemo(() => {
     const q = query.trim().toLowerCase();
-    if (!q) return comp.data;
-    return comp.data.filter((r) =>
+    if (!q) return inTab;
+    return inTab.filter((r) =>
       [r.entity, r.registration, r.agency, r.category, r.deal_name].some((v) => v.toLowerCase().includes(q)),
     );
-  }, [comp.data, query]);
+  }, [inTab, query]);
 
   const years = comp.data[0]?.years.map((y) => y.year) || [];
 
@@ -59,11 +70,19 @@ export default function ComplianceView() {
     <div>
       <h2 className="pt-h2">Compliance</h2>
       <p className="pt-sub">
-        {comp.data.length} registrations
+        {inTab.length} registrations
         {STATUS_ORDER.filter((s) => counts.get(s)).map((s) => ` · ${counts.get(s)} ${s.toLowerCase()}`).join('')}
         {nextDue ? ` · Next due ${nextDue.next_due} (${nextDue.entity})` : ''}
         {comp.asOf ? ` · Sheet as of ${comp.asOf}` : ''}
       </p>
+      <div className="pt-tabs" role="tablist" aria-label="Filing type">
+        {TABS.map((t) => (
+          <button key={t} type="button" role="tab" aria-selected={tab === t}
+            className={'pt-tab' + (tab === t ? ' pt-tab-on' : '')} onClick={() => setTab(t)}>
+            {t} ({tabCounts.get(t) || 0})
+          </button>
+        ))}
+      </div>
       <div className="pt-comp-bar">
         <input
           className="dash-input pt-comp-search"

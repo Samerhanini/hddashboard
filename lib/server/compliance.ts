@@ -16,22 +16,30 @@ const CACHE_KEY = 'sheets:compliance:rows';
 export async function loadCompliance(): Promise<ApiRows<ComplianceRow>> {
   if (!sheetsReady()) throw new Error('Google Sheets is not configured on this server.');
   return cached(CACHE_KEY, async () => {
-    const values = await complianceValuesGet('Compliance!A1:AA1000');
+    // One sheet tab per filing type (Samer, Dec 12, 2026); the "All" tab
+    // mirrors them for browsing but the Hub reads the type tabs.
+    const tabs = ['Annual Report', 'DCA Renewal', 'UEZ Renewal', 'MDRR Filing'];
+    const perTab = await Promise.all(tabs.map((t) => complianceValuesGet(`'${t}'!A1:W1000`)));
+    const values = perTab.flatMap((v) => v.slice(1));
+    const headRow = perTab.find((v) => v.length)?.[0] || [];
     if (!values.length) throw new Error('The Compliance sheet came back empty.');
-    const head = values[0].map((h) => String(h ?? '').trim().toLowerCase());
+    const head = headRow.map((h) => String(h ?? '').trim().toLowerCase());
     const col = (name: string) => head.indexOf(name);
     const pick = (r: unknown[], name: string): string => {
       const i = col(name);
       return i >= 0 && r[i] != null ? String(r[i]).trim() : '';
     };
-    // Year history columns are headed by the year itself (2024 … 2034).
+    // Year history columns are headed by the year itself, capped at 2030
+    // (Samer, Dec 12, 2026) so a sheet refresh can't re-add later years.
     const yearCols = head
       .map((h, i) => ({ year: h, i }))
-      .filter((c) => /^\d{4}$/.test(c.year));
+      .filter((c) => /^\d{4}$/.test(c.year) && Number(c.year) <= 2030);
     const rows: ComplianceRow[] = [];
-    for (const row of values.slice(1)) {
+    for (const row of values) {
       const r = Array.isArray(row) ? row : [];
-      const entity = pick(r, 'entity');
+      // Two DCA deals have no Account in Zoho, so Entity is blank; show the
+      // Deal Name rather than dropping the registration (145, not 143).
+      const entity = pick(r, 'entity') || pick(r, 'deal name');
       if (!entity) continue;
       rows.push({
         entity,
@@ -54,6 +62,8 @@ export async function loadCompliance(): Promise<ApiRows<ComplianceRow>> {
         })),
       });
     }
+    const rank = (r: ComplianceRow) => (r.status === 'Dissolved' ? 2 : r.status === 'Dissolve Needed' ? 1 : 0);
+    rows.sort((a, b) => rank(a) - rank(b) || (a.next_due || '9999').localeCompare(b.next_due || '9999') || a.entity.localeCompare(b.entity));
     if (!rows.length) throw new Error('The Compliance sheet has no data rows.');
     return { rows, source: 'live' as const, asOf: new Date().toISOString().slice(0, 10) };
   });
