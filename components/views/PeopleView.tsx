@@ -100,21 +100,18 @@ function ContactCard({ c }: { c: CrmContactRow }) {
   const pilot = PILOT_EMAILS.has((c.email || '').trim().toLowerCase());
   const act = useContactActivity(open && pilot && c.email ? c.email : null);
   return (
-    <div className="pt-people-card">
+    <div className={'pt-people-card' + (open ? ' pt-people-card-open' : '')}>
       <button
         type="button"
         className="pt-people-card-head"
         aria-expanded={open}
         onClick={() => setOpen((o) => !o)}
       >
-        <span className="pt-people-card-chev" aria-hidden>{open ? '▾' : '▸'}</span>
-        <span className="pt-people-card-name">{c.name}</span>
+        <span className="pt-people-card-name">
+          <span className="pt-people-card-chev" aria-hidden>{open ? '▾' : '▸'}</span> {c.name}
+        </span>
         {c.section && <span className="pt-people-card-meta">{c.section}</span>}
         <span className="pt-people-card-meta">{catOf(c)}</span>
-        {c.title && <span className="pt-people-card-meta">{c.title}</span>}
-        {c.company && <span className="pt-people-card-meta">{c.company}</span>}
-        {c.email && <span className="pt-people-card-meta">{c.email}</span>}
-        {c.mobile && <span className="pt-people-card-meta">{c.mobile}</span>}
       </button>
       {open && (
         <div className="pt-people-card-body">
