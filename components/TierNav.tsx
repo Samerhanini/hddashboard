@@ -100,11 +100,13 @@ export default function TierNav() {
           aria-label="People" title="People" onClick={goPeople}>
           <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true"><path d="M20 21v-2a4 4 0 0 0-4-4H8a4 4 0 0 0-4 4v2" /><circle cx="12" cy="7" r="4" /></svg>
         </button>
-        <button type="button" role="tab" aria-selected={page === 'compliance'}
-          className={'pt-square pt-square-compliance' + (page === 'compliance' ? ' pt-square-on' : '')}
-          aria-label="Compliance" title="Compliance: entity registrations and annual due dates" onClick={goCompliance}>
-          <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true"><path d="M12 3l7 3v5c0 4.5-3 8.5-7 10-4-1.5-7-5.5-7-10V6Z" /><path d="M9 12l2 2 4-4" /></svg>
-        </button>
+        {canManageAccess && (
+          <button type="button" role="tab" aria-selected={page === 'compliance'}
+            className={'pt-square pt-square-compliance' + (page === 'compliance' ? ' pt-square-on' : '')}
+            aria-label="Compliance" title="Compliance: entity registrations and annual due dates (Admins only)" onClick={goCompliance}>
+            <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true"><path d="M12 3l7 3v5c0 4.5-3 8.5-7 10-4-1.5-7-5.5-7-10V6Z" /><path d="M9 12l2 2 4-4" /></svg>
+          </button>
+        )}
         {hasFeature('sanad') && (
           <button type="button" role="tab" aria-selected={page === 'sanad'}
             className={'pt-square pt-square-sanad' + (page === 'sanad' ? ' pt-square-on' : '')}

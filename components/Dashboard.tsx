@@ -270,7 +270,7 @@ export default function Dashboard({ userbar, userEmail, userName }: { userbar?: 
   }, [section, canSeeSection]);
   const goHome = useCallback(() => setPage('home'), []);
   const goPeople = useCallback(() => setPage('people'), []);
-  const goCompliance = useCallback(() => setPage('compliance'), []);
+  const goCompliance = useCallback(() => { if (canManageAccess) setPage('compliance'); }, [canManageAccess]);
   const goSanad = useCallback(() => setPage('sanad'), []);
   const goTimesheets = useCallback(() => setPage('timesheets'), []);
   // Tier 3 Meetings (Dec 9, 2026): the department dashboard. From Home or SK it opens on Development.
@@ -473,7 +473,7 @@ export default function Dashboard({ userbar, userEmail, userName }: { userbar?: 
           ) : page === 'people' ? (
             <PeopleView />
           ) : page === 'compliance' ? (
-            <ComplianceView />
+            canManageAccess ? <ComplianceView /> : <p className="pt-empty">Compliance is for Admins only.</p>
           ) : page === 'sanad' ? (
             hasFeature('sanad') ? <SanadView /> : <p className="pt-empty">The Meetings page isn&rsquo;t switched on for you yet.</p>
           ) : page === 'timesheets' ? (
