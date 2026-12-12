@@ -205,7 +205,13 @@ const r2 = (n: number) => Math.round(n * 100) / 100;
 async function liveAfSpend(): Promise<ApiRows<AppfolioSpendRow>> {
   const [{ properties }, bills] = await Promise.all([
     loadAfProperties(),
-    runAfReport('bill_detail', { occurred_on_from: '2000-01-01', occurred_on_to: today() }),
+    // All time: the Finance tab shows Bills / Spent to date, not just YTD.
+    // paginateResults false because this is the one report past AppFolio's
+    // 5,000-row page (~8,300 bills at the Nov 26 snapshot) and the one loader
+    // still on its snapshot Dec 11, 2026, while every single-page report is
+    // live — following next_page_url is the suspect, so don't. 180s is
+    // AppFolio's timeout cap; one big response gets the full allowance.
+    runAfReport('bill_detail', { occurred_on_from: '2000-01-01', occurred_on_to: today() }, { paginateResults: false, timeoutSec: 180 }),
   ]);
   const yearStart = `${new Date().getFullYear()}-01-01`;
   interface Agg { bills: Set<string>; spent: number; billsYtd: Set<string>; spentYtd: number }
