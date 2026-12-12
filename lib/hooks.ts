@@ -1,7 +1,7 @@
 'use client';
 
 import type {
-  AgendaMarkRow, AgendaNoteRow, AppfolioIncomeStatementRow, AppfolioLeaseExpirationRow, AppfolioLoanRow, AppfolioRentRollRow, AppfolioSpendRow, AppfolioWorkOrderRow, ContactActivity, CrmContactRow, HoursRow, LegalDocRow, ManualTaskNote, MeetingRow,
+  AgendaMarkRow, AgendaNoteRow, AppfolioIncomeStatementRow, ComplianceRow, AppfolioLeaseExpirationRow, AppfolioLoanRow, AppfolioRentRollRow, AppfolioSpendRow, AppfolioWorkOrderRow, ContactActivity, CrmContactRow, HoursRow, LegalDocRow, ManualTaskNote, MeetingRow,
   MeetingDeptRow, MyMeetingEvent, MyTaskRow, PhaseRow, ProformaSection, ProjectRateRow, ProjectRow, PropertyPortfolioRow, QbArRow, QbContractRow, QbOwnerContractRow, QbSalesRow, RosterRow, SanadTaskRow, SavedLegalDocRow, TaskRow, TimeEntryRow, TodayEvent,
 } from './types';
 import type { AgendaSetupRow } from './agendaTopics';
@@ -52,6 +52,9 @@ export const useAfSpend = (on = true) => useDataset<AppfolioSpendRow>(on ? '/api
 export const useAfLoans = (on = true) => useDataset<AppfolioLoanRow>(on ? '/api/appfolio/loans' : null);
 export const usePropertyPortfolios = (on = true) => useDataset<PropertyPortfolioRow>(on ? '/api/property-portfolios' : null);
 export const useLegalDocs = (on = true) => useDataset<LegalDocRow>(on ? '/api/legal-docs' : null);
+
+/** compliance: entity registrations + annual due dates from the HG-Hub Compliance sheet. */
+export const useCompliance = (on = true) => useDataset<ComplianceRow>(on ? '/api/compliance' : null);
 
 /** Saved legal documents (the "Legal" tab): filter by Zoho project
  * name and/or the property string, or fetch all when neither is given. */
