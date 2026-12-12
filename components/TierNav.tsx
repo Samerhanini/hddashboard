@@ -24,7 +24,7 @@ const SETTINGS_ICON = (
  *  separate the tiers; there are no tier labels. Project tiles still render
  *  below this, on the Projects page only. */
 export default function TierNav() {
-  const { section, selectSection, portfolio, setPortfolio, projects, page, canManageAccess, canSeeSection, goProjects, goDocuments, goSettings, goPeople, goSanad, goTimesheets, goMeetings, hasFeature } = useDashboard();
+  const { section, selectSection, portfolio, setPortfolio, projects, page, canManageAccess, canSeeSection, goProjects, goDocuments, goSettings, goPeople, goCompliance, goSanad, goTimesheets, goMeetings, hasFeature } = useDashboard();
   const pp = usePropertyPortfolios();
 
   // Projects in a portfolio button's group, excluding Completed/Cancelled (same as the tiles).
@@ -99,6 +99,11 @@ export default function TierNav() {
           className={'pt-square pt-square-people' + (page === 'people' ? ' pt-square-on' : '')}
           aria-label="People" title="People" onClick={goPeople}>
           <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true"><path d="M20 21v-2a4 4 0 0 0-4-4H8a4 4 0 0 0-4 4v2" /><circle cx="12" cy="7" r="4" /></svg>
+        </button>
+        <button type="button" role="tab" aria-selected={page === 'compliance'}
+          className={'pt-square pt-square-compliance' + (page === 'compliance' ? ' pt-square-on' : '')}
+          aria-label="Compliance" title="Compliance: entity registrations and annual due dates" onClick={goCompliance}>
+          <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true"><path d="M12 3l7 3v5c0 4.5-3 8.5-7 10-4-1.5-7-5.5-7-10V6Z" /><path d="M9 12l2 2 4-4" /></svg>
         </button>
         {hasFeature('sanad') && (
           <button type="button" role="tab" aria-selected={page === 'sanad'}

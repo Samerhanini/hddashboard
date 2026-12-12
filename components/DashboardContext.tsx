@@ -60,6 +60,8 @@ export interface DashboardState {
   goDocuments: () => void;
   goSettings: () => void;
   goPeople: () => void;
+  /** Tier 3 Compliance: entity registrations + annual due dates (HG-Hub Compliance sheet). */
+  goCompliance: () => void;
   /** Tier 3 Sanad: approve meeting tasks (Sanad feature). */
   goSanad: () => void;
   goTimesheets: () => void;

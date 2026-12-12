@@ -26,6 +26,7 @@ import SkLeasingView from './views/SkLeasingView';
 import SkWorkOrdersView from './views/SkWorkOrdersView';
 import SkViewNav from './SkViewNav';
 import PeopleView from './views/PeopleView';
+import ComplianceView from './views/ComplianceView';
 
 // Per-browser settings, same keys as the original so the behaviour matches.
 const HIDDEN_KEY = 'pt-hidden-projects';
@@ -66,7 +67,7 @@ export default function Dashboard({ userbar, userEmail, userName }: { userbar?: 
   const [navOpen, setNavOpen] = useState(true);
   const [page, setPage] = useState<Page>('home');
   // Where Documents/Settings return to (home, properties, main or people).
-  const [prevPage, setPrevPage] = useState<'home' | 'properties' | 'main' | 'people' | 'sanad' | 'timesheets' | 'meetings'>('main');
+  const [prevPage, setPrevPage] = useState<'home' | 'properties' | 'main' | 'people' | 'compliance' | 'sanad' | 'timesheets' | 'meetings'>('main');
   const openAux = useCallback((p: 'documents' | 'settings') => {
     setPrevPage((cur) => (page === 'documents' || page === 'settings' ? cur : page));
     setPage(p);
@@ -269,6 +270,7 @@ export default function Dashboard({ userbar, userEmail, userName }: { userbar?: 
   }, [section, canSeeSection]);
   const goHome = useCallback(() => setPage('home'), []);
   const goPeople = useCallback(() => setPage('people'), []);
+  const goCompliance = useCallback(() => setPage('compliance'), []);
   const goSanad = useCallback(() => setPage('sanad'), []);
   const goTimesheets = useCallback(() => setPage('timesheets'), []);
   // Tier 3 Meetings (Dec 9, 2026): the department dashboard. From Home or SK it opens on Development.
@@ -375,7 +377,7 @@ export default function Dashboard({ userbar, userEmail, userName }: { userbar?: 
     bldg: project ? bldgOf(project.name) : null,
     selectSection, selectProject, selectProperty, selectView, selectSkView, setHidden, setPortfolio,
     toggleShowHidden: () => { setShowHidden((s) => !s); },
-    goHome, goProjects, goDocuments, goSettings, goPeople, goSanad, goTimesheets, goMeetings,
+    goHome, goProjects, goDocuments, goSettings, goPeople, goCompliance, goSanad, goTimesheets, goMeetings,
     legalDocRequest, requestLegalDoc: setLegalDocRequest, openLegalDoc,
     taskFocus, openTask, clearTaskFocus,
   };
@@ -470,6 +472,8 @@ export default function Dashboard({ userbar, userEmail, userName }: { userbar?: 
             ) : skView === 'pnl' ? <SkPnLView /> : skView === 'leasing' ? <SkLeasingView /> : skView === 'work-orders' ? <SkWorkOrdersView /> : <PropertiesView />
           ) : page === 'people' ? (
             <PeopleView />
+          ) : page === 'compliance' ? (
+            <ComplianceView />
           ) : page === 'sanad' ? (
             hasFeature('sanad') ? <SanadView /> : <p className="pt-empty">The Meetings page isn&rsquo;t switched on for you yet.</p>
           ) : page === 'timesheets' ? (
