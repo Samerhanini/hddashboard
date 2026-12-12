@@ -16,8 +16,8 @@ import { hasEnv } from './env';
 //   decimals. Rate limit 7 requests per 15 seconds. X-Report-Data-As-Of says how
 //   fresh the run is; X-Request-Timeout (1–180s) caps the report's SQL time.
 //
-// Column names were verified against the live reports Dec 11, 2026 via the
-// temporary /api/appfolio/debug endpoint. Every loader falls back to its snapshot
+// Column names were verified against the live reports Dec 11, 2026. Every
+// loader falls back to its snapshot
 // file on any failure, so a bad answer shows slightly old data, never a broken page.
 
 export const appfolioReady = () => hasEnv('APPFOLIO_CLIENT_ID', 'APPFOLIO_CLIENT_SECRET');
@@ -67,10 +67,9 @@ export interface AfReportOptions {
   /**
    * false asks AppFolio for every row in one response (?paginate_results=false,
    * per the Reports API docs) instead of 5,000-row pages with a next_page_url.
-   * Bill Detail all-time is the one report past a page (~8,300 bills at the
-   * Nov 26, 2026 snapshot, more line items), and it is also the one loader
-   * still falling back to its snapshot — every report verified live so far
-   * fits on one page, so following next_page_url is the prime suspect.
+   * Bill Detail all-time is the one report past a page (9,335 rows live
+   * Dec 11, 2026, returned in ~3s unpaginated), so spend uses this; the
+   * paginated path also works now that next_page_url is resolved.
    */
   paginateResults?: boolean;
   /** X-Request-Timeout seconds (AppFolio allows 1–180); default 90. */
@@ -93,7 +92,13 @@ export async function runAfReport(resource: string, filters: Record<string, unkn
       url = null;
     } else if (json && Array.isArray(json.results)) {
       rows.push(...(json.results as AfRow[]));
-      url = typeof json.next_page_url === 'string' && json.next_page_url ? json.next_page_url : null;
+      // next_page_url comes back as a relative path
+      // (/api/v2/reports/{resource}.json?metadata_id=…&page=1) — resolve it
+      // against the report base or fetch throws "Failed to parse URL"
+      // (confirmed live Dec 11, 2026; that was the spend fallback's cause).
+      url = typeof json.next_page_url === 'string' && json.next_page_url
+        ? new URL(json.next_page_url, `${base()}/`).toString()
+        : null;
     } else {
       throw new Error(`AppFolio report ${resource} answered in an unexpected shape.`);
     }
