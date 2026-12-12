@@ -113,12 +113,13 @@ async function attachDocuments(rows: ComplianceRow[]): Promise<boolean> {
 export async function loadCompliance(): Promise<ApiRows<ComplianceRow>> {
   if (!sheetsReady()) throw new Error('Google Sheets is not configured on this server.');
   return cached(CACHE_KEY, async () => {
-    // One sheet tab per filing type (Samer, Dec 12, 2026); the "All" tab
-    // mirrors them for browsing but the Hub reads the type tabs.
-    const tabs = ['Annual Report', 'DCA Renewal', 'UEZ Renewal', 'MDRR Filing'];
-    const perTab = await Promise.all(tabs.map((t) => complianceValuesGet(`'${t}'!A1:W1000`)));
-    const values = perTab.flatMap((v) => v.slice(1));
-    const headRow = perTab.find((v) => v.length)?.[0] || [];
+    // The sheet is the main compliance document (Samer, Dec 12, 2026):
+    // the "All" tab is the only tab to edit; the Hub filters by the
+    // Registration column for its per-type tabs. Type tabs on the sheet
+    // are browsing copies only and are not read here.
+    const all = await complianceValuesGet(`'All'!A1:W1000`);
+    const values = all.slice(1);
+    const headRow = all[0] || [];
     if (!values.length) throw new Error('The Compliance sheet came back empty.');
     const head = headRow.map((h) => String(h ?? '').trim().toLowerCase());
     const col = (name: string) => head.indexOf(name);
