@@ -1,9 +1,9 @@
 'use client';
 
 import * as d3 from 'd3';
-import { afMatch, COLORS, qbMatch } from '@/lib/rules';
-import { useAfLoans, useAfSpend, useQbAr, useQbSales } from '@/lib/hooks';
-import type { AppfolioLoanRow, AppfolioSpendRow } from '@/lib/types';
+import { afMatch, COLORS, ownerContractsForProject, qbMatch, subcontractsForProject } from '@/lib/rules';
+import { useAfLoans, useAfSpend, useQbAr, useQbContracts, useQbOwnerContracts, useQbSales } from '@/lib/hooks';
+import type { AppfolioLoanRow, AppfolioSpendRow, QbContractRow, QbOwnerContractRow } from '@/lib/types';
 import { qbCompanyForDept } from '@/lib/qbCompanies';
 import { useDashboard } from '../DashboardContext';
 
@@ -140,6 +140,90 @@ export function AppFolioCard() {
         </div>
       </div>
       <p className="pt-sub">From AppFolio · snapshot of {longDate(s.asOf)} · spend is bill amounts, paid and unpaid{s.source === 'sample' ? ' · sample data' : ''}</p>
+      <div className={loading ? 'dash-skeleton' : undefined} style={loading ? { minHeight: 120 } : undefined}>{body}</div>
+    </section>
+  );
+}
+
+/** One contracts table with a totals line. */
+function ContractTable<T extends { billed: number; paid: number; amount: number | null }>({ rows, rowKey, first, second }: {
+  rows: T[]; rowKey: (r: T) => string; first: Col<T>; second: Col<T>;
+}) {
+  const sum = (f: (r: T) => number) => rows.reduce((a, r) => a + f(r), 0);
+  const amt = rows.some((r) => r.amount != null) ? fmtUsd(sum((r) => r.amount || 0)) : '—';
+  return (
+    <div className="pt-table-wrap">
+      <table className="pt-table pt-contracts">
+        <thead><tr>
+          <th>{first.label}</th><th>{second.label}</th>
+          <th className="pt-num">Contract amount</th><th className="pt-num">Billed to date</th><th className="pt-num">Paid to date</th><th className="pt-num">Not paid yet</th>
+        </tr></thead>
+        <tbody>{rows.map((r) => (
+          <tr key={rowKey(r)}>
+            <td>{first.fmt(r)}</td><td>{second.fmt(r)}</td>
+            <td className="pt-num" title={r.amount == null ? 'No contract amount recorded in QuickBooks' : undefined}>{usd(r.amount)}</td>
+            <td className="pt-num">{fmtUsd(r.billed)}</td>
+            <td className="pt-num">{fmtUsd(r.paid)}</td>
+            <td className={'pt-num' + (r.billed - r.paid > 0.5 ? ' pt-warn' : '')}>{fmtUsd(r.billed - r.paid)}</td>
+          </tr>
+        ))}</tbody>
+        {rows.length > 1 && (
+          <tfoot><tr>
+            <td>Total</td><td>{rows.length} contracts</td>
+            <td className="pt-num">{amt}</td><td className="pt-num">{fmtUsd(sum((r) => r.billed))}</td>
+            <td className="pt-num">{fmtUsd(sum((r) => r.paid))}</td><td className="pt-num">{fmtUsd(sum((r) => r.billed - r.paid))}</td>
+          </tr></tfoot>
+        )}
+      </table>
+    </div>
+  );
+}
+
+/** Contracts card (Dec 12, 2026, Samer): every owner contract and subcontract of the project, from its
+ * department's QuickBooks company: contract amount, billed to date, paid to date. Read only. */
+export function ContractsCard() {
+  const { project, dept } = useDashboard();
+  const co = qbCompanyForDept(dept);
+  const o = useQbOwnerContracts(co?.key ?? null), c = useQbContracts(co?.key ?? null);
+  if (!co) return null;
+  const loading = o.status === 'loading' || c.status === 'loading';
+  const sample = o.status === 'ok' && o.source === 'sample';
+  const notConnected = sample && !o.data.length;
+  const byBilled = <T extends { billed: number }>(a: T, b: T) => b.billed - a.billed;
+  const owner = o.status === 'ok' ? ownerContractsForProject(o.data, project).sort(byBilled) : [];
+  const subs = c.status === 'ok' ? subcontractsForProject(c.data, project).sort(byBilled) : [];
+  const shortDate = (v: string) => { const d = v ? parseD(v.slice(0, 10)) : null; return d ? fmtD(d) : '—'; };
+
+  let body: React.ReactNode = null;
+  if (loading) body = null;
+  else if (o.status === 'error' || c.status === 'error') body = <div className="pt-empty">Couldn’t load contracts from QuickBooks right now. Try again in a minute.</div>;
+  else if (notConnected) body = <div className="pt-empty">{co.name} isn’t connected to the hub yet. An admin can connect it in Settings → Connections.</div>;
+  else body = (
+    <>
+      <div className="pt-af-sec">
+        <h3 className="pt-af-h3">Owner contracts <span className="pt-contracts-note">what we bill the owner</span></h3>
+        {!owner.length ? <div className="pt-empty">No {co.name} invoices match this project in QuickBooks.</div> : (
+          <ContractTable<QbOwnerContractRow> rows={owner} rowKey={(r) => r.id}
+            first={{ label: 'Customer', fmt: (r) => r.customer }}
+            second={{ label: 'Invoices', fmt: (r) => `${fmtNum(r.invoices)} · last ${shortDate(r.last_invoice)}` }} />
+        )}
+      </div>
+      <div className="pt-af-sec">
+        <h3 className="pt-af-h3">Subcontracts <span className="pt-contracts-note">what subcontractors bill us</span></h3>
+        {!subs.length ? <div className="pt-empty">No {co.name} subcontractor bills match this project in QuickBooks. Bills are matched by their number, e.g. UC153HAL-S21AIR1-R01 → 153 Halsey job 21.</div> : (
+          <ContractTable<QbContractRow> rows={subs} rowKey={(r) => r.key}
+            first={{ label: 'Subcontractor', fmt: (r) => r.vendor }}
+            second={{ label: 'Contract', fmt: (r) => `${r.code || 'No job number'} · ${fmtNum(r.bills)} bill${r.bills === 1 ? '' : 's'}` }} />
+        )}
+      </div>
+      <p className="pt-sub">Billed and paid come from QuickBooks. A contract amount shows once it is recorded in QuickBooks: a budget for the customer (owner contracts) or a purchase order numbered like the bills (subcontracts).</p>
+    </>
+  );
+
+  return (
+    <section className="pt-card" id="project-contracts">
+      <div className="pt-proj-head"><h2 className="pt-h2">Contracts</h2></div>
+      <p className="pt-sub">From QuickBooks Online · {co.name} · all dates{sample && !notConnected ? ' · sample data' : ''}</p>
       <div className={loading ? 'dash-skeleton' : undefined} style={loading ? { minHeight: 120 } : undefined}>{body}</div>
     </section>
   );

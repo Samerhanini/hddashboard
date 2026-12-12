@@ -145,6 +145,8 @@ body{margin:0;background:var(--color-bg);padding:24px}
 .pt-af-sec{margin-top:var(--cds-gap-lg)}
 .pt-af-sec:first-of-type{margin-top:var(--cds-gap-sm)}
 .pt-af-h3{font-size:var(--cds-font-size-body);font-weight:var(--cds-font-weight-medium);margin:0 0 var(--cds-gap-xs)}
+.pt-contracts-note{font-weight:400;color:var(--color-fg-muted);font-size:var(--cds-font-size-caption);margin-left:6px}
+.pt-contracts tfoot td{font-weight:var(--cds-font-weight-medium);border-top:2px solid var(--color-border-line);border-bottom:0;padding:6px 8px}
 .pt-person-name{font-weight:var(--cds-font-weight-medium)}
 .pt-area{border:1px solid var(--color-border-line);border-radius:var(--cds-radius)}
 .pt-area-sum{display:flex;justify-content:space-between;align-items:baseline;gap:var(--cds-gap-md);cursor:pointer;list-style:none}

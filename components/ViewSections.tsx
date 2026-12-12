@@ -3,7 +3,7 @@
 import type { Dept, View } from '@/lib/types';
 import { useDashboard } from './DashboardContext';
 import AgendaView from './views/AgendaView';
-import { AppFolioCard, QuickBooksCard } from './views/FinanceView';
+import { AppFolioCard, ContractsCard, QuickBooksCard } from './views/FinanceView';
 import LegalView from './views/LegalView';
 import MediaView from './views/MediaView';
 import MeetingsView from './views/MeetingsView';
@@ -27,6 +27,7 @@ const SECTIONS: SectionDef[] = [
   { id: 'project-overview', view: 'overview', Component: OverviewView },
   { id: 'project-hours', view: 'resources', Component: ResourcesView },
   { id: 'project-quickbooks', view: 'finance', Component: QuickBooksCard },
+  { id: 'project-contracts', view: 'finance', Component: ContractsCard },
   { id: 'project-appfolio', view: 'finance', only: ['HD'], Component: AppFolioCard },
   { id: 'project-phases', view: 'schedule', Component: ScheduleView },
   { id: 'project-meetings', view: 'meetings', Component: MeetingsView },

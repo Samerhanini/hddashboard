@@ -284,6 +284,43 @@ export interface QbArRow {
   total: number;
 }
 
+/** One subcontract, built from QuickBooks bills coded like UC153HAL-S21AIR1-R01
+ * (building 153 HAL, job 21, vendor). Read only. */
+export interface QbContractRow {
+  /** building + job + vendor id */
+  key: string;
+  /** Building number and street letters from the bill number, e.g. "153" + "HAL". */
+  bldg: string;
+  street: string;
+  /** Job number without leading zeros ("4" for S04), or null when the bill number has none. */
+  job: string | null;
+  vendor: string;
+  /** Contract code as written on the first bill, e.g. "S21AIR1". */
+  code: string;
+  /** Sum of matching QuickBooks purchase orders, or null when none is recorded. */
+  amount: number | null;
+  billed: number;
+  paid: number;
+  bills: number;
+  last_bill: string;
+}
+
+/** One owner contract: a QuickBooks customer (job) we invoice. Read only. */
+export interface QbOwnerContractRow {
+  /** QuickBooks customer id */
+  id: string;
+  customer: string;
+  /** "Parent:Job" path in QuickBooks. */
+  full_name: string;
+  is_total: false;
+  /** Income budget for the customer in QuickBooks (its contract value), or null when none is set. */
+  amount: number | null;
+  billed: number;
+  paid: number;
+  invoices: number;
+  last_invoice: string;
+}
+
 export interface MeetingRow {
   id: string;
   meeting: string;
