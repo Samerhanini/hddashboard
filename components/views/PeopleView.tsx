@@ -109,6 +109,8 @@ function ContactCard({ c }: { c: CrmContactRow }) {
       >
         <span className="pt-people-card-chev" aria-hidden>{open ? '▾' : '▸'}</span>
         <span className="pt-people-card-name">{c.name}</span>
+        {c.section && <span className="pt-people-card-meta">{c.section}</span>}
+        <span className="pt-people-card-meta">{catOf(c)}</span>
         {c.title && <span className="pt-people-card-meta">{c.title}</span>}
         {c.company && <span className="pt-people-card-meta">{c.company}</span>}
         {c.email && <span className="pt-people-card-meta">{c.email}</span>}
