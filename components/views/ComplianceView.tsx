@@ -11,6 +11,9 @@ import { useCompliance } from '@/lib/hooks';
 
 const STATUS_ORDER = ['Overdue', 'Due within 30 days', 'Scheduled', 'No tasks in Zoho', 'Dissolve Needed', 'Dissolved'];
 
+// Hub shows filing history through 2027; later years stay on the sheet.
+const LAST_VISIBLE_YEAR = 2027;
+
 function statusClass(status: string): string {
   if (status === 'Overdue') return 'pt-pill pt-comp-bad';
   if (status === 'Due within 30 days' || status === 'Dissolve Needed') return 'pt-pill pt-comp-warn';
@@ -64,7 +67,7 @@ export default function ComplianceView() {
     );
   }, [inTab, query]);
 
-  const years = comp.data[0]?.years.map((y) => y.year) || [];
+  const years = (comp.data[0]?.years.map((y) => y.year) || []).filter((y) => Number(y) <= LAST_VISIBLE_YEAR);
 
   return (
     <div>
@@ -133,7 +136,7 @@ export default function ComplianceView() {
                   <td className="pt-nowrap">{r.annual_due}</td>
                   <td className="pt-nowrap">{r.next_due}</td>
                   <td className="pt-nowrap"><span className={statusClass(r.status)}>{r.status}</span></td>
-                  {r.years.map((y) => {
+                  {r.years.filter((y) => Number(y.year) <= LAST_VISIBLE_YEAR).map((y) => {
                     // Green = document on file (click opens it). Red = filed,
                     // or due date already passed, with no document. Future
                     // Due years and empty years stay plain — nothing to file
