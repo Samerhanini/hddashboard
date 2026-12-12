@@ -408,9 +408,13 @@ body{margin:0;background:var(--color-bg);padding:24px}
 .pt-people-cat:hover{color:var(--color-fg);border-color:var(--color-fg-muted)}
 .pt-people-cat-on{color:var(--color-fg);border-color:var(--color-fg);box-shadow:inset 0 0 0 1px var(--color-fg)}
 /* People contact cards (Dec 10, 2026): one card per contact, expanding to recent activity. */
-.pt-people-cards{display:flex;flex-direction:column;gap:8px;margin-top:12px}
-.pt-people-card{background:var(--color-panel);border:1px solid var(--color-border-line);border-radius:var(--cds-radius);overflow:hidden}
-.pt-people-card-head{display:flex;flex-wrap:wrap;align-items:baseline;gap:2px 12px;width:100%;background:none;border:0;padding:12px 14px;cursor:pointer;font:inherit;color:var(--color-fg);text-align:left}
+/* Contact cards are 160x100 tiles (Dec 11, 2026): name, department, category.
+   An opened card spans the full row so the activity body has room. */
+.pt-people-cards{display:flex;flex-wrap:wrap;gap:10px;margin-top:12px}
+.pt-people-card{width:160px;height:100px;box-sizing:border-box;background:var(--color-panel);border:1px solid var(--color-border-line);border-radius:var(--cds-radius);overflow:hidden}
+.pt-people-card-open{width:100%;height:auto}
+.pt-people-card-head{display:flex;flex-direction:column;align-items:flex-start;gap:2px;width:100%;height:100%;box-sizing:border-box;background:none;border:0;padding:12px 14px;cursor:pointer;font:inherit;color:var(--color-fg);text-align:left}
+.pt-people-card-open .pt-people-card-head{height:auto}
 .pt-people-card-head:hover{border-color:var(--color-fg-muted)}
 .pt-people-card-chev{flex:none;color:var(--color-fg-muted)}
 .pt-people-card-name{font-weight:var(--cds-font-weight-medium)}
